@@ -132,7 +132,6 @@ function K.orders(S)
       local u = cb.used[tostring(m.id)]
       local ok, why, sub = not u, m.name .. ' already did that', m.name
       if c == 'Broadside' then ok = ok and gun; if not gun and not u then why = 'Needs working guns' end end
-      if c == 'Sweet Talk' then sub = odds(R.check(S, 3, tdiff - 3, { 'Silver Tongue', 'Smooth Talk', 'Showman', 'Jailbird' })) end
       if c == 'Stim' then ok = ok and R.anyone_hurt(S); if not u and not R.anyone_hurt(S) then why = 'Nobody is hurt' end end
       if R.is_down(S, m.id) then ok, why = false, m.name .. ' is Down' end
       add('cmd:' .. m.id, c, u and 'Used' or sub, ok, why)
@@ -141,6 +140,37 @@ function K.orders(S)
   end
   add('surr', 'Surrender', cb.surr and 'Refused' or 'Lose cargo', not cb.surr, 'Already tried')
   return out
+end
+
+-- what an order does and what a failure costs, for the readout before the player commits
+local TALKP = { 'Silver Tongue', 'Smooth Talk', 'Showman', 'Jailbird' }
+function K.explain(S, o)
+  local cb = S.cb
+  local e = K.ENEMIES[cb.en]
+  local function ck(stat, diff, plus) local c = R.check(S, stat, diff, plus); return c.who .. ' rolls ' .. D.STATS[stat] .. ', ' .. c.faces .. ' in 6' end
+  local tdiff = e.talk - (cb.intent == 5 and 3 or 0)
+  local dmg = R.gun_dmg(S)
+  local k, c = o.key, o.cmd
+  if k == 'fire' then return ck(4, enemy_evade(S), { 'Quick Draw', 'Hothead' }) .. '. A hit does ' .. dmg .. ', shields first; a 6 adds 3. A miss wastes the turn.'
+  elseif k == 'shield' then return 'Shields go up to ' .. (R.shield_max(S) + 2) .. '. They take damage before the hull does. Uses the turn.'
+  elseif k == 'scan' then return ck(2, 7 - R.scan_bonus(S)) .. '. Shows their next move and makes them easier to hit. A miss learns nothing.'
+  elseif k == 'talk' then return ck(3, tdiff, TALKP) .. '. Success ends the fight with nothing lost. Failure gives them a free turn.'
+  elseif k == 'flee' then return ck(5, e.flee - R.flee_bonus(S), { 'Steady Hand', 'Born Flyer' }) .. '. Success escapes. Failure gives them a free turn.'
+  elseif k == 'surr' then return cb.en == 3 and 'Reavers rarely accept. You may lose the turn for nothing.' or 'They take half your cargo and let you go. Once per fight.'
+  elseif o.ab == 'overload' then return 'Fire that stuns. ' .. ck(4, enemy_evade(S), { 'Quick Draw', 'Hothead' }) .. '. A hit does ' .. dmg .. ' and they lose their next move. Once per fight.'
+  elseif o.ab == 'pierce' then return 'Fire through shields. ' .. ck(4, enemy_evade(S), { 'Quick Draw', 'Hothead' }) .. '. A hit does ' .. dmg .. ' straight to their hull. Once per fight.'
+  elseif o.ab == 'harden' then return 'The plates lock down: their next hit does nothing. Once per fight, no roll.'
+  elseif o.ab == 'reflect' then return 'Their next hit sends ' .. o.pw .. ' damage back at them. Once per fight, no roll.'
+  elseif o.ab == 'spot' then return 'Counts as a scan, and their evade is ' .. o.pw .. ' lower for your next shot. Once per fight, no roll.'
+  elseif o.ab == 'jam' then return 'Their next shot needs ' .. o.pw .. ' more to hit. Once per fight, no roll.'
+  elseif o.ab == 'sprint' then return 'Flee with the drive wide open. ' .. ck(5, e.flee - R.flee_bonus(S) - o.pw, { 'Steady Hand', 'Born Flyer' }) .. '. Once per fight.'
+  elseif c == 'Evade' then return o.member.name .. ' throws the ship about: they need 4 more to hit you this turn. Once per fight.'
+  elseif c == 'Patch' then return o.member.name .. ' patches a breach: hull up 3. Once per fight.'
+  elseif c == 'Broadside' then return o.member.name .. ' fires everything. ' .. ck(4, enemy_evade(S), { 'Quick Draw', 'Hothead' }) .. '. A hit does ' .. (2 * dmg) .. '. Once per fight.'
+  elseif c == 'Brace' then return o.member.name .. ' braces the bulkheads: the next 4 damage is absorbed. Once per fight.'
+  elseif c == 'Sweet Talk' then return o.member.name .. ' does the talking, 3 easier than Talk. ' .. ck(3, tdiff - 3, TALKP) .. '. Success ends the fight. Once per fight.'
+  elseif c == 'Stim' then return o.member.name .. ' treats the worst hurt crew member, one step better. Once per fight.' end
+  return ''
 end
 
 local function hit_enemy(S, dmg)

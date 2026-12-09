@@ -37,7 +37,7 @@ def play(seed, reload, steps=220):
         elif sc=='fly':
             m=S.map; loc=m.sys[S.loc]
             nbs=list(loc.adj.values()); nb=random.choice(nbs); p=m.sys[nb]
-            tap(22+p.x,96+p.y); PB=C.bar(api.SH(),'pair'); tr(PB.main)
+            draw(); tap(*[int(v) for v in L.eval('function(m,i) return __TEST.api.A.map_pt(m,i,22,96) end')(m,nb)]); PB=C.bar(api.SH(),'pair'); tr(PB.main)
             if S.screen=='fly': tr(PB.back)
         elif sc=='event':
             ch=list(R.choices(S,S.ev.ev).values()); i=random.randint(0,len(ch)-1)

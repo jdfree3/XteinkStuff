@@ -676,17 +676,17 @@ end
 function R.choices(S, ev)
   local out = {}
   if ev.kind == 'storm' then
-    out[1] = { key = 'fly', label = 'Fly through', stat = 5, diff = 10, plus = { 'Steady Hand', 'Born Flyer' } }
+    out[1] = { key = 'fly', label = 'Fly through', stat = 5, diff = 10, plus = { 'Steady Hand', 'Born Flyer' }, fail = 'Fail: hull 1, fuel 6' }
     out[2] = { key = 'skirt', label = 'Skirt the edge', note = 'costs a day and 5 fuel' }
   elseif ev.kind == 'raid' then
     local toll = math.max(40, S.cr * 15 // 100)
     out[1] = { key = 'pay', label = 'Pay the toll', note = toll .. ' credits' }
-    out[2] = { key = 'run', label = 'Run for it', stat = 5, diff = ev.diff + 1, plus = { 'Steady Hand', 'Born Flyer' } }
-    out[3] = { key = 'bluff', label = 'Bluff them', stat = 3, diff = ev.diff + 2, plus = { 'Silver Tongue', 'Smooth Talk', 'Showman' } }
+    out[2] = { key = 'run', label = 'Run for it', stat = 5, diff = ev.diff + 1, plus = { 'Steady Hand', 'Born Flyer' }, fail = 'Fail: hull 2, a third of the cargo' }
+    out[3] = { key = 'bluff', label = 'Bluff them', stat = 3, diff = ev.diff + 2, plus = { 'Silver Tongue', 'Smooth Talk', 'Showman' }, fail = 'Fail: half the cargo' }
     out[4] = { key = 'fight', label = 'Shoot it out', stat = 4, diff = ev.diff + 1, plus = { 'Quick Draw', 'Hothead' },
                note = 'ship to ship, turn by turn' }
   elseif ev.kind == 'wreck' then
-    out[1] = { key = 'board', label = 'Board it', stat = 2, diff = 9, plus = { 'Book Smart', 'Jury Rig', 'Night Owl' } }
+    out[1] = { key = 'board', label = 'Board it', stat = 2, diff = 9, plus = { 'Book Smart', 'Jury Rig', 'Night Owl' }, fail = 'Fail: hull 1' }
     out[2] = { key = 'leave', label = 'Fly on' }
   else
     if R.hold_used(S) == 0 then
@@ -695,8 +695,8 @@ function R.choices(S, ev)
       local c = contraband(S)
       if c > 0 then
         out[1] = { key = 'hand', label = 'Hand it over', note = 'lose the contraband' }
-        out[2] = { key = 'bribe', label = 'Bribe the officer', stat = 3, diff = 10, plus = { 'Jailbird', 'Smooth Talk', 'Silver Tongue' } }
-        out[3] = { key = 'hide', label = 'Hide it', stat = 6, diff = 9 + (c > 5 and 1 or 0) - R.hide_bonus(S), plus = { 'Back Lane Kid', 'Slip Away', 'Jailbird' } }
+        out[2] = { key = 'bribe', label = 'Bribe the officer', stat = 3, diff = 10, plus = { 'Jailbird', 'Smooth Talk', 'Silver Tongue' }, fail = 'Fail: lose it and a fine of ' .. ev.fine }
+        out[3] = { key = 'hide', label = 'Hide it', stat = 6, diff = 9 + (c > 5 and 1 or 0) - R.hide_bonus(S), plus = { 'Back Lane Kid', 'Slip Away', 'Jailbird' }, fail = 'Fail: lose it and a fine of ' .. ev.fine }
         out[4] = { key = 'fight', label = 'Open fire', note = 'ship to ship, turn by turn' }
       else
         out[1] = { key = 'wave', label = 'Continue', note = 'the hold is clean' }
@@ -1069,6 +1069,30 @@ function R.ep_apply(S, fx)
     else S.cr = S.cr + 40; add('The numbers lead nowhere you can fly, but they sell for 40 credits.') end
   end
   return L
+end
+
+-- a short line for what an outcome costs or gives, for the choice card before the roll
+function R.fx_brief(fx)
+  if not fx then return 'nothing changes' end
+  local t = {}
+  local function sg(n) return n > 0 and ('+' .. n) or tostring(n) end
+  if fx.cr and fx.cr ~= 0 then t[#t + 1] = sg(fx.cr) .. ' credits' end
+  if fx.hull and fx.hull ~= 0 then t[#t + 1] = 'hull ' .. sg(fx.hull) end
+  if fx.fuel and fx.fuel ~= 0 then t[#t + 1] = 'fuel ' .. sg(fx.fuel) end
+  if fx.parts and fx.parts ~= 0 then t[#t + 1] = (fx.parts < 0 and 'a part lost' or (sg(fx.parts) .. ' parts')) end
+  if fx.morale and fx.morale ~= 0 then t[#t + 1] = fx.morale < 0 and 'morale down' or 'morale up' end
+  if fx.day and fx.day > 0 then t[#t + 1] = fx.day == 1 and 'a day' or (fx.day .. ' days') end
+  if fx.hurt then t[#t + 1] = 'someone hurt' end
+  if fx.dump then t[#t + 1] = 'cargo lost' end
+  if fx.note and fx.note > 0 then t[#t + 1] = 'note +' .. fx.note end
+  if fx.rep then
+    local dn = false
+    for k = 2, #fx.rep, 2 do if fx.rep[k] < 0 then dn = true end end
+    if dn then t[#t + 1] = 'standing falls' end
+  end
+  if fx.fight then t[#t + 1] = 'a fight' end
+  if #t == 0 then return 'nothing lost' end
+  return table.concat(t, ', ')
 end
 
 -- roll a choice and resolve it. Returns the lines to show and a fight to start, if any.

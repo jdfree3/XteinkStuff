@@ -529,25 +529,6 @@ function C.port_decor(gg, sh, S)
   end
 end
 
--- instrument panel in the free band of the market on the side-key ships
-function C.market_panel(gg, sh, S, r)
-  local x, y, w, h = R4(r)
-  gg:rect(x, y, w, h, { line_width = 2 }); A.bolts(gg, x, y, w, h, 7, 2)
-  if sh == 2 or sh == 5 then
-    C.scope(gg, x + 70, y + 62, 50, S.seed, S.loc)
-    for i = 0, 3 do C.toggle(gg, x + 160 + i * 30, y + 20, i % 2 == 0) end
-    C.vents(gg, x + 160, y + 70, 150, 3, 12)
-    C.lamp(gg, x + 360, y + 30, S.owed > 0); C.lamp(gg, x + 390, y + 30, true); C.lamp(gg, x + 420, y + 30, false)
-    C.hatch(gg, x + 330, y + 66, 110, 44, 9, 1)
-  else
-    C.hatch(gg, x + 14, y + 14, 130, 96, 10, 1)
-    gg:rect(x + 14, y + 14, 130, 96, { line_width = 1 })
-    for i = 0, 4 do C.toggle(gg, x + 170 + i * 34, y + 20, i ~= 1) end
-    C.vents(gg, x + 170, y + 66, 170, 3, 12)
-    C.scope(gg, x + 392, y + 62, 46, S.seed, S.loc)
-  end
-end
-
 function C.dock_decor(gg, sh, S)
   if sh == 4 then
     C.vents(gg, 12, 376, 220, 4, 12)
@@ -559,15 +540,9 @@ function C.dock_decor(gg, sh, S)
   if sh == 1 then return end
   gg:rect(12, 534, 456, 176, { line_width = 2 })
   A.bolts(gg, 12, 534, 456, 176, 7, 2)
-  if sh % 2 == 0 then
-    C.scope(gg, 110, 622, 66, S.seed, S.loc)
-    for i = 0, 5 do C.toggle(gg, 220 + i * 34, 552, i % 2 == 0) end
-    C.vents(gg, 220, 606, 220, 4, 12)
-  else
-    C.scope(gg, 370, 622, 66, S.seed, S.loc)
-    for i = 0, 5 do C.toggle(gg, 40 + i * 34, 552, i % 3 ~= 1) end
-    C.vents(gg, 40, 606, 220, 4, 12)
-  end
+  -- the panel keeps one instrument; the rest of it lists the lanes out
+  if sh % 2 == 0 then C.scope(gg, 110, 622, 66, S.seed, S.loc)
+  else C.scope(gg, 370, 622, 66, S.seed, S.loc) end
 end
 
 ------------------------------------------------------------------ main menu

@@ -451,3 +451,14 @@ Ideas to revisit once the initial build is complete. Nothing here is scheduled.
 * The indicator strip labels every reading in words: Fuel, Hull, Credits, Hold, Day and Morale.
 * Each port records what it pays for every good when you visit it. The market shows the best price seen elsewhere for the selected good, and the fly map shows what a port paid, on the day you saw it, for the goods in your hold.
 * The port screen shows the next installment and, where it can be paid, a Pay note button.
+
+## Clarity pass (0.16.1 to 0.17.0)
+
+* Status strip: two rows of three readings, each a word, a small instrument and a number. Each cockpit uses its own instruments and frames.
+* The note key sits in every port button layout: Pay note at hubs and Ariati ports, Note elsewhere.
+* Combat: the first tap on an order explains it (who rolls, the odds, what a hit or a miss does); a second tap, or the bottom bar, carries it out.
+* Events and story choices show the odds and what failing costs.
+* The fly map zooms to the known systems, marks visited ports with a dot, and keeps labels on the map.
+* Disabled buttons name the reason (Tank full, No berth, Mk II in Act Two, Upgrade needs 3 parts).
+* Market: an arrow key in the header, haggling asks first and states the stakes, and on side key ships the lower panel lists prices seen elsewhere. The dock panel lists lanes out and their fuel.
+* Home states the goal; the hire details split into skills and story pages; the port shows a trading tip on the first trips.

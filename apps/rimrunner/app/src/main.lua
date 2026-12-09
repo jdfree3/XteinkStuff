@@ -174,7 +174,7 @@ local function save()
     for k, t in pairs(S.imp or {}) do if t.n ~= 0 then im[#im + 1] = k .. ':' .. t.n .. ':' .. t.d end end
     if #im > 0 then lines[#lines + 1] = 'imp=' .. table.concat(im, ',') end
     if S.ev and S.ev.stage == 'choose' then lines[#lines + 1] = 'ev=' .. S.ev.ev.kind .. ',' .. S.ev.ev.ei .. ',' .. S.ev.ev.k end
-    if S.cb then lines[#lines + 1] = 'cb=' .. K.pack(S); local u = {}; for n in pairs(S.cb.used) do u[#u + 1] = n end; table.sort(u); lines[#lines + 1] = 'cbu=' .. table.concat(u, '|') end
+    if S.cb then lines[#lines + 1] = 'cb=' .. K.pack(S); local u = {}; for n in pairs(S.cb.used) do u[#u + 1] = n end; table.sort(u); lines[#lines + 1] = 'cbu=' .. table.concat(u, '|'); lines[#lines + 1] = 'cbsel=' .. (S.cb.sel or '') end
     if S.over then lines[#lines + 1] = 'over=' .. S.over end
     lines[#lines + 1] = string.format('crew=%d,%d,%d,%d,%d,%d,%d', S.morale or 3, S.nwprev or 0, S.rested or 0, (S.stn and S.stn.helm) or -1, (S.stn and S.stn.engine) or -1, (S.stn and S.stn.guns) or -1, 0)
     local gn = {}
@@ -364,7 +364,7 @@ local function load()
     end
   end
   S.cb, S.cbend = nil, nil
-  if kv.cb then K.unpack(S, ints(kv.cb), kv.cbu) end
+  if kv.cb then K.unpack(S, ints(kv.cb), kv.cbu); if S.cb and kv.cbsel and kv.cbsel ~= '' then S.cb.sel = kv.cbsel end end
   if S.screen == 'combat' and not S.cb then S.screen = S.fl and 'flight' or 'port' end
   if S.cb then S.screen = 'combat' end
   if S.screen == 'event' and not S.ev then S.screen = S.fl and 'flight' or 'port' end
@@ -396,7 +396,7 @@ local function draw_home(gg)
   C.home_scene(gg, sh, S, S.ship and S.ship.shape or 1, S.started and R.have(S) or nil)
   local has = kit.read('run.txt') ~= nil
   btn(gg, L.new[1], L.new[2], L.new[3], L.new[4], 'New Run', true, nil, { hatch = true, lit = false })
-  btn(gg, L.cont[1], L.cont[2], L.cont[3], L.cont[4], 'Continue', has)
+  btn(gg, L.cont[1], L.cont[2], L.cont[3], L.cont[4], has and 'Continue' or 'No saved run', has)
   C.home_decor(gg, sh, S)
   local sy = sh == 1 and 442 or 548
   if has then
@@ -404,8 +404,7 @@ local function draw_home(gg)
     txt(gg, 12, sy, kit.short('Seed ' .. hex(tonumber(kv.seed) or 0) .. ', ' .. (kv.name or ''):gsub('|', ' '), 40), 'small')
   end
   local ty = sh == 1 and 470 or 580
-  para(gg, 12, ty, 'Every run builds a new Captain, crew pool, ship and sector from a seed.', sh == 1 and W - 24 or W - 24, 2)
-  txt(gg, 12, ty + 60, PG.label(), 'small')
+  para(gg, 12, ty, 'Sixty days to trade on the Rim, keep the crew paid and clear the Ariati note.', W - 24, 2)
 end
 
 local function tap_home(x, y)
@@ -594,11 +593,11 @@ local function draw_pick(gg)
     portrait(gg, x + 8, y + 8, 76, cd.look)
     gg:rect(x + 7, y + 7, 78, 78, { line_width = 1 })
     txt(gg, x + 92, y + 4, kit.short(cd.first, 10), 'medium')
-    txt(gg, x + 92, y + 28, D.ROLES[cd.role].name, 'small')
+    txt(gg, x + 92, y + 27, D.ROLES[cd.role].name, 'small')
     local a, b = best_stats(cd.stats)
-    txt(gg, x + 92, y + 47, D.STATS[a] .. ' ' .. cd.stats[a], 'small')
-    txt(gg, x + 92, y + 66, D.STATS[b] .. ' ' .. cd.stats[b], 'small')
-    if hired then txt(gg, x + 92, y + 85, 'HIRED', 'small'); gg:rect(x + 88, y + 83, 62, 22, { line_width = 2 }) else txt(gg, x + 92, y + 85, R.wage(cd) .. ' cr a week', 'small') end
+    txt(gg, x + 92, y + 45, D.STATS[a] .. ' ' .. cd.stats[a], 'small')
+    txt(gg, x + 92, y + 63, D.STATS[b] .. ' ' .. cd.stats[b], 'small')
+    if hired then txt(gg, x + 92, y + 81, 'HIRED', 'small'); gg:rect(x + 88, y + 79, 62, 22, { line_width = 2 }) else txt(gg, x + 92, y + 81, R.wage(cd) .. ' cr a week', 'small') end
   end
   local cd = S.cands[S.sel]
   local r = D.ROLES[cd.role]
@@ -612,11 +611,19 @@ local function draw_pick(gg)
   for i = 1, 6 do sl[#sl + 1] = ABBR[i] .. ' ' .. cd.stats[i] end
   txt(gg, 24, py + 36, table.concat(sl, '  '), 'small')
   local y = py + 60
-  y = para(gg, 24, y, 'Skill, ' .. r.skill .. '. ' .. r.stext, W - 52, 2)
-  y = para(gg, 24, y, 'Command, ' .. r.cmd .. '. ' .. r.ctext, W - 52, 2)
-  y = para(gg, 24, y, 'Quirk, ' .. cd.quirk.name .. '. ' .. cd.quirk.text, W - 52, 2)
-  y = para(gg, 24, y, 'Trait, ' .. og.trait .. '. ' .. og.ttext, W - 52, 2)
-  para(gg, 24, y + 2, cd.story, W - 52, math.max(0, (712 - y) // 21))
+  -- two pages: what they do, then their story; tap the box to turn
+  local pg = S.pickpg or 1
+  if pg == 1 then
+    y = para(gg, 24, y, 'Skill, ' .. r.skill .. '. ' .. r.stext, W - 52, 2)
+    y = para(gg, 24, y, 'Command, ' .. r.cmd .. '. ' .. r.ctext, W - 52, 2)
+    y = para(gg, 24, y, 'Quirk, ' .. cd.quirk.name .. '. ' .. cd.quirk.text, W - 52, 2)
+    para(gg, 24, y, 'Trait, ' .. og.trait .. '. ' .. og.ttext, W - 52, 2)
+  else
+    para(gg, 24, y, cd.story, W - 52, (690 - y) // 21)
+  end
+  local hint = pg == 1 and 'Tap for story' or 'Tap for skills'
+  txt(gg, W - 26 - kit.width(kit.font('small'), hint), 694, hint, 'small')
+  S.pickbox = py
   btn(gg, 12, 730, 200, 54, is_hired(S.sel) and 'Release' or ('Hire ' .. kit.short(cd.first, 8)), true)
   btn(gg, 222, 730, 136, 54, 'Next', true, nil, { lit = true })
   btn(gg, 368, 730, 100, 54, 'Back', true)
@@ -625,8 +632,9 @@ end
 local function tap_pick(x, y)
   for i = 1, 6 do
     local cx, cy = card_xy(i)
-    if in_rect(x, y, cx, cy, 224, CH) then S.sel = i; return end
+    if in_rect(x, y, cx, cy, 224, CH) then if S.sel ~= i then S.pickpg = 1 end S.sel = i; return end
   end
+  if S.pickbox and y > S.pickbox and y < 722 then S.pickpg = (S.pickpg or 1) == 1 and 2 or 1; return end
   if in_rect(x, y, 368, 730, 100, 54) then S.screen = 'creator'
   elseif in_rect(x, y, 12, 730, 200, 54) then
     if is_hired(S.sel) then
@@ -810,7 +818,10 @@ local function draw_port(gg)
   local ry = y + 4
   local rl = R.rel_line(S)
   if rl then ry = para(gg, 26, ry, '> ' .. rl, W - 52, 2) end
-  if S.note then para(gg, 26, ry, '> ' .. S.note, W - 52, math.max(1, (538 - ry) // 21)) end
+  if S.note then para(gg, 26, ry, '> ' .. S.note, W - 52, math.max(1, (538 - ry) // 21))
+  elseif (S.trips or 0) < 2 then
+    para(gg, 26, ry, '> Tip: buy what a port makes and sell it where it is wanted; the market marks both. Tap a reading at the top for details.', W - 52, math.max(1, (538 - ry) // 21))
+  end
   local noC = p.kind == 'rock'
   local L = C.PORT[sh]
   C.port_decor(gg, sh, S)
@@ -864,7 +875,16 @@ local function draw_market(gg)
   if anyc and narrow then
     local w = contra_tag(gg, lx + 32, 96, 0, 'small')
     txt(gg, lx + 36 + w, 98, 'contraband', 'small')
-  else txt(gg, lx + 32, 98, 'Good', 'small') end
+  else
+    -- the key for the arrows, where there is room before the price columns
+    local kx = lx + 8
+    local need = 16 + kit.width(kit.font('small'), 'made here') + 24 + kit.width(kit.font('small'), 'wanted')
+    if kx + need < cb - 50 then
+      gg:polygon({ kx, 101, kx + 12, 101, kx + 6, 113 }, { fill = true }); txt(gg, kx + 16, 98, 'made here', 'small')
+      local k2 = kx + 16 + kit.width(kit.font('small'), 'made here') + 12
+      gg:polygon({ k2, 113, k2 + 12, 113, k2 + 6, 101 }, { fill = true }); txt(gg, k2 + 16, 98, 'wanted', 'small')
+    else txt(gg, lx + 32, 98, 'Good', 'small') end
+  end
   rtxt(gg, cb, 98, 'Buy', 'small'); rtxt(gg, cs, 98, 'Sell', 'small'); rtxt(gg, ch, 98, 'Held', 'small')
   for i, row in ipairs(rows) do
     local g = row.g
@@ -874,9 +894,10 @@ local function draw_market(gg)
     local my = y + rh // 2
     if tr < 0 then gg:polygon({ lx + 8, my - 7, lx + 22, my - 7, lx + 15, my + 7 }, { fill = true })
     elseif tr > 0 then gg:polygon({ lx + 8, my + 7, lx + 22, my + 7, lx + 15, my - 7 }, { fill = true }) end
-    txt(gg, lx + 32, y + ty, D.GOODS[g], f)
+    local gname = (narrow and g == 11) and 'Whiskey' or D.GOODS[g]
+    txt(gg, lx + 32, y + ty, gname, f)
     if D.CONTRA[g] then
-      local nx = lx + 40 + kit.width(kit.font(f), 'Whiskey crates')
+      local nx = lx + 40 + (narrow and kit.width(kit.font(f), gname) or kit.width(kit.font(f), 'Whiskey crates'))
       contra_tag(gg, nx, y + (rh - kit.line_h('small')) // 2 - 2, cb - 46 - nx, 'small')
     end
     rtxt(gg, cb, y + ty, row.stocked and tostring(R.buy_price(S, g)) or '-', f)
@@ -900,12 +921,30 @@ local function draw_market(gg)
   local pr = R.buy_price(S, g)
   local canbuy = row.stocked and R.hold_used(S) < R.hold_cap(S) and S.cr >= pr
   local canself = (S.cargo[g] or 0) > 0
-  if L.panel then C.market_panel(gg, sh, S, L.panel) end
+  if L.panel then
+    -- the side-key ships use the free band for the prices seen elsewhere
+    local px, py, pw, ph = L.panel[1], L.panel[2], L.panel[3], L.panel[4]
+    gg:rect(px, py, pw, ph, { line_width = 2 }); A.bolts(gg, px, py, pw, ph, 7, 2)
+    C.scope(gg, px + pw - 58, py + ph // 2, 42, S.seed, S.loc)
+    txt(gg, px + 14, py + 8, 'Seen paying for ' .. D.GOODS[g]:lower(), 'small')
+    gg:line(px + 14, py + 32, px + pw - 116, py + 32, { line_width = 1 })
+    local seen = {}
+    for i, t in pairs(S.px or {}) do if i ~= S.loc and t[g] then seen[#seen + 1] = { i, t[g], t.d } end end
+    table.sort(seen, function(a, b) return a[2] > b[2] end)
+    if #seen == 0 then para(gg, px + 14, py + 40, 'No other port yet. Visit more ports and their prices are noted here.', pw - 140, 3) end
+    for k = 1, math.min(3, #seen) do
+      local e = seen[k]
+      local yy = py + 38 + (k - 1) * 26
+      txt(gg, px + 14, yy, kit.short(S.map.sys[e[1]].name, 14), 'small')
+      local v = e[2] .. ', day ' .. e[3]
+      txt(gg, px + pw - 116 - kit.width(kit.font('small'), v), yy, v, 'small')
+    end
+  end
   for k, lab in ipairs({ 'Buy 1', 'Buy 5', 'Buy max' }) do local r = L.buy[k]; btn(gg, r[1], r[2], r[3], r[4], lab, canbuy) end
   for k, lab in ipairs({ 'Sell 1', 'Sell 5', 'Sell all' }) do local r = L.sell[k]; btn(gg, r[1], r[2], r[3], r[4], lab, canself) end
   btn(gg, L.back[1], L.back[2], L.back[3], L.back[4], 'Back', true)
   local hl = 'Haggle'
-  if R.can_haggle(S) then hl = 'Haggle, ' .. R.haggle_check(S).faces .. ' in 6' else hl = 'Haggled' end
+  if R.can_haggle(S) then hl = 'Haggle, ' .. R.haggle_check(S).faces .. ' in 6' else hl = 'Haggled this visit' end
   btn(gg, L.hag[1], L.hag[2], L.hag[3], L.hag[4], hl, R.can_haggle(S), nil, { lit = R.can_haggle(S) })
 end
 
@@ -930,10 +969,16 @@ local function tap_market(x, y)
   end
   if C.hit(x, y, L.back) then S.screen = 'port'; S.note = nil
   elseif C.hit(x, y, L.hag) and R.can_haggle(S) then
-    local ck = R.haggle(S)
-    kit.show({ title = ck.ok and 'They give ground' or 'They dig in',
-      lines = { R.roll_text(ck), ck.ok and 'Prices here are 8 percent better for this visit.' or 'Prices here are 5 percent worse for this visit.' },
-      rows = { { { 'OK', kit.close } } }, cancel = kit.close })
+    local hc = R.haggle_check(S)
+    kit.show({ title = 'Haggle?', lines = { hc.who .. ' rolls Charm, ' .. hc.faces .. ' in 6.', 'Win: buying and selling here are 8 percent better for this visit. Lose: 5 percent worse. One try per visit.' },
+      rows = { { { 'Haggle', function()
+        kit.close()
+        local ck = R.haggle(S)
+        kit.show({ title = ck.ok and 'They give ground' or 'They dig in',
+          lines = { R.roll_text(ck), ck.ok and 'Prices here are 8 percent better for this visit.' or 'Prices here are 5 percent worse for this visit.' },
+          rows = { { { 'OK', kit.close } } }, cancel = kit.close })
+      end } }, { { 'Not now', kit.close } } }, cancel = kit.close })
+  elseif C.hit(x, y, L.hag) then ok_modal('One haggle per visit. Prices reset when you leave.')
   end
 end
 
@@ -956,14 +1001,34 @@ local function draw_dock(gg)
   gauge(gg, 170, 'Hull', S.hull, R.hull_max(S))
   txt(gg, 12, 250, 'Fuel ' .. R.fuel_price(S) .. ' credits a unit, repairs ' .. R.repair_price(S) .. ' a point.', 'small')
   local fneed, hneed = R.fuel_max(S) - S.fuel, R.hull_max(S) - S.hull
-  btn(gg, L.f10[1], L.f10[2], L.f10[3], L.f10[4], 'Fuel +10', fneed > 0 and S.cr >= R.fuel_price(S))
-  btn(gg, L.fill[1], L.fill[2], L.fill[3], L.fill[4], 'Fill tank', fneed > 0 and S.cr >= R.fuel_price(S))
-  btn(gg, L.r1[1], L.r1[2], L.r1[3], L.r1[4], 'Repair 1', hneed > 0 and S.cr >= R.repair_price(S))
-  btn(gg, L.rall[1], L.rall[2], L.rall[3], L.rall[4], 'Repair all', hneed > 0 and S.cr >= R.repair_price(S))
+  local fok, hok = fneed > 0 and S.cr >= R.fuel_price(S), hneed > 0 and S.cr >= R.repair_price(S)
+  local fwhy = fneed <= 0 and 'Tank full' or 'No credits'
+  local hwhy = hneed <= 0 and 'Hull sound' or 'No credits'
+  btn(gg, L.f10[1], L.f10[2], L.f10[3], L.f10[4], fok and 'Fuel +10' or fwhy, fok)
+  btn(gg, L.fill[1], L.fill[2], L.fill[3], L.fill[4], fok and 'Fill tank' or fwhy, fok)
+  btn(gg, L.r1[1], L.r1[2], L.r1[3], L.r1[4], hok and 'Repair 1' or hwhy, hok)
+  btn(gg, L.rall[1], L.rall[2], L.rall[3], L.rall[4], hok and 'Repair all' or hwhy, hok)
   C.readout(gg, 12, 446, W - 24, 80)
   txt(gg, 26, 454, '> Fill tank ' .. fneed * R.fuel_price(S) .. ', repair all ' .. hneed * R.repair_price(S) .. ' credits.', 'small')
-  if S.note then para(gg, 26, 478, '> ' .. S.note, W - 52, 2) end
+  para(gg, 26, 478, '> ' .. (S.note or ('Rest a day: all rested, the hurt mend. Wages due day ' .. next_wage_day() .. '.')), W - 52, 2)
   C.dock_decor(gg, sh, S)
+  if sh ~= 1 then
+    -- the dock panel lists the lanes out and what each costs in fuel
+    local px = sh % 2 == 0 and 210 or 26
+    txt(gg, px, 548, 'Lanes from here, fuel', 'small')
+    local ly = 576
+    for _k, b in ipairs(R.neighbours(S)) do
+      if ly > 690 then break end
+      local e = R.edge(S, S.loc, b)
+      local c = R.fuel_cost(S, e)
+      local nm = S.map.sys[b].name
+      while #nm > 3 and kit.width(kit.font('small'), nm) > 178 do nm = kit.drop_last(nm) end
+      txt(gg, px, ly, nm, 'small')
+      local v = c .. (S.fuel >= c and '' or ', short')
+      txt(gg, px + 236 - kit.width(kit.font('small'), v), ly, v, 'small')
+      ly = ly + 24
+    end
+  end
   local PB = C.bar(sh, 'pair')
   btn(gg, PB.main[1], PB.main[2], PB.main[3], PB.main[4], 'Rest a day', true)
   btn(gg, PB.back[1], PB.back[2], PB.back[3], PB.back[4], 'Back', true)
@@ -1002,7 +1067,7 @@ local LANE = { patrol = 'Patrolled lane', plain = 'Plain lane', raider = 'Raider
 local function draw_fly(gg)
   local p = S.map.sys[S.loc]
   header(gg, 'Fly', 'From ' .. p.name .. ', fuel ' .. S.fuel .. ' of ' .. R.fuel_max(S))
-  A.map(gg, MAPX, MAPY, S.map, { font = kit.font('small'), loc = S.loc, sel = S.dest, rumor = S.rum, pay = (S.debt or 0) > 0 })
+  A.map(gg, MAPX, MAPY, S.map, { font = kit.font('small'), loc = S.loc, sel = S.dest, rumor = S.rum, pay = (S.debt or 0) > 0, visited = S.visited })
   local e, d = fly_info()
   C.readout(gg, 12, 478, W - 24, 240)
   local y = 490
@@ -1056,7 +1121,7 @@ local function draw_fly(gg)
       txt(gg, 44, dy, 'Takes Ariati note payments.', 'small')
     end
   else
-    y = para(gg, 26, y, '> Tap a system to plan a trip. Heavy line patrolled, light line plain, dashed raiders, ring storm.', W - 52, 4)
+    y = para(gg, 26, y, '> Tap a port to plan a trip. Heavy lane patrolled, thin lane plain, dashed lane raiders, ring a storm. A dot marks a port you have visited.', W - 52, 4)
     if (S.debt or 0) > 0 then
       A.paymark(gg, 32, y + 15)
       txt(gg, 44, y + 4, 'Takes Ariati note payments.', 'small')
@@ -1130,7 +1195,8 @@ local function tap_fly(x, y)
     local best, bd = nil, 38 * 38
     for i, p in ipairs(S.map.sys) do
       if S.map.known[i] or R.rumored(S, i) then
-        local dx, dy = MAPX + p.x - x, MAPY + p.y - y
+        local px, py = A.map_pt(S.map, i, MAPX, MAPY)
+        local dx, dy = px - x, py - y
         local d2 = dx * dx + dy * dy
         if d2 < bd then bd, best = d2, i end
       end
@@ -1250,11 +1316,13 @@ local function draw_event(gg)
       gg:rect(12, y, W - 24, 86, { line_width = on and 3 or 1 })
       if on then A.bolts(gg, 12, y, W - 24, 86, 5, 2) end
       txt(gg, 24, y + 4, on and c.label or ('(' .. c.label .. ')'), 'medium')
-      if c.stat then
+      if c.stat and c.key ~= 'fight' then
         local ck = R.check(S, c.stat, c.diff, c.plus)
         txt(gg, 24, y + 34, ck.who .. ', ' .. D.STATS[c.stat] .. ' ' .. ck.val .. (ck.bonus > 0 and (' +' .. ck.bonus) or ''), 'small')
-        txt(gg, 24, y + 58, 'Needs ' .. c.diff .. ', ' .. ck.faces .. ' in 6', 'small')
-        draw_faces(gg, 330, y + 50, ck.faces)
+        if c.fail then txt(gg, 24, y + 60, c.fail, 'small') end
+        local od = ck.faces .. ' in 6'
+        txt(gg, W - 26 - kit.width(kit.font('small'), od), y + 8, od, 'small')
+        draw_faces(gg, 330, y + 34, ck.faces)
       elseif c.note then
         txt(gg, 24, y + 38, c.note, 'small')
       end
@@ -1349,12 +1417,20 @@ local function draw_episode(gg)
       local on = R.ep_choice_on(S, c)
       gg:rect(12, y, W - 24, EP_H, { line_width = on and 3 or 1 })
       if on then A.bolts(gg, 12, y, W - 24, EP_H, 5, 2) end
-      txt(gg, 24, y + 4, kit.short(R.ep_tokens(S, on and c.label or ('(' .. c.label .. ')')), 34), 'medium')
+      local lab = R.ep_tokens(S, on and c.label or ('(' .. c.label .. ')'))
+      local lw = W - 50 - (c.stat and (kit.width(kit.font('small'), '6 in 6') + 12) or 0)
+      if kit.width(kit.font('medium'), lab) > lw then
+        while #lab > 4 and kit.width(kit.font('medium'), lab .. '...') > lw do lab = kit.drop_last(lab) end
+        lab = lab .. '...'
+      end
+      txt(gg, 24, y + 4, lab, 'medium')
       if c.stat then
         local ck = R.check(S, c.stat, c.diff, c.plus)
         txt(gg, 24, y + 34, ck.who .. ', ' .. D.STATS[c.stat] .. ' ' .. ck.val .. (ck.bonus > 0 and (' +' .. ck.bonus) or ''), 'small')
-        txt(gg, 24, y + 58, 'Needs ' .. c.diff .. ', ' .. ck.faces .. ' in 6', 'small')
-        draw_faces(gg, 330, y + 50, ck.faces)
+        txt(gg, 24, y + 58, kit.short('Fail: ' .. R.fx_brief(c.fail and c.fail.fx), 40), 'small')
+        local od = ck.faces .. ' in 6'
+        txt(gg, W - 26 - kit.width(kit.font('small'), od), y + 8, od, 'small')
+        draw_faces(gg, 330, y + 34, ck.faces)
       else
         txt(gg, 24, y + 38, c.cost and ('Costs ' .. c.cost .. ' credits, no roll') or (c.note or 'No roll'), 'small')
       end
@@ -1506,6 +1582,12 @@ local function draw_combat(gg)
   local ents = {}
   for _k, l in ipairs(log) do ents[#ents + 1] = kit.wrap('> ' .. l, 'small', W - 56) end
   if ce.res and not cb then for _k, l in ipairs(ce.res) do ents[#ents + 1] = kit.wrap(l, 'small', W - 56) end end
+  -- a chosen order explains itself before the player commits to it
+  local selo
+  if cb and cb.ph == 'you' and not cb.done and cb.sel then
+    for _k, o in ipairs(K.orders(S)) do if o.key == cb.sel and o.on then selo = o end end
+    if selo then ents[#ents + 1] = kit.wrap('> ' .. selo.label .. ': ' .. K.explain(S, selo), 'small', W - 56) else cb.sel = nil end
+  end
   local take, used = {}, 0
   for i = #ents, 1, -1 do
     if used + #ents[i] > rows then break end
@@ -1535,8 +1617,10 @@ local function draw_combat(gg)
       gg:text(x + (CB_W - kit.width(f1, l1)) // 2, y + t1, l1, { font = f1 })
       gg:text(x + (CB_W - kit.width(f2, l2)) // 2, y + t2, l2, { font = f2 })
       if not o.on and cb.ph == 'you' then gg:line(x + 8, y + oh - 8, x + 20, y + oh - 20, { line_width = 1 }) end
+      if selo and o.key == selo.key then gg:rect(x - 3, y - 3, CB_W + 6, oh + 6, { line_width = 3 }) end
     end
-    if cb.ph == 'you' then btn(gg, BR[1], BR[2], BR[3], BR[4], 'Your move, pick an order', false)
+    if cb.ph == 'you' and selo then btn(gg, BR[1], BR[2], BR[3], BR[4], selo.label .. ', go', true, nil, { lit = true })
+    elseif cb.ph == 'you' then btn(gg, BR[1], BR[2], BR[3], BR[4], 'Your move: tap an order to see it', false)
     else btn(gg, BR[1], BR[2], BR[3], BR[4], 'Their move', true, nil, { lit = true }) end
   else
     btn(gg, BR[1], BR[2], BR[3], BR[4], 'Continue', true, nil, { lit = true })
@@ -1563,8 +1647,19 @@ local function tap_combat(x, y)
     end
     return
   end
+  local function go(key)
+    cb.sel = nil
+    if key == 'surr' then
+      local msg = cb.en == 3 and 'Reavers do not often take a surrender. You may lose the turn for nothing.' or 'They take half your cargo and let you go. Once per fight.'
+      kit.show({ title = 'Surrender?', lines = { msg }, rows = { { { 'Surrender', function() kit.close(); K.order(S, 'surr'); combat_over() end } }, { { 'Fight on', kit.close } } }, cancel = kit.close })
+      return
+    end
+    K.order(S, key)
+    combat_over()
+  end
   if C.hit(x, y, BR) then
-    if cb.ph == 'them' then K.enemy_turn(S); combat_over() end
+    if cb.ph == 'them' then K.enemy_turn(S); combat_over()
+    elseif cb.ph == 'you' and cb.sel then go(cb.sel) end
     return
   end
   for i, o in ipairs(cb.ordr or {}) do
@@ -1572,13 +1667,8 @@ local function tap_combat(x, y)
     if in_rect(x, y, ox, oy, CB_W, order_h()) then
       if cb.ph ~= 'you' then return end
       if not o.on then ok_modal(o.why ~= '' and o.why or 'Not available.'); return end
-      if o.key == 'surr' then
-        local msg = cb.en == 3 and 'Reavers do not often take a surrender. You may lose the turn for nothing.' or 'They take half your cargo and let you go. Once per fight.'
-        kit.show({ title = 'Surrender?', lines = { msg }, rows = { { { 'Surrender', function() kit.close(); K.order(S, 'surr'); combat_over() end } }, { { 'Fight on', kit.close } } }, cancel = kit.close })
-        return
-      end
-      K.order(S, o.key)
-      combat_over()
+      -- first tap explains, a second tap on the same order (or the bar) carries it out
+      if cb.sel == o.key then go(o.key) else cb.sel = o.key end
       return
     end
   end
@@ -1599,28 +1689,29 @@ local function yard_actions()
   if v == 0 then
     local o = R.yard_offer(S, i)
     local pr = R.slot_price(S)
-    a = { 'Fit, ' .. pr .. ' cr', yard and S.cr >= pr, spend = pr, function()
+    a = { yard and (S.cr >= pr and ('Fit, ' .. pr .. ' cr') or ('Fit needs ' .. pr .. ' cr')) or 'Yards at hubs', yard and S.cr >= pr, spend = pr, function()
       S.cr = S.cr - pr; S.mods[i] = { o, 1 }
       S.note = 'Fitted the ' .. D.MODS[i][o].name .. '. ' .. R.mod_text(i, o, 1)
       if i == 4 and S.cb then S.cb.sh = R.shield_max(S) end
     end }
-    b = { 'Buy part, ' .. D.PART_PRICE .. ' cr', yard and S.cr >= D.PART_PRICE, spend = D.PART_PRICE, function()
+    b = { yard and ('Buy part, ' .. D.PART_PRICE .. ' cr') or 'Parts at hubs', yard and S.cr >= D.PART_PRICE, spend = D.PART_PRICE, function()
       S.cr = S.cr - D.PART_PRICE; S.parts = (S.parts or 0) + 1; S.note = 'Bought a spare part. ' .. S.parts .. ' on hand.' end }
   else
     if mk < 3 and mk + 1 > R.mk_cap(S) then
-      a = { 'Locked', false, nil }
+      a = { D.MK[mk + 1] .. ' in ' .. R.ACT_NAME[R.mk_cap(S) + 1]:match('^(Act %a+)'), false, nil, locked = true }
     elseif mk < 3 then
       local u = D.UPG[mk + 1]
-      a = { 'Upgrade, ' .. u[1] .. ' cr', yard and S.cr >= u[1] and (S.parts or 0) >= u[2], spend = u[1], function()
+      local short = (S.parts or 0) < u[2] and ('needs ' .. u[2] .. ' parts') or (S.cr < u[1] and ('needs ' .. u[1] .. ' cr') or nil)
+      a = { yard and ('Upgrade, ' .. (short or (u[1] .. ' cr'))) or 'Yards at hubs', yard and S.cr >= u[1] and (S.parts or 0) >= u[2], spend = u[1], function()
         S.cr = S.cr - u[1]; S.parts = S.parts - u[2]; S.mods[i][2] = mk + 1
         if i == 2 then S.fuel = math.min(S.fuel, R.fuel_max(S)) end
         S.note = 'The ' .. D.MODS[i][v].name .. ' is now ' .. D.MK[mk + 1] .. '. ' .. R.mod_text(i, v, mk + 1)
       end }
     else
-      a = { 'Top mark', false, nil }
+      a = { 'Top mark', false, nil, top = true }
     end
     local sp = R.mod_refund(S)
-    b = { 'Sell, ' .. sp .. ' cr', yard, function()
+    b = { yard and ('Sell, ' .. sp .. ' cr') or 'Sell at hubs', yard, function()
       local nm = D.MODS[i][v].name
       kit.show({ title = 'Sell the ' .. nm .. '?', lines = { 'The yard pays ' .. sp .. ' credits and the mounting is left empty.' },
         rows = { { { 'Sell', function()
@@ -1710,8 +1801,8 @@ local function tap_status(x, y)
         local fn = act[3]
         guard(act.spend or 0, function() fn(); after_spend() end)
       elseif not yard then ok_modal('There is no shipyard here. Hub ports have one.')
-      elseif act[1] == 'Top mark' then ok_modal('This module is already at its best mark.')
-      elseif act[1] == 'Locked' then ok_modal(D.MK[R.mk_cap(S) + 1] .. ' work opens in ' .. R.ACT_NAME[R.mk_cap(S) + 1]:match('^(Act %a+)') .. ', or sooner if the Ariati note is paid ahead: ' .. R.INST[R.mk_cap(S)].paid .. ' paid in all.')
+      elseif act.top then ok_modal('This module is already at its best mark.')
+      elseif act.locked then ok_modal(D.MK[R.mk_cap(S) + 1] .. ' work opens in ' .. R.ACT_NAME[R.mk_cap(S) + 1]:match('^(Act %a+)') .. ', or sooner if the Ariati note is paid ahead: ' .. R.INST[R.mk_cap(S)].paid .. ' paid in all.')
       elseif act[1]:sub(1, 7) == 'Upgrade' then ok_modal('An upgrade needs ' .. D.UPG[select(2, R.mod(S, S.ysel or 1)) + 1][1] .. ' credits and ' .. D.UPG[select(2, R.mod(S, S.ysel or 1)) + 1][2] .. ' spare parts. You have ' .. S.cr .. ' and ' .. (S.parts or 0) .. '.')
       else ok_modal('You cannot cover that yet.') end
       return
@@ -1850,11 +1941,12 @@ local function draw_cantina(gg)
     portrait(gg, 22, y + 8, 88, cd.look)
     gg:rect(21, y + 7, 90, 90, { line_width = 1 })
     txt(gg, 124, y + 4, cd.first .. ' ' .. kit.short(cd.last, 10), 'medium')
-    txt(gg, 124, y + 32, D.ROLES[cd.role].name .. ', ' .. R.wage(cd) .. ' a week', 'small')
-    txt(gg, 124, y + 54, 'Signing fee ' .. R.hire_fee(cd), 'small')
-    local sl = {}
-    for k = 1, 6 do sl[#sl + 1] = ABBR[k] .. ' ' .. cd.stats[k] end
-    txt(gg, 124, y + 76, table.concat(sl, ' '), 'small')
+    txt(gg, 124, y + 32, D.ROLES[cd.role].name .. ', ' .. R.wage(cd) .. ' a week, fee ' .. R.hire_fee(cd), 'small')
+    local sl, s2 = {}, {}
+    for k = 1, 3 do sl[#sl + 1] = ABBR[k] .. ' ' .. cd.stats[k] end
+    for k = 4, 6 do s2[#s2 + 1] = ABBR[k] .. ' ' .. cd.stats[k] end
+    txt(gg, 124, y + 54, table.concat(sl, '  '), 'small')
+    txt(gg, 124, y + 76, table.concat(s2, '  '), 'small')
     txt(gg, 22, y + 104, 'Skill, ' .. D.ROLES[cd.role].skill, 'small')
     para(gg, 22, y + 128, 'Quirk, ' .. cd.quirk.name .. '. ' .. cd.quirk.text, W - 44, 2)
   end
@@ -1865,7 +1957,7 @@ local function draw_cantina(gg)
   if S.note then para(gg, 26, 546, '> ' .. S.note, W - 52, 7) end
   local BR = C.bar(SH(), 'triple')
   btn(gg, BR.back[1], BR.back[2], BR.back[3], BR.back[4], 'Back', true)
-  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], 'Hire', #offer > 0)
+  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], fb > 0 and 'Hire' or 'No berth', #offer > 0 and fb > 0)
   btn(gg, BR.aux[1], BR.aux[2], BR.aux[3], BR.aux[4], 'Round', R.can_round(S))
 end
 
@@ -1879,6 +1971,7 @@ local function tap_cantina(x, y)
   if C.hit(x, y, BR.main) then
     local i = offer[S.csel]
     if not i then return end
+    if R.free_berths(S) <= 0 then ok_modal('Every berth is taken. A new act adds one, and so does dismissing a hand on the Crew screen.'); return end
     guard(R.hire_fee(S.cands[i]), function()
       local ok, why = R.hire(S, i)
       if not ok then ok_modal(why); return end

@@ -716,12 +716,45 @@ local function ring(gg, cx, cy, r, th)
   gg:circle(cx, cy, r - th, { fill = true })
 end
 
+local draw_map
+-- the map zooms to fit what is known: the view scales and centres the known and rumored systems
+local function map_view(m, o)
+  local x0, y0, x1, y1 = 1e9, 1e9, -1e9, -1e9
+  for i, p in ipairs(m.sys) do
+    if o.showall or m.known[i] or (o.rumor and o.rumor[i]) then
+      x0, y0, x1, y1 = math.min(x0, p.x), math.min(y0, p.y), math.max(x1, p.x), math.max(y1, p.y)
+    end
+  end
+  if x0 > x1 then return { s = 1, tx = 0, ty = 0 } end
+  local bw, bh = math.max(1, x1 - x0), math.max(1, y1 - y0)
+  local sc = math.min((436 - 210) / bw, (380 - 90) / bh, 2.2)
+  if sc < 1 then sc = 1 end
+  return { s = sc, tx = math.floor(218 - (x0 + x1) / 2 * sc), ty = math.floor(192 - (y0 + y1) / 2 * sc) }
+end
+-- screen point of system i, for taps: map origin plus the view
+function A.map_pt(m, i, x, y)
+  local v = m.view or { s = 1, tx = 0, ty = 0 }
+  local p = m.sys[i]
+  return x + v.tx + math.floor(p.x * v.s), y + v.ty + math.floor(p.y * v.s)
+end
+
+function A.map(gg, x, y, m, o)
+  o = o or {}
+  local v = map_view(m, o)
+  m.view = v
+  local sys = {}
+  for i, p in ipairs(m.sys) do
+    sys[i] = setmetatable({ x = v.tx + math.floor(p.x * v.s), y = v.ty + math.floor(p.y * v.s) }, { __index = p })
+  end
+  draw_map(gg, x, y, { sys = sys, edges = m.edges, known = m.known }, o)
+end
+
 -- the mark for a port that takes note payments: a black diamond
 function A.paymark(gg, x, y)
   gg:polygon({ x, y - 6, x + 6, y, x, y + 6, x - 6, y }, { fill = true })
 end
 
-function A.map(gg, x, y, m, o)
+function draw_map(gg, x, y, m, o)
   o = o or {}
   local font = o.font
   gg:rect(x, y, 436, 380, { fill = true })
@@ -780,9 +813,10 @@ function A.map(gg, x, y, m, o)
         wq(gg, cx + math.floor(math.cos(a0) * 8), cy + math.floor(math.sin(a0) * 8), cx + math.floor(math.cos(a0 + 0.6) * 8), cy + math.floor(math.sin(a0 + 0.6) * 8), 2)
       end
       if i == o.sel then ring(gg, cx, cy, 16, 3) end
-    else
+    elseif cx > x + 3 and cx < x + 433 and cy > y + 3 and cy < y + 377 then
       gg:circle(cx, cy, 2, WH)
     end
+    if known and o.visited and o.visited[i] and i ~= o.loc then gg:circle(cx, cy, 2, WH) end
   end
   -- labels: score many candidate spots (nodes, other labels, lanes, map edge) and take the best
   local order = {}
@@ -833,6 +867,8 @@ function A.map(gg, x, y, m, o)
     for j, sp in ipairs(spots) do
       local bx = math.floor(sp[1])
       local by = math.floor(sp[2])
+      -- a label above or below its port may slide sideways to stay on the map
+      if j == 1 or j == 2 or j == 9 or j == 10 then bx = math.max(x + 3, math.min(bx, x + 433 - tw)) end
       local box = { bx - 2, by, tw + 4, lh }
       local sc = (j - 1) * 4
       if bx < x + 3 or bx + tw > x + 433 or by < y + 3 or by + lh > y + 377 then sc = sc + 2000 end

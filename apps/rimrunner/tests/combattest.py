@@ -2,7 +2,7 @@ import random
 from t import *
 S=api.S; R=api.R
 def run(seed, hires, starter, kind, acts, save):
-    api.build(seed)
+    api.kit.close(); api.build(seed)
     S.hired=L.table(*hires) if hires else L.table()
     S.starter=starter
     R.start(S); S.started=True
