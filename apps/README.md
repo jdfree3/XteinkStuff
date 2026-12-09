@@ -20,8 +20,16 @@ python3 tools/build_app.py apps/<folder>
 Godfrey Gazette and Word of the Day here are newer than the copies in jdfree3/x4-daily-paper
 (borderless icons, Dec 6, 2026). Treat this repo as the source for the app code.
 
-Not here because they were built in other sessions: Recipe Book (jdfree3/recipebook) and the
-NYT games (jdfree3/X4nytgames).
+## Apps kept in their own repos
+
+These live with their data, so each has its own repo in the same project layout (`app/src`,
+`app/manifest.json`, the built `.xtapp` in the repo root). Build them with this repo's tool:
+`python3 tools/build_app.py ../<repo>`.
+
+| repo | app | version | notes |
+|---|---|---|---|
+| [jdfree3/RecipeBook](https://github.com/jdfree3/RecipeBook) | Recipe Book | 0.2.0 | recipes as JSON in the same repo, fetched by the app; `recipebook.xtapp` |
+| [jdfree3/X4nytgames](https://github.com/jdfree3/X4nytgames) (private) | NYT Games | 0.1.1 | the day's Wordle and Connections; a GitHub workflow fetches puzzles into `data/`; `nytgames.xtapp` |
 
 Rim Runner tests run from `apps/rimrunner/tests` after a build, for example
 `python3 uitest.py`. They import `t.py`, which loads `../build/index.lua`.
