@@ -5,7 +5,7 @@ bad=[]
 def fresh(sd=7, st=1):
     api.build(sd); S.hired=L.table(2,5); S.starter=st; S.mods=None; R.start(S); S.started=True; S.screen='port'
 fresh(); draw()
-pb=S.paybtn
+pb=api.C.PORT[api.C.pick(S.seed)].pay
 if pb is None: bad.append('no pay button at hub')
 else:
     tap(pb[1]+5,pb[2]+5); m=api.kit.modal()

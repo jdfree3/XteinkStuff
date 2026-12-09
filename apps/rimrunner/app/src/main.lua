@@ -806,16 +806,7 @@ local function draw_port(gg)
   elseif t then nl = '> Ariati note: paid ahead, ' .. S.debt .. ' left.'
   else nl = '> Ariati note: ' .. S.debt .. ' owed by day ' .. R.DAYS .. '.' end
   if not paynow and (S.debt or 0) > 0 then nl = nl .. ' Pay at a hub or an Ariati port.' end
-  local ny = y + 4
-  if paynow then
-    y = para(gg, 26, ny, nl, W - 52 - 148, 3)
-    btn(gg, W - 26 - 136, ny, 136, 44, 'Pay note', true, 'medium', { lit = due > 0 })
-    S.paybtn = { W - 26 - 136, ny, 136, 44 }
-    y = math.max(y, ny + 48)
-  else
-    y = para(gg, 26, ny, nl, W - 52, 3)
-    S.paybtn = nil
-  end
+  y = para(gg, 26, y + 4, nl, W - 52, 3)
   local ry = y + 4
   local rl = R.rel_line(S)
   if rl then ry = para(gg, 26, ry, '> ' .. rl, W - 52, 2) end
@@ -830,12 +821,14 @@ local function draw_port(gg)
   btn(gg, L.crew[1], L.crew[2], L.crew[3], L.crew[4], 'Crew', true)
   btn(gg, L.ship[1], L.ship[2], L.ship[3], L.ship[4], 'Ship', true)
   btn(gg, L.menu[1], L.menu[2], L.menu[3], L.menu[4], 'Menu', true)
+  -- the note key: pays where the Ariati take payments, and shows the note elsewhere
+  btn(gg, L.pay[1], L.pay[2], L.pay[3], L.pay[4], paynow and 'Pay note' or 'Note', true, nil, { lit = paynow and due > 0 })
 end
 
 local function tap_port(x, y)
   local L = C.PORT[SH()]
   if C.hit(x, y, L.menu) then menu_modal(); return end
-  if S.paybtn and C.hit(x, y, S.paybtn) then note_modal(); return end
+  if C.hit(x, y, L.pay) then note_modal(); return end
   if C.hit(x, y, L.market) then S.screen = 'market'; S.note = nil; S.gsel = 1
   elseif C.hit(x, y, L.dock) then S.screen = 'dock'; S.note = nil
   elseif C.hit(x, y, L.fly) then S.screen = 'fly'; S.dest = nil; S.note = nil

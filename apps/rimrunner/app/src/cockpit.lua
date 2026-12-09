@@ -186,160 +186,224 @@ end
 
 ------------------------------------------------------------------ indicator strip
 
-local function box(gg, x, y, w, h, warn) gg:rect(x, y, w, h, { line_width = warn and 4 or 2 }) end
-
--- a label over its value, so every reading on the strip says what it is
-local function LV(gg, x, y, i, vf)
-  T(gg, x, y, i.lab)
-  T(gg, x, y + 21, i.val, vf)
-end
-local function LVW(i, vf) return math.max(TW(i.lab), TW(i.val, vf)) end
-
-local function hud_hauler(gg, S, R, it, bar)
-  local blocks = {
-    { k = 3, w = 46 + LVW(it[3]) }, { k = 4, w = 46 + LVW(it[4]) },
-    { k = 2, w = 14 + LVW(it[2]) }, { k = 5, w = 14 + LVW(it[5]) }, { k = 1, w = 14 + LVW(it[1]) },
-    { k = 6, w = math.max(TW('Morale'), 60) + 2 },
-  }
-  local tot = 0
-  for _k, b in ipairs(blocks) do tot = tot + b.w end
-  local gap = math.max(2, (W - 16 - tot) // (#blocks - 1))
-  local x = 8
-  for _k, b in ipairs(blocks) do
-    local i = it[b.k]
-    if b.k == 3 or b.k == 4 then
-      C.dial(gg, x + 20, 31, 20, i.frac, i.warn)
-      LV(gg, x + 46, 9, i)
-    elseif b.k == 6 then
-      T(gg, x, 9, 'Morale')
-      C.pips(gg, x + 2, 35, S.morale or 3, 12, 5)
-    else
-      box(gg, x, 7, b.w, 48, i.warn)
-      LV(gg, x + 7, 9, i)
-    end
-    bar[b.k] = { x, b.w, 6, 50 }
-    x = x + b.w + gap
-  end
-end
-
-local function hud_skiff(gg, S, R, it, bar)
-  local function seg(y, i, k)
-    T(gg, 8, y - 3, i.lab)
-    local n = fl(8 * math.max(0, math.min(1, i.frac)))
-    for s = 0, 7 do
-      gg:rect(54 + s * 11, y, 9, 14, { line_width = 2 })
-      if s < n then gg:rect(56 + s * 11, y + 2, 5, 10, { fill = true }) end
-    end
-    T(gg, 146, y - 3, i.val)
-    if i.warn then gg:rect(50, y - 3, 92, 20, { line_width = 2 }) end
-    bar[k] = { 4, 168, y - 6, 26 }
-  end
-  seg(12, it[3], 3); seg(38, it[4], 4)
-  gg:rect(176, 6, 292, 52, { line_width = 2 })
-  local cx = { 176, 266, 330, 392, 468 }
-  for c = 2, 4 do gg:line(cx[c], 6, cx[c], 58, { line_width = 1 }) end
-  LV(gg, 184, 9, it[2]); bar[2] = { 176, 90, 6, 52 }
-  LV(gg, 274, 9, it[5]); bar[5] = { 266, 64, 6, 52 }
-  LV(gg, 338, 9, it[1]); bar[1] = { 330, 62, 6, 52 }
-  T(gg, 398, 9, 'Morale'); C.pips(gg, 398, 35, S.morale or 3, 12, 5)
-  if it[2].warn then gg:rect(179, 9, 84, 46, { line_width = 3 }) end
-end
-
-local function hud_courier(gg, S, R, it, bar)
-  local order = { 1, 2, 3, 4, 5, 6 }
-  local ws = { 64, 84, 70, 64, 70, 72 }
-  local x = 8
-  for n, k in ipairs(order) do
-    local bw = ws[n]
-    gg:polygon({ x, 6, x + bw - 10, 6, x + bw, 16, x + bw, 58, x, 58 }, { line_width = it[k] and it[k].warn and 4 or 3 })
-    local frac
-    if k == 6 then
-      T(gg, x + 6, 8, 'Morale')
-      C.pips(gg, x + 6, 33, S.morale or 3, 12, 5)
-      frac = (S.morale or 3) / 5
-    else
-      LV(gg, x + 6, 7, it[k])
-      frac = it[k].frac
-    end
-    if k ~= 6 then
-      gg:rect(x + 6, 48, bw - 12, 7, { line_width = 1 })
-      local w = fl((bw - 16) * math.max(0, math.min(1, frac or 0)))
-      if w > 0 then gg:rect(x + 8, 50, w, 3, { fill = true }) end
-    end
-    bar[k] = { x, bw, 6, 52 }
-    x = x + bw + 7
-  end
-end
+-- the indicator strip: six cells, each a word on top and an instrument below.
+-- every ship draws the same readings with its own instruments and frames.
 
 local function clamp01(v) return math.max(0, math.min(1, v or 0)) end
+local GH = 21 -- instrument height inside a row
 
-local function hud_tramp(gg, S, R, it, bar)
-  local function seg(x, i, k)
-    T(gg, x, 5, i.lab)
-    local n = fl(10 * clamp01(i.frac))
-    for q = 0, 9 do
-      gg:rect(x + 44 + q * 13, 7, 11, 16, { line_width = 2 })
-      if q < n then gg:rect(x + 46 + q * 13, 9, 7, 12, { fill = true }) end
-    end
-    T(gg, x + 178, 5, i.val)
-    if i.warn then gg:rect(x + 41, 4, 133, 22, { line_width = 2 }) end
-    bar[k] = { x, 222, 2, 28 }
-  end
-  seg(8, it[3], 3); seg(246, it[4], 4)
-  gg:rect(8, 32, 460, 26, { line_width = 2 })
-  gg:line(136, 32, 136, 58, { line_width = 1 }); gg:line(236, 32, 236, 58, { line_width = 1 }); gg:line(331, 32, 331, 58, { line_width = 1 })
-  T(gg, 14, 35, it[2].lab .. ' ' .. it[2].val)
-  T(gg, 142, 35, it[5].lab .. ' ' .. it[5].val)
-  T(gg, 242, 35, it[1].lab .. ' ' .. it[1].val)
-  T(gg, 337, 35, 'Morale'); C.pips(gg, 337 + TW('Morale') + 6, 40, S.morale or 3, 12, 5)
-  if it[2].warn then gg:rect(11, 35, 122, 20, { line_width = 2 }) end
-  bar[2] = { 8, 128, 32, 26 }; bar[5] = { 136, 100, 32, 26 }; bar[1] = { 236, 95, 32, 26 }
+-- fuel and hull instruments; each draws inside x, y, w and GH high
+local function g_dial(gg, x, y, w, i)
+  local r = math.min(w // 2, GH) - 1
+  local cx, cy = x + w // 2, y + GH
+  local pts = {}
+  for a = 0, 10 do local t = math.pi * a / 10; pts[#pts + 1] = fl(cx - r * math.cos(t)); pts[#pts + 1] = fl(cy - r * math.sin(t)) end
+  gg:polyline(pts, { line_width = 2 })
+  gg:line(cx - r, cy, cx + r, cy, { line_width = 2 })
+  for a = 1, 3 do local t = math.pi * a / 4; gg:line(fl(cx - r * math.cos(t)), fl(cy - r * math.sin(t)), fl(cx - (r - 5) * math.cos(t)), fl(cy - (r - 5) * math.sin(t)), { line_width = 1 }) end
+  local t = math.pi * clamp01(i.frac)
+  gg:line(cx, cy, fl(cx - (r - 3) * math.cos(t)), fl(cy - (r - 3) * math.sin(t)), { line_width = 3 })
+  gg:circle(cx, cy - 1, 3, { fill = true })
 end
-
-local function hud_gun(gg, S, R, it, bar)
-  local blocks = {
-    { k = 3, w = 18 + LVW(it[3]) }, { k = 4, w = 18 + LVW(it[4]) }, { k = 5, w = 18 + LVW(it[5]) },
-    { k = 2, w = 14 + LVW(it[2]) }, { k = 1, w = 14 + LVW(it[1]) }, { k = 6, w = math.max(TW('Morale'), 60) + 2 },
-  }
-  local tot = 0
-  for _k, b in ipairs(blocks) do tot = tot + b.w end
-  local gap = math.max(2, (W - 16 - tot) // (#blocks - 1))
-  local x = 8
-  for _k, b in ipairs(blocks) do
-    local i = it[b.k]
-    if b.k == 3 or b.k == 4 or b.k == 5 then
-      gg:rect(x + 1, 9, 12, 46, { line_width = 2 })
-      local h = fl(42 * clamp01(i.frac))
-      if h > 0 then gg:rect(x + 3, 11 + 42 - h, 8, h, { fill = true }) end
-      LV(gg, x + 18, 9, i)
-      if i.warn then gg:rect(x - 3, 4, b.w + 6, 56, { line_width = 2 }) end
-    elseif b.k == 6 then
-      T(gg, x, 9, 'Morale')
-      C.pips(gg, x + 2, 35, S.morale or 3, 12, 5)
-    else
-      gg:rect(x, 7, b.w, 48, { line_width = i.warn and 4 or 2 })
-      LV(gg, x + 7, 9, i)
-    end
-    bar[b.k] = { x, b.w, 4, 56 }
-    x = x + b.w + gap
+local function g_signal(gg, x, y, w, i)
+  local n = 6
+  local bw = math.max(4, w // n)
+  local on = math.ceil(n * clamp01(i.frac))
+  for k = 1, n do
+    local h = 5 + (k - 1) * (GH - 6) // (n - 1)
+    local bx = x + (k - 1) * bw
+    gg:rect(bx, y + GH - h, bw - 2, h, k <= on and { fill = true } or { line_width = 1 })
   end
 end
+local function g_tank(gg, x, y, w, i)
+  local ty, h = y + 4, GH - 6
+  local c = h // 2
+  gg:polygon({ x + c, ty, x + w - c, ty, x + w, ty + c, x + w - c, ty + h, x + c, ty + h, x, ty + c }, { line_width = 2 })
+  local inner = w - 2 * c
+  local fw = fl(inner * clamp01(i.frac))
+  if fw > 0 then gg:rect(x + c, ty + 3, fw, h - 5, { fill = true }) end
+  if fw < inner - 3 then C.hatch(gg, x + c + fw + 1, ty + 3, inner - fw - 1, h - 5, 5, 1) end
+end
+local function g_tube(gg, x, y, w, i)
+  local cy = y + GH // 2 + 1
+  gg:circle(x + 7, cy, 7, { fill = true })
+  gg:rect(x + 12, cy - 4, w - 12, 9, { line_width = 2 })
+  local fw = fl((w - 16) * clamp01(i.frac))
+  if fw > 0 then gg:rect(x + 12, cy - 2, fw + 2, 5, { fill = true }) end
+  for k = 1, 3 do local tx = x + 12 + (w - 12) * k // 4; gg:line(tx, cy - 8, tx, cy - 4, { line_width = 1 }) end
+end
+local function g_plates(gg, x, y, w, i)
+  local mx = math.max(1, i.max or 10)
+  local pw = math.max(4, w // mx)
+  local n = fl(mx * clamp01(i.frac))
+  for k = 0, mx - 1 do
+    local px = x + k * pw
+    if px + pw > x + w + 2 then break end
+    local pts = { px, y + GH - 1, px + pw - 4, y + GH - 1, px + pw - 1, y + 5, px + 3, y + 5 }
+    gg:polygon(pts, k < n and { fill = true } or { line_width = 1 })
+  end
+end
 
-local function hud_barge(gg, S, R, it, bar)
-  C.dial(gg, 32, 32, 24, it[3].frac, it[3].warn)
-  LV(gg, 62, 9, it[3])
-  C.dial(gg, 444, 32, 24, it[4].frac, it[4].warn)
-  local rx = 444 - 24 - 8
-  T(gg, rx - TW(it[4].lab), 9, it[4].lab); T(gg, rx - TW(it[4].val), 30, it[4].val)
-  gg:rect(104, 6, 260, 52, { line_width = 2 })
-  gg:line(104, 32, 364, 32, { line_width = 1 }); gg:line(234, 6, 234, 58, { line_width = 1 })
-  T(gg, 110, 8, it[2].lab .. ' ' .. it[2].val)
-  T(gg, 240, 8, it[1].lab .. ' ' .. it[1].val)
-  T(gg, 110, 34, it[5].lab .. ' ' .. it[5].val)
-  T(gg, 240, 34, 'Morale'); C.pips(gg, 240 + TW('Morale') + 4, 39, S.morale or 3, 11, 5)
-  if it[2].warn then gg:rect(107, 9, 124, 21, { line_width = 2 }) end
-  bar[3] = { 4, 100, 6, 52 }; bar[4] = { 366, 110, 6, 52 }
-  bar[2] = { 104, 130, 6, 26 }; bar[1] = { 234, 130, 6, 26 }; bar[5] = { 104, 130, 32, 26 }
+-- credits
+local function odo_digits(v) return math.max(4, #v) end
+local function g_odo(gg, x, y, w, i)
+  local v = i.val
+  local n = odo_digits(v)
+  local dw = 13
+  local pad = string.rep('0', n - #v) .. v
+  gg:rect(x - 1, y - 1, n * dw + 2, GH + 2, { line_width = 2 })
+  for k = 1, n do
+    local dx = x + (k - 1) * dw
+    if k > 1 then gg:line(dx, y, dx, y + GH, { line_width = 1 }) end
+    TC(gg, dx + dw // 2, y, pad:sub(k, k))
+  end
+end
+local function g_coins(gg, x, y, w, i)
+  local cx = x + w // 2 - 8
+  for k = 0, 2 do
+    local cy = y + GH - 6 - k * 5
+    gg:rect(cx, cy, 16, 5, { fill = true, color = 0 }); gg:rect(cx, cy, 16, 5, { line_width = 2 })
+  end
+end
+
+-- hold: a crate that fills from the bottom
+local function g_crates(gg, x, y, w, i)
+  local s = GH - 3
+  local cx, cy = x + (w - s) // 2, y + 2
+  local fh = fl((s - 3) * clamp01(i.frac))
+  if fh > 0 then gg:rect(cx + 2, cy + s - 1 - fh, s - 3, fh, { fill = true }) end
+  gg:rect(cx, cy, s, s, { line_width = 2 })
+  gg:line(cx, cy + s, cx + s, cy, { line_width = 2 })
+end
+
+-- day: this week as seven boxes, or the season as a ruler
+local function g_week(gg, x, y, w, i)
+  local d = i.day
+  local s0 = ((d - 1) // 7) * 7 + 1
+  local bw = math.max(5, (w - 10) // 7)
+  local by = y + 4
+  for k = 0, 6 do
+    local dd, bx = s0 + k, x + k * bw
+    gg:rect(bx, by, bw - 1, GH - 7, { line_width = dd == d and 3 or 1 })
+    if dd < d then gg:line(bx + 1, by + GH - 9, bx + bw - 3, by + 1, { line_width = 1 }) end
+  end
+  local cx = x + 7 * bw + 5
+  gg:circle(cx, by + (GH - 7) // 2, 4, { line_width = 2 })
+end
+local function g_ruler(gg, x, y, w, i)
+  local ly = y + GH - 3
+  gg:line(x, ly, x + w, ly, { line_width = 1 })
+  for k = 0, i.days, 7 do local tx = x + w * k // i.days; gg:line(tx, ly, tx, ly - 5, { line_width = 1 }) end
+  local px = x + w * math.min(i.day, i.days) // i.days
+  gg:line(x, ly, px, ly, { line_width = 4 })
+  gg:polygon({ px, ly - 3, px - 5, ly - 11, px + 5, ly - 11 }, { fill = true })
+end
+
+-- morale
+local function g_lamps(gg, x, y, w, i)
+  local sp = math.min(13, w // 5)
+  local x0 = x + (w - 5 * sp) // 2
+  for k = 1, 5 do
+    local cx, cy = x0 + (k - 1) * sp + sp // 2, y + GH // 2 + 1
+    gg:circle(cx, cy, 5, { line_width = 2 })
+    if k <= i.m then gg:circle(cx, cy, 3, { fill = true }) end
+  end
+end
+
+local GAUGES = { dial = { g_dial, 44 }, signal = { g_signal, 42 }, tank = { g_tank, 56 }, tube = { g_tube, 54 }, plates = { g_plates, 54 },
+  odo = { g_odo, 0 }, coins = { g_coins, 0 }, crates = { g_crates, 0 }, week = { g_week, 70 }, ruler = { g_ruler, 56 }, lamps = { g_lamps, 58 } }
+
+-- frames around a cell
+local function f_cell(gg, kind, x, y, w, h, warn)
+  local lw = warn and 3 or 2
+  if kind == 'bolt' then
+    gg:rect(x, y, w, h, { line_width = lw })
+    gg:circle(x + 4, y + 4, 1, { fill = true }); gg:circle(x + w - 5, y + 4, 1, { fill = true })
+  elseif kind == 'tab' then
+    gg:polygon({ x, y, x + w - 9, y, x + w, y + 9, x + w, y + h, x, y + h }, { line_width = lw })
+  elseif kind == 'bracket' then
+    local c = 8
+    gg:polyline({ x, y + c, x, y, x + c, y }, { line_width = lw }); gg:polyline({ x + w - c, y, x + w, y, x + w, y + c }, { line_width = lw })
+    gg:polyline({ x, y + h - c, x, y + h, x + c, y + h }, { line_width = lw }); gg:polyline({ x + w - c, y + h, x + w, y + h, x + w, y + h - c }, { line_width = lw })
+  elseif kind == 'plate' then
+    gg:rect(x, y, w, h, { line_width = lw })
+    C.hatch(gg, x + 2, y + 2, 5, h - 4, 5, 1)
+  elseif warn then
+    gg:rect(x + 2, y + 2, w - 4, h - 4, { line_width = 2 })
+  end
+end
+
+-- each ship: the order of the readings, the instrument for each, and its frame
+-- readings: 1 day, 2 credits, 3 fuel, 4 hull, 5 hold, 6 morale
+C.STRIP = {
+  { frame = 'bolt', cells = { { 3, 'dial' }, { 4, 'dial' }, { 2, 'odo' }, { 5, 'crates' }, { 1, 'week' }, { 6, 'lamps' } } },
+  { frame = 'panel', cells = { { 3, 'signal' }, { 4, 'plates' }, { 2, 'coins' }, { 5, 'crates' }, { 1, 'ruler' }, { 6, 'lamps' } } },
+  { frame = 'tab', cells = { { 1, 'week' }, { 2, 'odo' }, { 3, 'tank' }, { 4, 'plates' }, { 5, 'crates' }, { 6, 'lamps' } } },
+  { frame = 'deck', cells = { { 2, 'coins' }, { 5, 'crates' }, { 3, 'tank' }, { 4, 'plates' }, { 1, 'ruler' }, { 6, 'lamps' } } },
+  { frame = 'bracket', cells = { { 3, 'tube' }, { 4, 'tube' }, { 5, 'crates' }, { 2, 'odo' }, { 1, 'ruler' }, { 6, 'lamps' } } },
+  { frame = 'plate', cells = { { 3, 'dial' }, { 2, 'coins' }, { 1, 'week' }, { 5, 'crates' }, { 6, 'lamps' }, { 4, 'dial' } } },
+}
+
+-- two rows of three cells: a word, an instrument, a number
+local GMIN = { dial = 34, signal = 30, tank = 40, tube = 40, plates = 40, odo = 0, coins = 18, crates = 20, week = 44, ruler = 36, lamps = 58 }
+local function val_of(k, kind, i)
+  if k == 6 or kind == 'odo' then return '' end
+  return i.val
+end
+local function need(k, kind, i)
+  local v = val_of(k, kind, i)
+  local g = kind == 'odo' and (odo_digits(i.val) * 13 + 2) or GMIN[kind]
+  return TW(i.lab) + 6 + g + (v ~= '' and (6 + TW(v)) or 0)
+end
+
+local function strip(gg, S, it, bar, sh)
+  local st = C.STRIP[sh]
+  local X0, X1 = 8, W - 8
+  local ROWS = { 5, 32 }
+  local RH = 26
+  if st.frame == 'panel' or st.frame == 'deck' then
+    gg:rect(X0, ROWS[1], X1 - X0, 2 * RH + 1, { line_width = 2 })
+    if st.frame == 'deck' then gg:rect(X0 + 3, ROWS[1] + 3, X1 - X0 - 6, 2 * RH - 5, { line_width = 1 }) end
+    gg:line(X0, ROWS[2], X1, ROWS[2], { line_width = 1 })
+  end
+  for r = 1, 2 do
+    local y = ROWS[r]
+    local cs, tot = {}, 0
+    for n = 1, 3 do
+      local c = st.cells[(r - 1) * 3 + n]
+      local nd = need(c[1], c[2], it[c[1]]) + 12
+      cs[n] = { k = c[1], kind = c[2], w = nd }
+      tot = tot + nd
+    end
+    local sep = (st.frame == 'panel' or st.frame == 'deck') and 0 or 4
+    local extra = math.max(0, X1 - X0 - tot - 2 * sep)
+    local x = X0
+    for n, c in ipairs(cs) do
+      local i = it[c.k]
+      local w = (n == 3) and (X1 - x) or (c.w + extra // 3)
+      local fw = (n == 3) and w or (w - sep)
+      if st.frame == 'panel' or st.frame == 'deck' then
+        if n > 1 then
+          if st.frame == 'deck' then for yy = y + 4, y + RH - 6, 6 do gg:line(x, yy, x, yy + 3, { line_width = 1 }) end
+          else gg:line(x, y, x, y + RH, { line_width = 1 }) end
+        end
+        if i.warn then gg:rect(x + 3, y + 3, fw - 6, RH - 5, { line_width = 2 }) end
+      else
+        f_cell(gg, st.frame, x, y, fw, RH - (r == 1 and 1 or 0), i.warn)
+      end
+      local px = x + 6 + (st.frame == 'plate' and 6 or 0)
+      T(gg, px, y + 2, i.lab)
+      local v = val_of(c.k, c.kind, i)
+      local vx = x + fw - 6 - TW(v)
+      if v ~= '' then T(gg, vx, y + 2, v) end
+      local gx = px + TW(i.lab) + 6
+      local gw = (v ~= '' and (vx - 6) or (x + fw - 6)) - gx
+      if c.kind == 'odo' then gw = math.min(gw, odo_digits(i.val) * 13 + 2) end
+      GAUGES[c.kind][1](gg, gx, y + 2, gw, i)
+      bar[c.k] = { x, fw, y, RH }
+      x = x + w
+    end
+  end
 end
 
 -- draws the indicator strip, the title row and the rule. Fills S.bar with hit boxes {x, w, y, h}.
@@ -347,15 +411,15 @@ function C.hud(gg, S, R, title, sub, menu)
   local sh = C.pick(S.seed)
   local fm, hm = R.fuel_max(S), R.hull_max(S)
   local it = {
-    { lab = 'Day', val = S.day .. '/' .. R.DAYS, frac = S.day / R.DAYS },
+    { lab = 'Day', val = S.day .. '/' .. R.DAYS, frac = S.day / R.DAYS, day = S.day, days = R.DAYS },
     { lab = 'Credits', val = tostring(S.cr), frac = math.min(1, S.cr / 1500), warn = S.owed > 0 },
     { lab = 'Fuel', val = tostring(S.fuel), frac = S.fuel / math.max(1, fm), warn = S.fuel * 4 < fm },
-    { lab = 'Hull', val = tostring(S.hull), frac = S.hull / math.max(1, hm), warn = S.hull * 3 <= hm },
+    { lab = 'Hull', val = tostring(S.hull), frac = S.hull / math.max(1, hm), warn = S.hull * 3 <= hm, max = hm },
     { lab = 'Hold', val = R.hold_used(S) .. '/' .. R.hold_cap(S), frac = R.hold_used(S) / math.max(1, R.hold_cap(S)) },
+    { lab = 'Morale', val = '', m = S.morale or 3 },
   }
   local bar = {}
-  local HUDS = { hud_hauler, hud_skiff, hud_courier, hud_tramp, hud_gun, hud_barge }
-  HUDS[sh](gg, S, R, it, bar)
+  strip(gg, S, it, bar, sh)
   S.bar = bar
   -- title row and rule
   if title then T(gg, 12, 62, title, 'small') end
@@ -377,17 +441,17 @@ end
 
 C.PORT = {
   { market = { 12, 556, 200, 80 }, dock = { 220, 556, 248, 46 }, cantina = { 220, 608, 122, 44 }, crew = { 348, 608, 120, 44 },
-    ship = { 12, 644, 84, 56 }, fly = { 104, 658, 364, 92 }, menu = { 12, 706, 84, 44 } },
+    ship = { 12, 644, 84, 56 }, fly = { 104, 658, 364, 92 }, menu = { 12, 706, 84, 44 }, pay = { 268, 756, 200, 34 } },
   { market = { 12, 556, 156, 50 }, dock = { 12, 612, 156, 40 }, fly = { 12, 658, 156, 80 }, cantina = { 12, 744, 156, 40 },
-    crew = { 176, 556, 140, 50 }, ship = { 324, 556, 144, 50 }, menu = { 324, 610, 144, 34 } },
+    crew = { 176, 556, 140, 50 }, ship = { 324, 556, 144, 50 }, menu = { 324, 610, 144, 34 }, pay = { 176, 610, 140, 34 } },
   { market = { 12, 556, 290, 50 }, dock = { 12, 612, 142, 44 }, cantina = { 160, 612, 142, 44 }, crew = { 12, 662, 142, 44 },
-    ship = { 160, 662, 142, 44 }, fly = { 316, 556, 152, 150 }, menu = { 316, 748, 152, 36 } },
+    ship = { 160, 662, 142, 44 }, fly = { 316, 556, 152, 150 }, menu = { 316, 748, 152, 36 }, pay = { 12, 712, 290, 40 } },
   { market = { 12, 556, 180, 56 }, dock = { 200, 556, 130, 56 }, cantina = { 338, 556, 130, 56 }, crew = { 12, 620, 130, 56 },
-    ship = { 150, 620, 130, 56 }, fly = { 288, 620, 180, 56 }, menu = { 344, 740, 124, 46 } },
+    ship = { 150, 620, 130, 56 }, fly = { 288, 620, 180, 56 }, menu = { 344, 740, 124, 46 }, pay = { 344, 686, 124, 46 } },
   { fly = { 12, 556, 230, 110 }, market = { 250, 556, 218, 52 }, dock = { 250, 614, 106, 52 }, cantina = { 362, 614, 106, 52 },
-    crew = { 12, 674, 110, 44 }, ship = { 130, 674, 112, 44 }, menu = { 250, 674, 188, 40 } },
+    crew = { 12, 674, 110, 44 }, ship = { 130, 674, 112, 44 }, menu = { 250, 674, 106, 40 }, pay = { 362, 674, 106, 40 } },
   { dock = { 12, 556, 100, 44 }, crew = { 118, 556, 100, 44 }, ship = { 224, 556, 100, 44 }, cantina = { 330, 556, 138, 44 },
-    market = { 12, 606, 200, 84 }, fly = { 220, 606, 248, 84 }, menu = { 330, 706, 138, 56 } },
+    market = { 12, 606, 200, 84 }, fly = { 220, 606, 248, 84 }, menu = { 330, 750, 138, 36 }, pay = { 330, 704, 138, 40 } },
 }
 C.DOCK = {
   { f10 = { 12, 290, 224, 70 }, fill = { 244, 290, 224, 70 }, r1 = { 12, 370, 224, 70 }, rall = { 244, 370, 224, 70 } },
@@ -438,30 +502,26 @@ function C.hit(x, y, r) return x >= r[1] and x < r[1] + r[3] and y >= r[2] and y
 
 -- console decoration for the port screen, in the free space around the keys
 function C.port_decor(gg, sh, S)
-  local lowf = S.fuel * 4 < 40
   if sh == 1 then
     for i = 0, 3 do C.toggle(gg, 112 + i * 30, 758, i % 2 == 0) end
-    C.lamp(gg, 280, 772, S.owed > 0); C.lamp(gg, 310, 772, false); C.lamp(gg, 340, 772, true)
-    C.vents(gg, 372, 762, 90, 2, 10)
+    C.lamp(gg, 248, 772, S.owed > 0)
   elseif sh == 2 then
     C.scope(gg, 322, 706, 56, S.seed, S.day)
     for i = 0, 2 do C.lamp(gg, 430, 650 + i * 24, i == 0 and S.owed > 0 or i == 2) end
     C.toggle(gg, 412, 738, true); C.toggle(gg, 440, 738, false)
-    C.vents(gg, 178, 620, 60, 3, 12)
+    C.vents(gg, 178, 660, 60, 3, 12)
   elseif sh == 3 then
-    for i = 0, 4 do C.toggle(gg, 22 + i * 34, 724, i ~= 2) end
-    C.lamp(gg, 220, 740, S.owed > 0); C.lamp(gg, 250, 740, true); C.lamp(gg, 280, 740, false)
+    C.lamp(gg, 220, 772, S.owed > 0); C.lamp(gg, 250, 772, true); C.lamp(gg, 280, 772, false)
     C.vents(gg, 12, 762, 150, 2, 12); C.vents(gg, 316, 722, 150, 1, 12)
   elseif sh == 4 then
     C.scope(gg, 80, 742, 46, S.seed, S.day)
     for i = 0, 4 do C.toggle(gg, 150 + i * 34, 700, i % 2 == 1) end
     C.vents(gg, 150, 748, 170, 3, 12)
-    C.lamp(gg, 360, 716, S.owed > 0); C.lamp(gg, 390, 716, true); C.lamp(gg, 420, 716, false)
   elseif sh == 5 then
     C.scope(gg, 396, 754, 36, S.seed, S.day)
     for i = 0, 4 do C.toggle(gg, 14 + i * 34, 730, i ~= 3) end
     C.vents(gg, 14, 770, 220, 2, 10)
-    for i = 0, 2 do C.lamp(gg, 450, 700 + i * 24, i == 0 and S.owed > 0 or i == 1) end
+    C.lamp(gg, 290, 740, S.owed > 0); C.lamp(gg, 316, 740, true)
   else
     C.scope(gg, 70, 746, 42, S.seed, S.day)
     for i = 0, 5 do C.toggle(gg, 130 + i * 32, 704, i % 3 ~= 0) end

@@ -51,6 +51,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * **Large black areas ghost** on e-ink. Keep fills small; prefer hatching and frames.
 * A white box over drawn things: stretch a decoded 1x1 white JPEG with `{w, h}`.
 * **The real fonts are wider than the harness fake** (serif, firmware 26120501, Dec 2026): about 0.57 of the line height per character for mixed case text and about 0.68 for capitals (a 28 letter capital title at `medium` ran about 450 px). Test layouts with the fake set to about 0.66 and wrap or split anything dynamic with `font:measure`.
+  Rim Runner's harness (`apps/rimrunner/tests/t.py`) has `DEVFONT=1`, which measures and draws text with DejaVu Serif at 19, 23 and 28 px for small, medium and large. Those sizes matched device photos (Dec 9, 2026): `Morale` about 68 px, a 32 character line about 316 px. Six labeled readings in one 464 px row did not fit; three per row did.
 * Fonts: `ctx.fonts.small / medium / large` (line heights 20 / 24 / 30), `fonts:size(n)` snaps
   to those three. Measure with `font:measure(s)` (`kit.width(f, s)`). Text with right to left
   letters is not drawn at all.

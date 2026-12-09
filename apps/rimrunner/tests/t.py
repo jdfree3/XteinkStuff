@@ -6,10 +6,19 @@ L=lua54.LuaRuntime(unpack_returned_tuples=True, encoding='latin-1')
 ops=[]
 def rec(*a): ops.append(a)
 L.globals().rec=rec
+# DEVFONT=1: measure and draw text with a serif font sized to match the device photos (Dec 2026)
+DEV=os.environ.get('DEVFONT')=='1'
+DEVF={20:19,24:23,30:28}
+_dfc={}
+def _df(lh,ss=1):
+    k=(lh,ss)
+    if k not in _dfc: _dfc[k]=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf',DEVF.get(int(lh),int(lh*0.95))*ss)
+    return _dfc[k]
+if DEV: L.globals().devmeasure=lambda s,lh: int(round(_df(int(lh)).getlength(s)))
 L.execute(r'''
 store = {}
 local function M(t) local out={} for k,f in pairs(t) do out[k]=function(self,...) return f(...) end end return out end
-local function font(lh) local f=M({measure=function(s) return #s*math.floor(lh*0.52) end}); f.line_height=lh; return f end
+local function font(lh) local f=M({measure=function(s) if devmeasure then return devmeasure(s, lh) end return #s*math.floor(lh*0.52) end}); f.line_height=lh; return f end
 gg=setmetatable({}, {__index=function(_,k) return function(_,...) rec(k,...) return true end end})
 timers={}
 fake=100000
@@ -68,7 +77,8 @@ def render(path,o=None):
                 col=og(opt,'color'); d.rectangle((x,y,x+w-1,y+h-1),fill=255 if col==0 and col is not None else 0)
             else:
                 lw=int(og(opt,'line_width') or 1)*SS
-                for i in range(lw): d.rectangle((x+i,y+i,x+w-1-i,y+h-1-i),outline=0)
+                for i in range(lw):
+                    if x+w-1-i>=x+i and y+h-1-i>=y+i: d.rectangle((x+i,y+i,x+w-1-i,y+h-1-i),outline=0)
         elif k=='line':
             x1,y1,x2,y2=[int(q)*SS for q in a[:4]]; opt=a[4] if len(a)>4 else None
             d.line((x1,y1,x2,y2),fill=0,width=int(og(opt,'line_width') or 1)*SS)
@@ -100,8 +110,11 @@ def render(path,o=None):
         elif k=='text':
             x,y,s2=a[:3]; opt=a[3] if len(a)>3 else None
             f=og(opt,'font'); lh=int(f['line_height']) if f is not None else 24
-            ft=ImageFont.truetype(FONT,int(lh*0.8)*SS)
-            d.text((int(x)*SS,int(y)*SS),s2,fill=0,font=ft)
+            if DEV:
+                d.text((int(x)*SS,int(y)*SS-2*SS),s2,fill=0,font=_df(lh,SS))
+            else:
+                ft=ImageFont.truetype(FONT,int(lh*0.8)*SS)
+                d.text((int(x)*SS,int(y)*SS),s2,fill=0,font=ft)
     im=im.resize((480,800),Image.LANCZOS)
     im.save(path)
     return len(o)
