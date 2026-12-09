@@ -10,7 +10,7 @@
 | Sudoku | `gridsudoku` | `apps/gridsudoku` | own generated puzzles |
 | Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer |
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
-| Topple Buddies | | not in a repo yet (built in another session) | domino chain logic puzzle with faces |
+| Topple Buddies | `topple` | `apps/topple` | domino chain logic puzzle with buddy faces; 700 tables made on the PC; 0.2.2 (Dec 2026) |
 
 Packages Josh has installed are also kept on his laptop in `E:\XTApps`.
 

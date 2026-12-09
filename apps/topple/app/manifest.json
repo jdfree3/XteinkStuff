@@ -1,0 +1,10 @@
+{
+  "app_id": "topple",
+  "display_name": "Topple Buddies",
+  "version": "0.2.2",
+  "author": "jdfree3",
+  "description": "Topple Buddies: link every domino buddy into one chain from start to end, then push the first one over. 700 tables in three sizes, each with one solution reached by logic.",
+  "entry": "index.lua",
+  "api": "2.0",
+  "permissions": []
+}
