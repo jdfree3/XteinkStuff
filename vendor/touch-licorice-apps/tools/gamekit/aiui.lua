@@ -8,6 +8,8 @@
 --   font(name) (optional: the font of a wrapped line's name, when style() gives pixel sizes),
 --   bar(gg, labels), bar_hit(x, n), cell(i, y0, row_h, h), fit(s, font, w), short(s, n),
 --   draw_status(gg), busy(), status() (the status line's text), dims() (W, H, TOP),
+--   hl() (optional: the highlights module; AI answers can then be highlighted), mark(gg, ln, y),
+--   overlay(gg) (the app's highlight marks, box and note screen),
 --   get_screen(), set_screen(s), article() ({ id, title, feed, date, url, text } of the article
 --   open, or nil while it loads), folder (e.g. 'AppFiles/rss'), what (e.g. 'an article').
 --
@@ -22,7 +24,9 @@ function U.new(E)
   local M = {}
   local cfg = E.cfg
   local chat = { id = nil, msgs = {}, lines = {}, starts = { 1 }, page = 1, pages = 1, waiting = false }
-  local SCREENS = { chat = true, aimenu = true, aiset = true, aiprov = true, aibtns = true }
+  local SCREENS = { chat = true, aimenu = true, aiset = true, aiprov = true, aibtns = true, aiask = true }
+  local answers = 0                                -- AI answers so far: each a document of the highlights
+  local asking = nil                               -- your question being typed: { title, back, rect, ed }
   local web = false                                -- the web search switch: off for each new article
   local function dec(s) return ctx.json:decode(s) end
   local function enc(v) return ctx.json:encode(v) end
@@ -38,14 +42,18 @@ function U.new(E)
   function M.chat() return chat end
 
   -- an answer's text: headings, list items and paragraphs as in an article
-  local function text_lines(out, text, S, W)
-    for raw in (text .. '\n\n'):gmatch('(.-)\n\n') do
+  -- dk (optional): the answer as a document of the highlights; its lines then carry the offset
+  -- of each word in text
+  local function text_lines(out, text, S, W, dk)
+    for at, raw in (text .. '\n\n'):gmatch('()(.-)\n\n') do
+      local lead = #raw:match('^\n*')
       local para = raw:gsub('^\n+', ''):gsub('\n+$', '')
       if para ~= '' then
-        for line in (para .. '\n'):gmatch('([^\n]*)\n') do
-          if line:sub(1, 2) == '# ' then E.wrap(out, line:sub(3), S.head, W - 24, 0)
-          elseif line:sub(1, 4) == '• ' then E.wrap(out, line, S.body, W - 40, 16)
-          elseif line ~= '' then E.wrap(out, line, S.body, W - 24, 0) end
+        for lat, line in (para .. '\n'):gmatch('()([^\n]*)\n') do
+          local b = dk and (at + lead + lat - 1)
+          if line:sub(1, 2) == '# ' then E.wrap(out, line:sub(3), S.head, W - 24, 0, b and b + 2, dk)
+          elseif line:sub(1, 4) == '• ' then E.wrap(out, line, S.body, W - 40, 16, b, dk)
+          elseif line ~= '' then E.wrap(out, line, S.body, W - 24, 0, b, dk) end
         end
         out[#out + 1] = { s = '', f = 'small', h = 10, x = 0 }
       end
@@ -63,7 +71,10 @@ function U.new(E)
         E.wrap(out, '» ' .. (m.label or m.text), S.meta, W - 48, 24)
         out[#out + 1] = { s = '', f = 'small', h = 12, x = 0 }
       else
-        text_lines(out, A.plain(m.text), S, W)
+        local HLM, text = E.hl and E.hl(), A.plain(m.text)
+        if HLM and not m.dk then answers = answers + 1; m.dk = 'ai' .. answers end
+        if HLM then HLM.doc(m.dk, { text = text, title = (E.article() or {}).title or '', kind = 'ai' }) end
+        text_lines(out, text, S, W, HLM and m.dk)
         out[#out + 1] = { s = '', f = 'small', h = 6, x = 0, rule = true }
         out[#out + 1] = { s = '', f = 'small', h = 10, x = 0 }
       end
@@ -90,14 +101,73 @@ function U.new(E)
     end
     chat.page = math.max(1, math.min(chat.page, chat.pages))
   end
+  -- the text lines on the conversation's page shown, where draw_chat puts them (highlights)
+  function M.rows()
+    local _, _, TOP = E.dims()
+    local rows, y = {}, TOP + 4
+    local first = chat.starts[chat.page] or 1
+    local last = chat.starts[chat.page + 1] and (chat.starts[chat.page + 1] - 1) or #chat.lines
+    for i = first, last do
+      local ln = chat.lines[i]
+      if not ln then break end
+      if ln.wo then rows[#rows + 1] = { ln = ln, x = 12 + ln.x, y = y } end
+      y = y + ln.h
+    end
+    return rows
+  end
+  function M.has_next() return chat.page < chat.pages end
+
+  -- Coming back where it was left (the apps' resume.txt): the AI screen with its conversation.
+  -- snapshot(s): for the app's screen s, a table to keep, or nil when s is not one of the
+  -- question screens. A question still waiting for its answer is left out (ask it again); a
+  -- question being typed comes back as the screen it was typed from.
+  function M.snapshot(s)
+    if s ~= 'aimenu' and s ~= 'chat' and s ~= 'aiask' then return nil end
+    local back = s == 'aiask' and (asking and asking.back or 'aimenu') or s
+    local msgs = {}
+    for i, m in ipairs(chat.msgs) do msgs[i] = { role = m.role, label = m.label, text = m.text } end
+    if chat.waiting and #msgs > 0 and msgs[#msgs].role == 'user' then msgs[#msgs] = nil end
+    return { screen = back == 'chat' and 'chat' or 'aimenu', id = chat.id, passage = chat.passage, only = chat.only or nil,
+             msgs = msgs, page = chat.page, pages = chat.pages, web = web or nil }
+  end
+  -- restore(d): call once the article is open again; true when the AI screen is back
+  function M.restore(d)
+    if type(d) ~= 'table' or not M.on() then return false end
+    local a = E.article()
+    if not a or type(d.id) ~= 'string' or d.id:sub(1, #tostring(a.id)) ~= tostring(a.id) then return false end
+    local msgs = {}
+    for _, m in ipairs(type(d.msgs) == 'table' and d.msgs or {}) do
+      if type(m) == 'table' and (m.role == 'user' or m.role == 'assistant') and type(m.text) == 'string' then
+        msgs[#msgs + 1] = { role = m.role, label = type(m.label) == 'string' and m.label or nil, text = m.text }
+      end
+    end
+    chat = { id = d.id, passage = type(d.passage) == 'string' and d.passage or nil, only = d.only == true, msgs = msgs,
+             lines = {}, starts = { 1 }, page = 1, pages = 1, waiting = false }
+    web = d.web == true
+    A.buttons(true)
+    if d.screen == 'chat' and #msgs > 0 then
+      M.layout(false)
+      local p, n = math.floor(tonumber(d.page) or 1), math.floor(tonumber(d.pages) or 1)
+      if n ~= chat.pages then p = math.floor((p - 1) / math.max(1, n) * chat.pages + 0.5) + 1 end   -- another size
+      chat.page = math.max(1, math.min(chat.pages, p))
+      E.set_screen('chat')
+    else
+      E.set_screen('aimenu')
+    end
+    return true
+  end
   -- the screen turned: the conversation laid out again
   function M.relayout() if #chat.lines > 0 then M.layout(false) end end
 
   -- the AI button: the ready questions, or the conversation once there is one
-  function M.open()
+  -- passage (optional): questions about that passage of the article (a highlight's Ask AI); mode
+  -- 'passage' sends the passage with the title, source, date and link but not the article's text
+  function M.open(passage, mode)
     local a = E.article()
     if not a then E.note('wait for the article'); return end
-    if chat.id ~= a.id then chat = { id = a.id, msgs = {}, lines = {}, starts = { 1 }, page = 1, pages = 1, waiting = false }; web = false end
+    local only = passage ~= nil and mode == 'passage'
+    local cid = a.id .. (passage and ('#' .. (only and 'p' or 'a') .. '#' .. passage) or '')
+    if chat.id ~= cid then chat = { id = cid, passage = passage, only = only, msgs = {}, lines = {}, starts = { 1 }, page = 1, pages = 1, waiting = false }; web = false end
     A.buttons(true)                                  -- ai_buttons.txt may have changed over USB
     if #chat.msgs > 0 then M.layout(false); E.set_screen('chat') else E.set_screen('aimenu') end
   end
@@ -112,7 +182,9 @@ function U.new(E)
     if not j then E.note(jerr); return end
     local web = web and A.web_ok(cfg)
     j.web = web and not A.web_first(cfg)
-    c.msgs[#c.msgs + 1] = { role = 'user', text = prompt, label = (label or prompt) .. (web and ' (web search)' or '') }
+    local about = c.passage and #c.msgs == 0
+    c.msgs[#c.msgs + 1] = { role = 'user', label = (about and 'About the passage: ' or '') .. (label or prompt) .. (web and ' (web search)' or ''),
+      text = about and ('About this passage from the article: "' .. c.passage .. '"\n\n' .. prompt) or prompt }
     local name = A.prov(cfg).name
     local function fail(why)
       c.waiting = false
@@ -123,7 +195,9 @@ function U.new(E)
       M.layout(false)
     end
     local function send()
-      local opts, err = A.request(cfg, { title = a.title, feed = a.feed, date = a.date, url = a.url, text = a.text, what = E.what }, c.msgs, j)
+      local text, what = a.text, E.what
+      if c.only then text, what = c.passage, 'a passage of ' .. (E.what or 'an article') end
+      local opts, err = A.request(cfg, { title = a.title, feed = a.feed, date = a.date, url = a.url, text = text, what = what, system = a.system }, c.msgs, j)
       if not opts then fail(err); return end
       c.waiting = 'Asking ' .. name .. (j.web and ', searching the web…' or '…')
       if c == chat then M.layout(true) end
@@ -134,6 +208,7 @@ function U.new(E)
         c.waiting = false
         c.msgs[#c.msgs + 1] = { role = 'assistant', text = text }
         E.note('')
+        if E.answered then E.answered(c) end            -- optional: the app keeps the conversation
         if c == chat then M.layout(true) end
       end)
     end
@@ -141,7 +216,7 @@ function U.new(E)
     E.keep_wifi()
     if web and A.web_first(cfg) then
       -- DeepSeek: the model writes the search query, the app searches, the results go with the question
-      local art = { title = a.title, feed = a.feed, date = a.date, url = a.url, text = a.text, what = E.what }   -- as send() gives it
+      local art = { title = a.title, feed = a.feed, date = a.date, url = a.url, text = a.text, what = E.what, system = a.system }   -- as send() gives it
       local function search(query)
         local opts, err = A.search_request(cfg, query, enc, prompt)
         if not opts then fail(err); return end
@@ -170,18 +245,50 @@ function U.new(E)
   end
 
   -- your own question
+  -- your own question: a page of its own with the docked keyboard (ctx.input:edit), so a tap in
+  -- the text moves the cursor there; several lines, up to 512 characters
   function M.ask_own()
-    local ok, e = pcall(function()
-      local title = (#chat.msgs > 0 and 'Ask more' or 'Ask about this article') .. ((web and A.web_ok(cfg)) and ' (with a web search)' or '')
-      ctx.input:text({ title = title, text = '', max_bytes = 256 }, function(c, v)
-        if type(v) == 'string' and v:match('%S') then M.ask((v:gsub('^%s+', ''):gsub('%s+$', ''))) end
-        E.refresh()
-      end)
+    local W, H, TOP = E.dims()
+    local kh = 0
+    pcall(function() kh = tonumber(ctx.input.keyboard_h) or 0 end)
+    local y = TOP + 84
+    asking = { title = (#chat.msgs > 0 and 'Ask more' or 'Your question') .. ((web and A.web_ok(cfg)) and ' (with a web search)' or ''),
+               back = E.get_screen(), rect = { x = 16, y = y, w = W - 32, h = math.max(48, H - kh - y - 12) } }
+    E.set_screen('aiask')
+    local r = asking.rect
+    local ok, ed, err = pcall(function()
+      return ctx.input:edit({ rect = { x = r.x + 4, y = r.y + 4, w = r.w - 8, h = r.h - 8 }, text = '', multiline = true,
+        max_chars = 512, enter = 'done', placeholder = 'Type your question',
+        on_end = function(_, v, how)
+          local back = asking and asking.back or 'aimenu'
+          asking = nil
+          E.set_screen(back)
+          if how == 'enter' and type(v) == 'string' and v:match('%S') then M.ask((v:gsub('^%s+', ''):gsub('%s+$', ''))) end
+          E.refresh()
+        end })
     end)
-    if not ok then E.note('edit ! ' .. E.short(e, 30)) end
+    if not ok or not ed then
+      E.set_screen(asking.back); asking = nil
+      E.note('the keyboard could not be opened (' .. tostring(ok and err or ed) .. ')')
+      return
+    end
+    asking.ed = ed
+  end
+  -- leave the question page without asking
+  local function ask_close()
+    local a = asking
+    asking = nil
+    if a then
+      if a.ed then pcall(function() a.ed:close() end) end
+      E.set_screen(a.back)
+    end
   end
 
-  local function items() return A.items(cfg, #chat.msgs > 0, nil, nil, web) end
+  -- E.items(has_chat, web) (optional): the app's own ready questions in A.items' form
+  local function items()
+    if E.items then return E.items(#chat.msgs > 0, web) end
+    return A.items(cfg, #chat.msgs > 0, nil, nil, web)
+  end
   function M.web() return web end
 
   -- the connection test on the AI page: a one-word question, the answer in the status line
@@ -337,7 +444,7 @@ function U.new(E)
       local _, rows = grid()
       local y = TOP + 20 + rows * 96
       local path = (ctx.files and type(ctx.files.path) == 'string' and ctx.files.path ~= '') and ctx.files.path or E.folder
-      for _, l in ipairs({ 'Off: no AI button anywhere. On: one in articles.', 'A long key: put ai.txt in ' .. path .. '/',
+      for _, l in ipairs(E.set_help and E.set_help(path) or { 'Off: no AI button anywhere. On: one in articles.', 'A long key: put ai.txt in ' .. path .. '/',
         'with lines service=deepseek, key=..., model=...;', 'the app takes it in and deletes the file.' }) do
         gg:text(16, y, l, { font = f and f.small }); y = y + 22
       end
@@ -364,7 +471,8 @@ function U.new(E)
     local a = E.article()
     E.bar(gg, { 'Back' })
     gg:text(16, TOP + 10, 'Ask ' .. A.prov(cfg).name, { font = f and f.large })
-    if W <= H then gg:text(16, TOP + 46, E.fit(a and a.title or '', f and f.small, W - 32), { font = f and f.small }) end
+    local sub = chat.passage and ('About: "' .. chat.passage .. '"' .. (chat.only and '  (passage only)' or '')) or (a and a.title or '')
+    if W <= H then gg:text(16, TOP + 46, E.fit(sub, f and f.small, W - 32), { font = f and f.small }) end
     for _, c in ipairs(menu_cells()) do
       gg:rect(c.x, c.y, c.w, c.h)
       if c.item[2] == 'web' and web then gg:rect(c.x + 3, c.y + 3, c.w - 6, c.h - 6) end   -- on: a double frame
@@ -402,6 +510,20 @@ function U.new(E)
     E.draw_status(gg)
   end
 
+  local function draw_ask(gg)
+    if not asking then return end
+    local W, _, TOP = E.dims()
+    local f = F()
+    local a = E.article()
+    E.bar(gg, { 'Back' })
+    gg:text(16, TOP + 6, E.fit(asking.title, f and f.large, W - 32), { font = f and f.large })
+    local sub = chat.passage and ('About: "' .. chat.passage .. '"') or (a and a.title or '')
+    gg:text(16, TOP + 46, E.fit(sub, f and f.small, W - 32), { font = f and f.small })
+    local r = asking.rect
+    gg:rect(r.x, r.y, r.w, r.h)
+    E.draw_status(gg)
+  end
+
   local function draw_chat(gg)
     local W, H, TOP = E.dims()
     local f = F()
@@ -413,12 +535,16 @@ function U.new(E)
       local ln = chat.lines[i]
       if not ln then break end
       if ln.rule then gg:line(12, y + 2, W - 12, y + 2)
-      elseif ln.s ~= '' then gg:text(12 + ln.x, y, ln.s, { font = E.font and E.font(ln.f) or (f and f[ln.f]) }) end
+      elseif ln.s ~= '' then
+        gg:text(12 + ln.x, y, ln.s, { font = E.font and E.font(ln.f) or (f and f[ln.f]) })
+        if ln.wo and E.mark then E.mark(gg, ln, y) end
+      end
       y = y + ln.h
     end
     if chat.pages > 1 and (E.status() or '') == '' and not E.busy() then
       gg:text(W - 70, H - 26, chat.page .. '/' .. chat.pages, { font = f and f.small })
     end
+    if E.overlay then E.overlay(gg) end
     E.draw_status(gg)
   end
 
@@ -428,7 +554,8 @@ function U.new(E)
     elseif s == 'aiprov' then draw_prov(gg)
     elseif s == 'aimenu' then draw_menu(gg)
     elseif s == 'aibtns' then draw_btns(gg)
-    elseif s == 'chat' then draw_chat(gg) end
+    elseif s == 'chat' then draw_chat(gg)
+    elseif s == 'aiask' then draw_ask(gg) end
   end
 
   ---------------------------------------------------------------- input
@@ -442,7 +569,8 @@ function U.new(E)
   -- conversation when there is one), the AI page to Settings, the Service list to the AI page
   function M.back()
     local s = E.get_screen()
-    if s == 'chat' then E.set_screen('article')
+    if s == 'aiask' then ask_close()
+    elseif s == 'chat' then E.set_screen('article')
     elseif s == 'aimenu' then E.set_screen(#chat.msgs > 0 and 'chat' or 'article')
     elseif s == 'aiset' then E.set_screen('settings')
     elseif s == 'aiprov' or s == 'aibtns' then E.set_screen('aiset') end
@@ -451,7 +579,9 @@ function U.new(E)
   function M.tap(x, y)
     local W = E.dims()
     local s = E.get_screen()
-    if s == 'chat' then
+    if s == 'aiask' then
+      if y < 46 then ask_close() end                 -- Back; a tap elsewhere is the keyboard's
+    elseif s == 'chat' then
       if y < 46 then
         local bar = A.chat_bar(cfg)
         local b = bar[E.bar_hit(x, #bar) or 0]
