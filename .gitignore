@@ -1,0 +1,4 @@
+build/
+*.xtapp
+__pycache__/
+template/screen.png

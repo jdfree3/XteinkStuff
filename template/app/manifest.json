@@ -1,0 +1,10 @@
+{
+  "app_id": "myapp",
+  "display_name": "My App",
+  "version": "0.1.0",
+  "author": "Josh",
+  "description": "One or two sentences shown in the Ink App store and on the install screen.",
+  "entry": "index.lua",
+  "api": "2.26",
+  "permissions": []
+}

@@ -1,0 +1,98 @@
+"""Build an X4 Pro app project into a .xtapp in one step.
+
+    python3 tools/build_app.py PROJECT [--out FILE.xtapp] [--shared cards,imgview] [--no-minify] [--no-pack]
+
+PROJECT is a folder holding app/ (manifest.json, icon.png, src/main.lua and other src/*.lua, and
+optionally data/*.txt|tsv|csv). The steps:
+
+  1. copy PROJECT/app to PROJECT/build (a fresh copy every time; never edit build/)
+  2. bundle gamekit.lua + src/*.lua into build/index.lua (vendor bundle.py)
+  3. minify: drop comment lines and indentation, so big apps fit the 512 KB code section
+  4. check: compile with real Lua 5.5 (lupa) and run lualint55, refusing a build that would crash
+     on the device at launch
+  5. pack with vendor xtpack.py to PROJECT/<app_id>.xtapp (or --out)
+
+Needs: pip install lupa cryptography pillow (lupa provides lupa.lua55).
+"""
+import argparse, json, os, re, shutil, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+VENDOR = os.path.join(os.path.dirname(HERE), 'vendor', 'touch-licorice-apps')
+sys.path.insert(0, os.path.join(VENDOR, 'tools', 'gamekit'))
+import bundle  # noqa: E402
+
+CODE_LIMIT = 512 * 1024
+
+
+def minify(path):
+    t = open(path, encoding='latin-1').read()
+    if '[[' in t or '[=[' in t:
+        print('minify skipped: the code uses long strings or long comments')
+        return len(t)
+    t = re.sub(r'(?m)^[ \t]+', '', t)            # indentation
+    t = re.sub(r'(?m)^--(?!\[).*\n', '', t)       # whole line comments
+    t = re.sub(r'\n{2,}', '\n', t)                # blank lines
+    open(path, 'w', encoding='latin-1').write(t)
+    return len(t)
+
+
+def lua55_check(path):
+    try:
+        from lupa import lua55
+    except ImportError:
+        print('WARNING: lupa.lua55 not installed, Lua 5.5 compile check skipped (pip install lupa)')
+        return False
+    src = open(path, encoding='latin-1').read()
+    err = lua55.LuaRuntime().eval('function(s) local f, e = load(s, "=index.lua") return e end')(src)
+    if err:
+        raise SystemExit('Lua 5.5 compile failed: ' + str(err))
+    print('Lua 5.5 compile: ok')
+    return True
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('project')
+    ap.add_argument('--out')
+    ap.add_argument('--shared', default='', help='comma list of vendor gamekit modules to include (cards, imgview, fsrs ...)')
+    ap.add_argument('--no-minify', action='store_true')
+    ap.add_argument('--no-pack', action='store_true')
+    a = ap.parse_args()
+
+    proj = os.path.abspath(a.project)
+    app, build = os.path.join(proj, 'app'), os.path.join(proj, 'build')
+    if not os.path.isfile(os.path.join(app, 'src', 'main.lua')):
+        raise SystemExit('expected %s/app/src/main.lua' % proj)
+    shutil.rmtree(build, ignore_errors=True)
+    shutil.copytree(app, build)
+    shared = tuple(s for s in a.shared.split(',') if s)
+    bundle.bundle(build, shared=shared)
+    idx = os.path.join(build, 'index.lua')
+    n = os.path.getsize(idx) if a.no_minify else minify(idx)
+    print('index.lua %d B of %d (%.0f%%)' % (n, CODE_LIMIT, 100.0 * n / CODE_LIMIT))
+    if n > CODE_LIMIT:
+        raise SystemExit('index.lua is over the 512 KB code section: move text into data/ or trim')
+    compiled = lua55_check(idx)
+    # the lint is a crude text scan (it also flags table fields such as { w = tonumber(w) }), so
+    # it only blocks the build when the real Lua 5.5 compiler was not available to decide
+    lint = subprocess.run([sys.executable, os.path.join(VENDOR, 'tools', 'lualint55.py'), idx], capture_output=True, text=True)
+    if lint.returncode != 0:
+        print((lint.stdout + lint.stderr).strip())
+        if not compiled:
+            raise SystemExit('lualint55 found code Lua 5.5 may reject')
+        print('lualint55: warnings only, the Lua 5.5 compile passed')
+    else:
+        print('lualint55: ok')
+    if a.no_pack:
+        return
+    mf = json.load(open(os.path.join(build, 'manifest.json')))
+    out = os.path.abspath(a.out or os.path.join(proj, mf['app_id'] + '.xtapp'))
+    r = subprocess.run([sys.executable, os.path.join(VENDOR, 'xtpack.py'), build, '-o', out], capture_output=True, text=True)
+    print((r.stdout + r.stderr).strip())
+    if r.returncode != 0 or not os.path.exists(out):
+        raise SystemExit('xtpack failed')
+    print('built %s, version %s' % (out, mf.get('version')))
+
+
+if __name__ == '__main__':
+    main()

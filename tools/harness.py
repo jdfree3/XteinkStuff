@@ -1,0 +1,140 @@
+"""Run a built app on the PC: a fake ctx and gg under real Lua 5.5, tap and key simulation, and a
+renderer that turns the recorded draw commands into a 480x800 PNG screenshot.
+
+    from harness import Harness
+    h = Harness('myproject/build')      # the folder build_app.py made (holds index.lua)
+    h.render('/tmp/home.png')           # draw a frame and save it
+    h.tap(240, 400); h.back()           # input, as the device sends it
+    ops = h.draw(); len(ops)            # the draw commands of one frame (keep it under about 1000)
+    h.api                               # whatever the app put in __TEST.api (see the template)
+
+The fake is deliberately simple: fonts measure as a fixed share of their line height, storage is a
+dict, the clock ticks on every call, images are decoded by Pillow. It finds logic errors, crashes,
+overflowing text and draw counts. It does not prove the device accepts an image format or a call:
+check those on the device.
+"""
+import os
+from io import BytesIO
+from lupa import lua55
+from PIL import Image, ImageDraw, ImageFont
+
+FONT = next((p for p in ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+                         '/Library/Fonts/Arial.ttf', 'C:/Windows/Fonts/arial.ttf') if os.path.exists(p)), None)
+
+CTX = r'''
+store = {}
+local function M(t) local out = {} for k, f in pairs(t) do out[k] = function(self, ...) return f(...) end end return out end
+local function font(lh)
+  local f = M({ measure = function(s) return #s * math.floor(lh * 0.52) end })
+  f.line_height = lh
+  return f
+end
+gg = setmetatable({}, { __index = function(_, k) return function(_, ...) rec(k, ...) return true end end })
+timers = {}
+fake = 100000
+ctx = {
+  invalidate = function() end,
+  storage = M({ write = function(n, d) store[n] = d return true end,
+                read = function(n) if store[n] then return store[n] end return nil, 'not_found' end,
+                remove = function(n) store[n] = nil return true end,
+                list = function() local t = {} for k in pairs(store) do t[#t + 1] = k end return t end }),
+  fonts = { small = font(20), medium = font(24), large = font(30) },
+  clock = M({ millis = function() fake = fake + 137 return fake end, now = function() return 1765000000 end }),
+  after = function(self, ms, fn) timers[#timers + 1] = fn return true end,
+  image = { decode = function(self, b) return pydecode(b) end },
+  capabilities = { image_decode = true },
+  budget = { extend = function() end },
+}
+__TEST = {}
+'''
+
+
+class Harness:
+    def __init__(self, build_dir, fail_images=None):
+        self.L = lua55.LuaRuntime(unpack_returned_tuples=True, encoding='latin-1')
+        self.ops, self.imgs = [], {}
+        self.fail_images = fail_images          # None, 'all', or 'bmp8' to test fallbacks
+        g = self.L.globals()
+        g.rec = lambda *a: self.ops.append(a)
+        g.pydecode = self._decode
+        self.L.execute(CTX)
+        self.L.execute("dofile('%s/index.lua')" % os.path.abspath(build_dir).replace('\\', '/'))
+        self.G = g
+        if g.on_load: g.on_load(g.ctx)
+        self.api = self.L.eval('__TEST.api')
+
+    def _decode(self, b):
+        raw = b.encode('latin-1')
+        if self.fail_images == 'all': return None
+        if self.fail_images == 'bmp8' and raw[28:30] == b'\x08\x00': return None
+        try:
+            im = Image.open(BytesIO(raw)); im.load()
+        except Exception:
+            return None
+        n = len(self.imgs) + 1
+        self.imgs[n] = raw
+        t = self.L.table(width=im.width, height=im.height, id=n)
+        t['release'] = lambda *a: None
+        return t
+
+    def draw(self):
+        del self.ops[:]
+        self.G.on_draw(self.G.ctx, self.G.gg)
+        return list(self.ops)
+
+    def tap(self, x, y):
+        self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='down', x=x, y=y))
+        self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='up', gesture='tap', x=x, y=y))
+
+    def key(self, name):
+        self.G.on_input(self.G.ctx, self.L.table(type='key', key=name, phase='down'))
+
+    def back(self): self.key('back')
+
+    def render(self, path, ops=None, ss=2):
+        ops = ops if ops is not None else self.draw()
+        im = Image.new('L', (480 * ss, 800 * ss), 255)
+        d = ImageDraw.Draw(im)
+
+        def og(opt, k):
+            try: return opt[k] if opt is not None else None
+            except Exception: return None
+
+        def fill_col(opt):
+            col = og(opt, 'color')
+            return 255 if (col == 0 and col is not None) else 0
+
+        for op in ops:
+            k, a = op[0], op[1:]
+            opt = None
+            if k == 'rect':
+                x, y, w, h = [int(q) * ss for q in a[:4]]; opt = a[4] if len(a) > 4 else None
+                if og(opt, 'fill'): d.rectangle((x, y, x + w - 1, y + h - 1), fill=fill_col(opt))
+                else:
+                    for i in range(int(og(opt, 'line_width') or 1) * ss):
+                        d.rectangle((x + i, y + i, x + w - 1 - i, y + h - 1 - i), outline=0)
+            elif k == 'line':
+                x1, y1, x2, y2 = [int(q) * ss for q in a[:4]]; opt = a[4] if len(a) > 4 else None
+                d.line((x1, y1, x2, y2), fill=0, width=int(og(opt, 'line_width') or 1) * ss)
+            elif k == 'circle':
+                x, y, r = [int(q) * ss for q in a[:3]]; opt = a[3] if len(a) > 3 else None
+                if og(opt, 'fill'): d.ellipse((x - r, y - r, x + r, y + r), fill=fill_col(opt))
+                else: d.ellipse((x - r, y - r, x + r, y + r), outline=0, width=int(og(opt, 'line_width') or 1) * ss)
+            elif k in ('polygon', 'polyline'):
+                pts = [int(float(q)) * ss for q in a[0].values()] if hasattr(a[0], 'values') else []
+                opt = a[1] if len(a) > 1 else None
+                xy = list(zip(pts[0::2], pts[1::2]))
+                if len(xy) < 2: continue
+                if k == 'polygon' and og(opt, 'fill'): d.polygon(xy, fill=fill_col(opt))
+                elif k == 'polygon': d.line(xy + [xy[0]], fill=0, width=int(og(opt, 'line_width') or 1) * ss)
+                else: d.line(xy, fill=0, width=int(og(opt, 'line_width') or 1) * ss)
+            elif k == 'image':
+                pic = Image.open(BytesIO(self.imgs[int(a[0]['id'])])).convert('L')
+                im.paste(pic.resize((pic.width * ss, pic.height * ss), Image.NEAREST), (int(a[1]) * ss, int(a[2]) * ss))
+            elif k == 'text':
+                x, y, s = a[:3]; opt = a[3] if len(a) > 3 else None
+                f = og(opt, 'font'); lh = int(f['line_height']) if f is not None else 24
+                ft = ImageFont.truetype(FONT, int(lh * 0.8) * ss) if FONT else ImageFont.load_default()
+                d.text((int(x) * ss, int(y) * ss), str(s), fill=0, font=ft)
+        im.resize((480, 800), Image.LANCZOS).save(path)
+        return len(ops)
