@@ -28,6 +28,7 @@ Install: put the reader in USB mode, copy the `.xtapp` to the SD card root, then
 | [`CLAUDE.md`](CLAUDE.md) | standing instructions for Claude sessions working on these apps |
 | `tools/build_app.py` | one command build: bundle, minify, size check, Lua 5.5 compile check, pack |
 | `tools/harness.py` | runs a built app on the PC under Lua 5.5 with a fake host, renders PNG screenshots |
+| `apps/` | every app built so far: source, tests, art and the shipped `.xtapp` (see `apps/README.md`) |
 | `template/` | a minimal working app with a smoke test; copy it to start a new app |
 | `examples/portrait-art/` | the layered PNG portrait pipeline from Rim Runner (prep script and runtime compositor) |
 | `vendor/touch-licorice-apps/` | `xtpack.py`, gamekit and firmware notes from Omer Faruk Inel's MIT licensed toolkit |

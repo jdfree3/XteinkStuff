@@ -1,0 +1,10 @@
+{
+  "app_id": "ledprobe",
+  "display_name": "LED Probe",
+  "version": "0.1.0",
+  "author": "Josh",
+  "description": "Lists ctx members, frontlight methods and anything named like an LED, light, vibration or sound.",
+  "entry": "index.lua",
+  "api": "2.26",
+  "permissions": []
+}

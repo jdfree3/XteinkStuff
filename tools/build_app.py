@@ -6,8 +6,11 @@ PROJECT is a folder holding app/ (manifest.json, icon.png, src/main.lua and othe
 optionally data/*.txt|tsv|csv). The steps:
 
   1. copy PROJECT/app to PROJECT/build (a fresh copy every time; never edit build/)
-  2. bundle gamekit.lua + src/*.lua into build/index.lua (vendor bundle.py)
-  3. minify: drop comment lines and indentation, so big apps fit the 512 KB code section
+  2. if PROJECT/prebuild.py exists, run it with the build folder as its argument (for apps that
+     fill in generated data, or write index.lua themselves)
+  3. unless build/index.lua now exists, bundle gamekit.lua + src/*.lua into build/index.lua
+     (vendor bundle.py) and minify it: drop comment lines and indentation, so big apps fit the
+     512 KB code section
   4. check: compile with real Lua 5.5 (lupa) and run lualint55, refusing a build that would crash
      on the device at launch
   5. pack with vendor xtpack.py to PROJECT/<app_id>.xtapp (or --out)
@@ -43,10 +46,11 @@ def lua55_check(path):
         print('WARNING: lupa.lua55 not installed, Lua 5.5 compile check skipped (pip install lupa)')
         return False
     src = open(path, encoding='latin-1').read()
-    err = lua55.LuaRuntime().eval('function(s) local f, e = load(s, "=index.lua") return e end')(src)
+    name = os.path.basename(path)
+    err = lua55.LuaRuntime().eval('function(s, n) local f, e = load(s, "=" .. n) return e end')(src, name)
     if err:
         raise SystemExit('Lua 5.5 compile failed: ' + str(err))
-    print('Lua 5.5 compile: ok')
+    print('Lua 5.5 compile %s: ok' % name)
     return True
 
 
@@ -61,18 +65,30 @@ def main():
 
     proj = os.path.abspath(a.project)
     app, build = os.path.join(proj, 'app'), os.path.join(proj, 'build')
-    if not os.path.isfile(os.path.join(app, 'src', 'main.lua')):
-        raise SystemExit('expected %s/app/src/main.lua' % proj)
+    if not os.path.isfile(os.path.join(app, 'manifest.json')):
+        raise SystemExit('expected %s/app/manifest.json' % proj)
     shutil.rmtree(build, ignore_errors=True)
     shutil.copytree(app, build)
-    shared = tuple(s for s in a.shared.split(',') if s)
-    bundle.bundle(build, shared=shared)
+    pre = os.path.join(proj, 'prebuild.py')
+    if os.path.exists(pre):
+        subprocess.run([sys.executable, pre, build], check=True)
     idx = os.path.join(build, 'index.lua')
-    n = os.path.getsize(idx) if a.no_minify else minify(idx)
+    if os.path.exists(idx):
+        n = os.path.getsize(idx)
+        print('index.lua written by prebuild.py or kept as is, %d B' % n)
+    else:
+        if not os.path.isfile(os.path.join(build, 'src', 'main.lua')):
+            raise SystemExit('expected app/src/main.lua or a prebuild.py that writes index.lua')
+        shared = tuple(s for s in a.shared.split(',') if s)
+        bundle.bundle(build, shared=shared)
+        n = os.path.getsize(idx) if a.no_minify else minify(idx)
     print('index.lua %d B of %d (%.0f%%)' % (n, CODE_LIMIT, 100.0 * n / CODE_LIMIT))
     if n > CODE_LIMIT:
         raise SystemExit('index.lua is over the 512 KB code section: move text into data/ or trim')
-    compiled = lua55_check(idx)
+    compiled = True
+    for f in sorted(os.listdir(build)):
+        if f.endswith('.lua'):
+            compiled = lua55_check(os.path.join(build, f)) and compiled
     # the lint is a crude text scan (it also flags table fields such as { w = tonumber(w) }), so
     # it only blocks the build when the real Lua 5.5 compiler was not available to decide
     lint = subprocess.run([sys.executable, os.path.join(VENDOR, 'tools', 'lualint55.py'), idx], capture_output=True, text=True)

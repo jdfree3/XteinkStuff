@@ -1,0 +1,10 @@
+{
+  "app_id": "gridsudoku",
+  "display_name": "Sudoku",
+  "version": "0.1.0",
+  "author": "Josh",
+  "description": "Sudoku with three difficulty levels, fresh generated puzzles, same digit highlighting, undo, and conflict marking.",
+  "entry": "index.lua",
+  "api": "2.26",
+  "permissions": []
+}

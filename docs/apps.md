@@ -2,14 +2,15 @@
 
 | app | app_id | source | notes |
 |---|---|---|---|
-| Godfrey Gazette | `godfreegazette` | [jdfree3/x4-daily-paper](https://github.com/jdfree3/x4-daily-paper) `apps/godfreegazette` | daily newspaper; a scheduled Claude task writes `editions/latest/` each morning, the app fetches it (`net`) |
-| Word of the Day | `wordoftheday` | jdfree3/x4-daily-paper `apps/wordoftheday` | hard word plus engraving; also a lock screen (`lockscreen.lua`) |
+| Godfrey Gazette | `godfreegazette` | `apps/godfreegazette`; content in [jdfree3/x4-daily-paper](https://github.com/jdfree3/x4-daily-paper) | daily newspaper; a scheduled Claude task writes `editions/latest/` each morning, the app fetches it (`net`) |
+| Word of the Day | `wordoftheday` | `apps/wordoftheday`; content in jdfree3/x4-daily-paper | hard word plus engraving; also a lock screen (`lockscreen.lua`) |
 | Recipe Book | | [jdfree3/recipebook](https://github.com/jdfree3/recipebook) | recipes as standard JSON by type; a recipe-book skill adds recipes from a link |
 | NYT games | | jdfree3/X4nytgames (private) | the day's Wordle and Connections |
-| Rim Runner | `rimrunner` | not in a repo yet (Claude workspace `/home/claude/rimrunner`) | Firefly style space trader; design doc in Claude Docs; 0.15.0 (Dec 2026) |
-| Sudoku | | not in a repo yet | own generated puzzles |
-| Chess | | not in a repo yet | Lichess puzzles by difficulty, play vs computer |
-| Topple Buddies | | not in a repo yet | domino chain logic puzzle with faces |
+| Rim Runner | `rimrunner` | `apps/rimrunner` | Firefly style space trader; `DESIGN.md` plus the live Claude Docs design doc; 0.15.0 (Dec 2026) |
+| Sudoku | `gridsudoku` | `apps/gridsudoku` | own generated puzzles |
+| Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer |
+| LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
+| Topple Buddies | | not in a repo yet (built in another session) | domino chain logic puzzle with faces |
 
 Packages Josh has installed are also kept on his laptop in `E:\XTApps`.
 

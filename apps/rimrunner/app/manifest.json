@@ -1,0 +1,10 @@
+{
+  "app_id": "rimrunner",
+  "display_name": "Rim Runner",
+  "version": "0.15.0",
+  "author": "Josh",
+  "description": "A frontier space trading game. Milestone 2: a seeded new run, then a 60 day trading loop with markets, fuel, travel, route events and weekly wages.",
+  "entry": "index.lua",
+  "api": "2.26",
+  "permissions": []
+}
