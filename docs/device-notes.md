@@ -50,6 +50,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   selection with thicker frames, not fills.
 * **Large black areas ghost** on e-ink. Keep fills small; prefer hatching and frames.
 * A white box over drawn things: stretch a decoded 1x1 white JPEG with `{w, h}`.
+* **The real fonts are wider than the harness fake** (serif, firmware 26120501, Dec 2026): about 0.57 of the line height per character for mixed case text and about 0.68 for capitals (a 28 letter capital title at `medium` ran about 450 px). Test layouts with the fake set to about 0.66 and wrap or split anything dynamic with `font:measure`.
 * Fonts: `ctx.fonts.small / medium / large` (line heights 20 / 24 / 30), `fonts:size(n)` snaps
   to those three. Measure with `font:measure(s)` (`kit.width(f, s)`). Text with right to left
   letters is not drawn at all.
