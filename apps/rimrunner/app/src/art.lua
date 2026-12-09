@@ -716,6 +716,11 @@ local function ring(gg, cx, cy, r, th)
   gg:circle(cx, cy, r - th, { fill = true })
 end
 
+-- the mark for a port that takes note payments: a black diamond
+function A.paymark(gg, x, y)
+  gg:polygon({ x, y - 6, x + 6, y, x, y + 6, x - 6, y }, { fill = true })
+end
+
 function A.map(gg, x, y, m, o)
   o = o or {}
   local font = o.font
@@ -758,6 +763,12 @@ function A.map(gg, x, y, m, o)
       if p.kind == 'hub' then ring(gg, cx, cy, r + 5, 2) end
       if i == o.sel then ring(gg, cx, cy, r + 10, 3) end
       ring(gg, cx, cy, r, 2)
+      if o.pay and (p.kind == 'hub' or p.faction == 1) then
+        local mx, my = cx + r + 6, cy + r + 6
+        if p.kind == 'hub' then mx, my = mx + 4, my + 4 end
+        gg:polygon({ mx, my - 7, mx + 7, my, mx, my + 7, mx - 7, my }, WH)
+        gg:polygon({ mx, my - 4, mx + 4, my, mx, my + 4, mx - 4, my }, { fill = true })
+      end
       if i == o.loc then
         gg:circle(cx, cy, r - 4, WH)
         gg:polygon({ cx, cy - r - 5, cx - 6, cy - r - 17, cx + 6, cy - r - 17 }, WH)

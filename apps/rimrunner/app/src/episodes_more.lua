@@ -1,11 +1,11 @@
 -- More episodes for the pool: faction work that follows the side you took, crew stories that read
 -- the mood aboard, mysteries, comic relief and cargo deals.
--- Factions: 1 Syndic, 2 Settler League, 3 Free Traders.
+-- Factions: 1 Ariati, 2 Settler League, 3 Free Traders.
 return {
   -------------------------------------------------------------- faction
-  { id = "f_audit", type = "Faction", title = "A Syndic audit", art = "port",
+  { id = "f_audit", type = "Faction", title = "An Ariati audit", art = "port",
     need = { cargo = true, kinds = { hub = true, town = true } },
-    text = "A Syndic auditor with three assistants and a portable desk sets up at the foot of the {ship}'s ramp at {port}. Random inspection, he says, by order of a regulation passed last week in a city nobody aboard has ever seen. He would like to see the manifest, the hold, the fuel receipts and the Captain's personal correspondence, in that order. His assistants have clipboards. One of them has a crowbar. He is in no hurry at all, and he is billing by the hour.",
+    text = "An Ariati auditor with three assistants and a portable desk sets up at the foot of the {ship}'s ramp at {port}. Random inspection, he says, by order of a regulation passed last week in a city nobody aboard has ever seen. He would like to see the manifest, the hold, the fuel receipts and the Captain's personal correspondence, in that order. His assistants have clipboards. One of them has a crowbar. He is in no hurry at all, and he is billing by the hour.",
     ch = {
       { label = "Open everything and smile", stat = 3, diff = 8,
         ok = { t = "He finds nothing he can fine and leaves a little disappointed. Cooperation is noted in his ledger.", fx = { rep = { 1, 1 } } },
@@ -17,9 +17,9 @@ return {
         ok = { t = "He backs down, but the look he gives the {ship} could curdle milk.", fx = { rep = { 1, -1 }, morale = 1 } },
         fail = { t = "Rim law, it turns out, says something different this week.", fx = { cr = -80, rep = { 1, -1 } } } },
     } },
-  { id = "f_contract_s", type = "Faction", title = "A Syndic charter", art = "port",
+  { id = "f_contract_s", type = "Faction", title = "An Ariati charter", art = "port",
     need = { side = 1, act = { [2] = true, [3] = true } },
-    text = "The Syndic factor at {port} has a charter for a ship that has proven its loyalty: survey equipment to a claim past {near}, sealed, insured and paid at double rates. He hands {cap} the contract with the air of a man bestowing a knighthood. The equipment is heavy and the claim is disputed, and the settlers who dispute it are not known for their patience. But the Syndic pays on time. That is the thing about the Syndic. It always pays on time.",
+    text = "The Ariati factor at {port} has a charter for a ship that has proven its loyalty: survey equipment to a claim past {near}, sealed, insured and paid at double rates. He hands {cap} the contract with the air of a man bestowing a knighthood. The equipment is heavy and the claim is disputed, and the settlers who dispute it are not known for their patience. But the Ariati pays on time. That is the thing about the Ariati. It always pays on time.",
     ch = {
       { label = "Fly the charter by the book", stat = 5, diff = 8,
         ok = { t = "Delivered sealed and on time. The factor pays double and writes your name in the good ledger.", fx = { cr = 220, rep = { 1, 1, 2, -1 } } },
@@ -32,7 +32,7 @@ return {
     } },
   { id = "f_contract_l", type = "Faction", title = "Seed for the valley", art = "settlement",
     need = { side = 2, act = { [2] = true, [3] = true } },
-    text = "The Settler League has seed grain for the new valley past {near}, the first planting since the water came, and the Syndic has posted cutters on every lane to stop it. The elder at {port} cannot pay much. She offers what the League has: a standing welcome in every settler port on the Rim, a share of the first harvest, and the knowledge that a valley full of families will eat next winter because of the {ship}. She asks if that is enough. She already knows the answer.",
+    text = "The Settler League has seed grain for the new valley past {near}, the first planting since the water came, and the Ariati has posted cutters on every lane to stop it. The elder at {port} cannot pay much. She offers what the League has: a standing welcome in every settler port on the Rim, a share of the first harvest, and the knowledge that a valley full of families will eat next winter because of the {ship}. She asks if that is enough. She already knows the answer.",
     ch = {
       { label = "Run the blockade", stat = 5, diff = 9, plus = { "Steady Hand", "Born Flyer" },
         ok = { t = "Through the cutters in the dark with the running lights off. The valley plants in spring.", fx = { cr = 80, rep = { 2, 2, 1, -1 }, morale = 1 } },
@@ -45,7 +45,7 @@ return {
     } },
   { id = "f_contract_t", type = "Faction", title = "The open market", art = "cantina",
     need = { side = 3, act = { [2] = true, [3] = true } },
-    text = "The Free Traders are holding an open market on a rock past {near}: no tariffs, no Syndic, no questions, three days only. Every independent ship on the Rim will be there, and every Syndic agent on the Rim will be trying to find out where there is. The Free Trader council at {port} wants the {ship} to carry the invitations, which is to say, the coordinates. They are paying in commission, and commission at an open market can be very, very good.",
+    text = "The Free Traders are holding an open market on a rock past {near}: no tariffs, no Ariati, no questions, three days only. Every independent ship on the Rim will be there, and every Ariati agent on the Rim will be trying to find out where there is. The Free Trader council at {port} wants the {ship} to carry the invitations, which is to say, the coordinates. They are paying in commission, and commission at an open market can be very, very good.",
     ch = {
       { label = "Carry the invitations", stat = 6, diff = 8, plus = { "Port Born", "Back Lane Kid" },
         ok = { t = "Every invitation delivered, no agent the wiser. The market is the biggest in years, and so is your cut.", fx = { cr = 260, rep = { 3, 2, 1, -1 } } },
@@ -53,8 +53,8 @@ return {
       { label = "Trade at the market yourselves", stat = 3, diff = 9, plus = { "Silver Tongue", "Smooth Talk" },
         ok = { t = "Three days of the best haggling of your life. The hold comes home lighter and the strongbox heavier.", fx = { sell = 140, rep = { 3, 1 } } },
         fail = { t = "Everyone at the market is a better trader than you. It is humbling and expensive.", fx = { cr = -40, rep = { 3, 1 } } } },
-      { label = "Sell the coordinates to the Syndic",
-        ok = { t = "The Syndic pays very well. The Free Traders will find out, eventually. They always do.", fx = { cr = 300, rep = { 3, -4, 1, 2 }, morale = -1 } } },
+      { label = "Sell the coordinates to the Ariati",
+        ok = { t = "The Ariati pays very well. The Free Traders will find out, eventually. They always do.", fx = { cr = 300, rep = { 3, -4, 1, 2 }, morale = -1 } } },
     } },
   { id = "f_inspect", type = "Faction", title = "A Marshal inspection", art = "patrol",
     need = { contra = true },
@@ -92,7 +92,7 @@ return {
         ok = { t = "Two days to the ice moon and back with a hold full of frozen water. The children play in the street again.", fx = { day = 2, fuel = -10, rep = { 2, 2 }, morale = 1, cargo = { 3, 2 } } },
         fail = { t = "The ice moon run eats fuel and time. You bring back enough for a week.", fx = { day = 2, fuel = -12, rep = { 2, 1 } } } },
       { label = "Find the leak", stat = 2, diff = 9, plus = { "Jury Rig", "Hardscrabble" },
-        ok = { t = "Not dry: cracked. A Syndic drilling rig upslope cracked the aquifer. Fixable, and provable.", fx = { rep = { 2, 2, 1, -1 }, flag = "syndic_grudge" } },
+        ok = { t = "Not dry: cracked. An Ariati drilling rig upslope cracked the aquifer. Fixable, and provable.", fx = { rep = { 2, 2, 1, -1 }, flag = "syndic_grudge" } },
         fail = { t = "You find nothing but dust. The council thanks you anyway.", fx = {} } },
     } },
   { id = "f_rival", type = "Faction", title = "A rival crew", art = "cantina",
@@ -193,10 +193,10 @@ return {
     text = "A ship is waiting at {port} with the {ship}'s name painted on the hull. Same name, same shape, same scratch along the starboard fin that you put there yourselves backing into a crane. The harbor master swears it landed an hour before you did. Its crew is ashore and nobody can find them. Its manifest lists your cargo, your fuel and your crew, by name. The dock hands are looking at the two ships and then at {cap}, and making the sign against bad luck.",
     ch = {
       { label = "Board the other ship", stat = 1, diff = 9,
-        ok = { t = "Empty, cold, and stripped. Someone has been using your name to run Syndic cargo. You report it, loudly.", fx = { rep = { 1, -1, 3, 1 }, cr = 60 } },
+        ok = { t = "Empty, cold, and stripped. Someone has been using your name to run Ariati cargo. You report it, loudly.", fx = { rep = { 1, -1, 3, 1 }, cr = 60 } },
         fail = { t = "The hatch is rigged. Nobody is badly hurt, but someone is hurt.", fx = { hurt = true } } },
       { label = "Check the registry", stat = 2, diff = 8, plus = { "Ledger Eyes" },
-        ok = { t = "A forged registration filed last month. The forger is a Syndic clerk. The Marshals are very interested.", fx = { flag = "marshal_friend", cr = 40 } },
+        ok = { t = "A forged registration filed last month. The forger is an Ariati clerk. The Marshals are very interested.", fx = { flag = "marshal_friend", cr = 40 } },
         fail = { t = "The registry office has two {ship}s on file and no idea which is real. Neither do you, now.", fx = { morale = -1 } } },
       { label = "Leave before anyone asks questions",
         ok = { t = "By the time you lift off, the other ship is gone too. Nobody ever finds out what it was.", fx = {} } },

@@ -550,6 +550,7 @@ function R.start(S)
   S.sold_total = 0
   S.morale, S.stn, S.gone, S.rested = 3, {}, {}, nil
   S.debt, S.paid, S.missed, S.inst, S.rep, S.side, S.arc = R.NOTE, 0, 0, 0, { 0, 0, 0 }, nil, 0
+  S.tows, S.px, S.alert = 0, {}, nil
   S.nwprev = R.net_worth(S)
   R.reveal(S, S.loc)
 end
@@ -566,14 +567,56 @@ function R.rank(v)
   return 'Rim legend'
 end
 
--- ends: out of days, or stranded with nothing to sell and no fuel money
+-- credits needed to fuel the cheapest jump out of here
+function R.fuel_short(S)
+  local need = R.min_cost(S) - S.fuel
+  return need > 0 and need * R.fuel_price(S) or 0
+end
+-- true when spending n would leave an empty hold and too little to fuel a jump
+function R.strands(S, n)
+  return R.hold_used(S) == 0 and S.cr - n < R.fuel_short(S)
+end
+
+-- an Ariati tow: fills the tank and adds the bill to the note, twice a season
+R.TOWS, R.TOW_FEE = 2, 100
+function R.tow(S)
+  local fill = R.fuel_max(S) - S.fuel
+  local bill = fill * R.fuel_price(S) + R.TOW_FEE
+  S.fuel = R.fuel_max(S)
+  S.debt = (S.debt or 0) + bill
+  S.tows = (S.tows or 0) + 1
+  S.flags = S.flags or {}
+  S.flags.debt_free = nil
+  local left = R.TOWS - S.tows
+  S.alert = 'Stranded. An Ariati tanker fills the tank and adds ' .. bill .. ' credits to the note. ' ..
+    (left > 0 and 'They will do it once more this season.' or 'They will not do it again.')
+  return bill
+end
+
+-- ends: out of days, or stranded with nothing to sell and no fuel money, once the tows are used
 function R.check_end(S)
   if S.day > R.DAYS then S.over = 'time'; return true end
-  if R.hold_used(S) == 0 then
-    local need = R.min_cost(S) - S.fuel
-    if need > 0 and S.cr < need * R.fuel_price(S) then S.over = 'stranded'; return true end
+  if R.hold_used(S) == 0 and S.cr < R.fuel_short(S) then
+    if (S.tows or 0) < R.TOWS then R.tow(S); return false end
+    S.over = 'stranded'; return true
   end
   return false
+end
+
+-- prices the player has seen: what each port pays for every good, and the day it was seen
+function R.note_prices(S)
+  S.px = S.px or {}
+  local t = { d = S.day }
+  for g = 1, #D.GOODS do t[g] = R.sell_price(S, g) end
+  S.px[S.loc] = t
+end
+-- the best price seen for a good at another port: port, price, day
+function R.best_seen(S, g)
+  local bp, bi, bd = 0, nil, nil
+  for i, t in pairs(S.px or {}) do
+    if i ~= S.loc and t[g] and t[g] > bp then bp, bi, bd = t[g], i, t.d end
+  end
+  return bi, bp, bd
 end
 
 ------------------------------------------------------------------ events
@@ -1078,7 +1121,7 @@ end
 -- each crew goal (the last sentence of a backstory) maps to one of six three step chains
 R.CHAIN = { 'home', 'home', 'debt', 'past', 'kin', 'core', 'past', 'grudge', 'grudge', 'home' }
 R.CHAIN_NAME = { home = 'A place of their own', debt = 'An old debt', past = 'An old name', kin = 'Lost family',
-                 core = 'The Core worlds', grudge = 'A Syndic grudge' }
+                 core = 'The Core worlds', grudge = 'An Ariati grudge' }
 R.PQ_GAP = 4 -- days between quest steps
 
 function R.goal(cd)
@@ -1385,13 +1428,13 @@ function R.rel_line(S)
 end
 
 
------------------------------------------------------------------- campaign: acts, the Syndic note, reputation, endings
+------------------------------------------------------------------ campaign: acts, the Ariati note, reputation, endings
 
 R.NOTE = 2500
 R.INST = { { day = 20, paid = 700 }, { day = 40, paid = 1600 } }
 R.MISS_FEE = 400
 R.ACT_NAME = { 'Act One: Dust', 'Act Two: Iron', 'Act Three: Rim' }
-R.FAC = { 'the Syndic', 'the Settler League', 'the Free Traders' }
+R.FAC = { 'the Ariati', 'the Settler League', 'the Free Traders' }
 
 function R.act(S) return S.day <= 20 and 1 or (S.day <= 40 and 2 or 3) end
 function R.berths(S) return 2 + R.act(S) end -- the captain plus 2, 3 or 4 hands
@@ -1419,7 +1462,7 @@ function R.rep_word(v)
   return 'sworn'
 end
 
--- the note: paid at any hub, or at a Syndic port
+-- the note: paid at any hub, or at an Ariati port
 function R.can_pay_here(S)
   local p = S.map.sys[S.loc]
   return p.kind == 'hub' or p.faction == 1
@@ -1443,7 +1486,7 @@ function R.pay_note(S, n)
   return n
 end
 
--- called whenever days pass: a missed installment costs a fee and the Syndic's patience; two misses and they take the ship
+-- called whenever days pass: a missed installment costs a fee and the Ariati's patience; two misses and they take the ship
 function R.inst_check(S)
   local msg
   for i, t in ipairs(R.INST) do
@@ -1453,14 +1496,14 @@ function R.inst_check(S)
       if (S.paid or 0) >= t.paid then
         R.rep_add(S, 1, 1)
         S.flags['inst' .. i .. '_ok'] = true
-        msg = 'The Syndic marks installment ' .. i .. ' paid on time.'
+        msg = 'The Ariati marks installment ' .. i .. ' paid on time.'
       else
         S.missed = (S.missed or 0) + 1
         S.debt = (S.debt or 0) + R.MISS_FEE
         R.rep_add(S, 1, -2)
         S.flags['inst' .. i .. '_late'] = true
-        msg = 'Installment ' .. i .. ' was missed. The Syndic adds ' .. R.MISS_FEE .. ' to the note.'
-        if S.missed >= 2 then S.over = 'repo'; msg = msg .. ' A second miss: the Syndic comes for the ship.' end
+        msg = 'Installment ' .. i .. ' was missed. The Ariati adds ' .. R.MISS_FEE .. ' to the note.'
+        if S.missed >= 2 then S.over = 'repo'; msg = msg .. ' A second miss: the Ariati comes for the ship.' end
       end
     end
   end
@@ -1481,9 +1524,9 @@ function R.ending(S)
   return 'flying'
 end
 R.ENDING_LINE = {
-  free = 'Sixty days on the Rim are done, and the Syndic note is paid in full. The ship is yours.',
+  free = 'Sixty days on the Rim are done, and the Ariati note is paid in full. The ship is yours.',
   legend = 'Your side made you an offer at the end of the season, and you took it. They will tell stories about this crew.',
-  exile = 'The Syndic took the ship for the debt. The crew walked down the ramp with what they could carry.',
+  exile = 'The Ariati took the ship for the debt. The crew walked down the ramp with what they could carry.',
   flying = 'Sixty days on the Rim are done. The note is not paid, but the ship still flies and the crew is still aboard.',
 }
 R.ENDING_NAME = { free = 'Debt Free', legend = 'A Legend of the Rim', exile = 'Exile', flying = 'Still Flying',

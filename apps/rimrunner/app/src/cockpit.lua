@@ -188,82 +188,86 @@ end
 
 local function box(gg, x, y, w, h, warn) gg:rect(x, y, w, h, { line_width = warn and 4 or 2 }) end
 
+-- a label over its value, so every reading on the strip says what it is
+local function LV(gg, x, y, i, vf)
+  T(gg, x, y, i.lab)
+  T(gg, x, y + 21, i.val, vf)
+end
+local function LVW(i, vf) return math.max(TW(i.lab), TW(i.val, vf)) end
+
 local function hud_hauler(gg, S, R, it, bar)
   local blocks = {
-    { k = 3, w = 40 + 8 + TW(it[3].txt) },
-    { k = 4, w = 40 + 8 + TW(it[4].txt) },
-    { k = 2, w = 14 + 8 + TW(it[2].txt, 'medium') + 16, f = 'medium' },
-    { k = 5, w = 14 + 6 + TW(it[5].txt) + 14 },
-    { k = 1, w = 14 + 6 + TW(it[1].txt) + 14 },
-    { k = 6, w = 5 * 11 + 4 },
+    { k = 3, w = 46 + LVW(it[3]) }, { k = 4, w = 46 + LVW(it[4]) },
+    { k = 2, w = 14 + LVW(it[2]) }, { k = 5, w = 14 + LVW(it[5]) }, { k = 1, w = 14 + LVW(it[1]) },
+    { k = 6, w = math.max(TW('Morale'), 60) + 2 },
   }
   local tot = 0
   for _k, b in ipairs(blocks) do tot = tot + b.w end
-  local gap = math.max(2, (W - 24 - tot) // (#blocks - 1))
+  local gap = math.max(2, (W - 16 - tot) // (#blocks - 1))
   local x = 8
   for _k, b in ipairs(blocks) do
     local i = it[b.k]
     if b.k == 3 or b.k == 4 then
       C.dial(gg, x + 20, 31, 20, i.frac, i.warn)
-      T(gg, x + 44, 20, i.txt)
-      bar[b.k] = { x, b.w, 6, 50 }
+      LV(gg, x + 46, 9, i)
     elseif b.k == 6 then
-      C.pips(gg, x + 2, 16, S.morale or 3, 11, 4)
-      C.lamp(gg, x + 8, 42, S.owed > 0); T(gg, x + 18, 33, 'W', 'small')
-      bar[6] = { x, b.w, 6, 50 }
+      T(gg, x, 9, 'Morale')
+      C.pips(gg, x + 2, 35, S.morale or 3, 12, 5)
     else
-      box(gg, x, 10, b.w, 42, i.warn)
-      C.icon(gg, i.icon, x + 7, 24)
-      if b.f then T(gg, x + 28, 20, i.txt, 'medium') else T(gg, x + 27, 21, i.txt) end
-      bar[b.k] = { x, b.w, 6, 50 }
+      box(gg, x, 7, b.w, 48, i.warn)
+      LV(gg, x + 7, 9, i)
     end
+    bar[b.k] = { x, b.w, 6, 50 }
     x = x + b.w + gap
   end
 end
 
 local function hud_skiff(gg, S, R, it, bar)
   local function seg(y, i, k)
-    C.icon(gg, i.icon, 8, y)
-    local n = fl(10 * math.max(0, math.min(1, i.frac)))
-    for s = 0, 9 do
-      gg:rect(30 + s * 13, y, 11, 14, { line_width = 2 })
-      if s < n then gg:rect(32 + s * 13, y + 2, 7, 10, { fill = true }) end
+    T(gg, 8, y - 3, i.lab)
+    local n = fl(8 * math.max(0, math.min(1, i.frac)))
+    for s = 0, 7 do
+      gg:rect(54 + s * 11, y, 9, 14, { line_width = 2 })
+      if s < n then gg:rect(56 + s * 11, y + 2, 5, 10, { fill = true }) end
     end
-    if i.warn then gg:rect(27, y - 3, 137, 20, { line_width = 2 }) end
-    bar[k] = { 4, 164, y - 3, 22 }
+    T(gg, 146, y - 3, i.val)
+    if i.warn then gg:rect(50, y - 3, 92, 20, { line_width = 2 }) end
+    bar[k] = { 4, 168, y - 6, 26 }
   end
-  seg(8, it[3], 3); seg(28, it[4], 4)
-  C.pips(gg, 30, 47, S.morale or 3, 13, 4)
-  C.lamp(gg, 120, 52, S.owed > 0)
-  C.icon(gg, 4, 8, 46)
+  seg(12, it[3], 3); seg(38, it[4], 4)
   gg:rect(176, 6, 292, 52, { line_width = 2 })
-  gg:line(300, 6, 300, 58, { line_width = 1 }); gg:line(386, 6, 386, 58, { line_width = 1 })
-  C.icon(gg, 2, 184, 12); T(gg, 184, 30, it[2].txt, 'medium'); bar[2] = { 176, 124, 6, 52 }
-  C.icon(gg, 5, 308, 12); T(gg, 308, 30, it[5].txt, 'small'); bar[5] = { 300, 86, 6, 52 }
-  C.icon(gg, 1, 394, 12); T(gg, 394, 30, it[1].txt, 'small'); bar[1] = { 386, 82, 6, 52 }
-  if it[2].warn then gg:rect(179, 9, 118, 46, { line_width = 3 }) end
-  bar[3][4] = 20
+  local cx = { 176, 266, 330, 392, 468 }
+  for c = 2, 4 do gg:line(cx[c], 6, cx[c], 58, { line_width = 1 }) end
+  LV(gg, 184, 9, it[2]); bar[2] = { 176, 90, 6, 52 }
+  LV(gg, 274, 9, it[5]); bar[5] = { 266, 64, 6, 52 }
+  LV(gg, 338, 9, it[1]); bar[1] = { 330, 62, 6, 52 }
+  T(gg, 398, 9, 'Morale'); C.pips(gg, 398, 35, S.morale or 3, 12, 5)
+  if it[2].warn then gg:rect(179, 9, 84, 46, { line_width = 3 }) end
 end
 
 local function hud_courier(gg, S, R, it, bar)
   local order = { 1, 2, 3, 4, 5, 6 }
+  local ws = { 64, 84, 70, 64, 70, 72 }
+  local x = 8
   for n, k in ipairs(order) do
-    local x = 8 + (n - 1) * 77
-    gg:polygon({ x, 6, x + 72 - 10, 6, x + 72, 16, x + 72, 58, x, 58 }, { line_width = it[k] and it[k].warn and 4 or 3 })
+    local bw = ws[n]
+    gg:polygon({ x, 6, x + bw - 10, 6, x + bw, 16, x + bw, 58, x, 58 }, { line_width = it[k] and it[k].warn and 4 or 3 })
+    local frac
     if k == 6 then
-      C.pips(gg, x + 6, 14, S.morale or 3, 12, 4)
-      gg:rect(x + 6, 42, 60, 10, { line_width = 2 }); local w = fl(52 * (S.morale or 3) / 5)
-      if w > 0 then gg:rect(x + 9, 45, w, 4, { fill = true }) end
-      bar[6] = { x, 72, 6, 52 }
+      T(gg, x + 6, 8, 'Morale')
+      C.pips(gg, x + 6, 33, S.morale or 3, 12, 5)
+      frac = (S.morale or 3) / 5
     else
-      local i = it[k]
-      C.icon(gg, i.icon, x + 6, 12)
-      T(gg, x + 24, 10, i.txt, (k == 2 and #i.txt <= 4) and 'medium' or 'small')
-      gg:rect(x + 6, 42, 60, 10, { line_width = 2 })
-      local w = fl(52 * math.max(0, math.min(1, i.frac or 0)))
-      if w > 0 then gg:rect(x + 9, 45, w, 4, { fill = true }) end
-      bar[k] = { x, 72, 6, 52 }
+      LV(gg, x + 6, 7, it[k])
+      frac = it[k].frac
     end
+    if k ~= 6 then
+      gg:rect(x + 6, 48, bw - 12, 7, { line_width = 1 })
+      local w = fl((bw - 16) * math.max(0, math.min(1, frac or 0)))
+      if w > 0 then gg:rect(x + 8, 50, w, 3, { fill = true }) end
+    end
+    bar[k] = { x, bw, 6, 52 }
+    x = x + bw + 7
   end
 end
 
@@ -271,73 +275,71 @@ local function clamp01(v) return math.max(0, math.min(1, v or 0)) end
 
 local function hud_tramp(gg, S, R, it, bar)
   local function seg(x, i, k)
-    C.icon(gg, i.icon, x, 8)
-    local n = fl(14 * clamp01(i.frac))
-    for q = 0, 13 do
-      gg:rect(x + 20 + q * 13, 7, 11, 16, { line_width = 2 })
-      if q < n then gg:rect(x + 22 + q * 13, 9, 7, 12, { fill = true }) end
+    T(gg, x, 5, i.lab)
+    local n = fl(10 * clamp01(i.frac))
+    for q = 0, 9 do
+      gg:rect(x + 44 + q * 13, 7, 11, 16, { line_width = 2 })
+      if q < n then gg:rect(x + 46 + q * 13, 9, 7, 12, { fill = true }) end
     end
-    if i.warn then gg:rect(x + 17, 4, 187, 22, { line_width = 2 }) end
-    bar[k] = { x, 204, 4, 24 }
+    T(gg, x + 178, 5, i.val)
+    if i.warn then gg:rect(x + 41, 4, 133, 22, { line_width = 2 }) end
+    bar[k] = { x, 222, 2, 28 }
   end
   seg(8, it[3], 3); seg(246, it[4], 4)
   gg:rect(8, 32, 460, 26, { line_width = 2 })
-  gg:line(150, 32, 150, 58, { line_width = 1 }); gg:line(270, 32, 270, 58, { line_width = 1 }); gg:line(370, 32, 370, 58, { line_width = 1 })
-  C.icon(gg, 2, 14, 38); T(gg, 34, 35, it[2].txt, 'small')
-  C.icon(gg, 5, 158, 38); T(gg, 178, 35, it[5].txt, 'small')
-  C.icon(gg, 1, 278, 38); T(gg, 298, 35, it[1].txt, 'small')
-  C.pips(gg, 380, 41, S.morale or 3, 12, 4); C.lamp(gg, 452, 45, S.owed > 0)
-  if it[2].warn then gg:rect(11, 35, 136, 20, { line_width = 2 }) end
-  bar[2] = { 8, 142, 32, 26 }; bar[5] = { 150, 120, 32, 26 }; bar[1] = { 270, 100, 32, 26 }
+  gg:line(136, 32, 136, 58, { line_width = 1 }); gg:line(236, 32, 236, 58, { line_width = 1 }); gg:line(331, 32, 331, 58, { line_width = 1 })
+  T(gg, 14, 35, it[2].lab .. ' ' .. it[2].val)
+  T(gg, 142, 35, it[5].lab .. ' ' .. it[5].val)
+  T(gg, 242, 35, it[1].lab .. ' ' .. it[1].val)
+  T(gg, 337, 35, 'Morale'); C.pips(gg, 337 + TW('Morale') + 6, 40, S.morale or 3, 12, 5)
+  if it[2].warn then gg:rect(11, 35, 122, 20, { line_width = 2 }) end
+  bar[2] = { 8, 128, 32, 26 }; bar[5] = { 136, 100, 32, 26 }; bar[1] = { 236, 95, 32, 26 }
 end
 
 local function hud_gun(gg, S, R, it, bar)
   local blocks = {
-    { k = 3, w = 20 + TW(it[3].txt) }, { k = 4, w = 20 + TW(it[4].txt) }, { k = 5, w = 20 + TW(it[5].txt) },
-    { k = 2, w = 14 + 8 + TW(it[2].txt, 'medium') + 16 }, { k = 1, w = 14 + 6 + TW(it[1].txt) + 14 }, { k = 6, w = 5 * 11 + 4 },
+    { k = 3, w = 18 + LVW(it[3]) }, { k = 4, w = 18 + LVW(it[4]) }, { k = 5, w = 18 + LVW(it[5]) },
+    { k = 2, w = 14 + LVW(it[2]) }, { k = 1, w = 14 + LVW(it[1]) }, { k = 6, w = math.max(TW('Morale'), 60) + 2 },
   }
   local tot = 0
   for _k, b in ipairs(blocks) do tot = tot + b.w end
-  local gap = math.max(2, (W - 24 - tot) // (#blocks - 1))
+  local gap = math.max(2, (W - 16 - tot) // (#blocks - 1))
   local x = 8
   for _k, b in ipairs(blocks) do
     local i = it[b.k]
     if b.k == 3 or b.k == 4 or b.k == 5 then
-      C.icon(gg, i.icon, x, 6)
-      gg:rect(x + 1, 24, 12, 33, { line_width = 2 })
-      local h = fl(29 * clamp01(i.frac))
-      if h > 0 then gg:rect(x + 3, 26 + 29 - h, 8, h, { fill = true }) end
-      T(gg, x + 18, 24, i.txt)
-      if i.warn then gg:rect(x - 3, 3, b.w + 6, 56, { line_width = 2 }) end
-      bar[b.k] = { x, b.w, 4, 56 }
+      gg:rect(x + 1, 9, 12, 46, { line_width = 2 })
+      local h = fl(42 * clamp01(i.frac))
+      if h > 0 then gg:rect(x + 3, 11 + 42 - h, 8, h, { fill = true }) end
+      LV(gg, x + 18, 9, i)
+      if i.warn then gg:rect(x - 3, 4, b.w + 6, 56, { line_width = 2 }) end
     elseif b.k == 6 then
-      C.pips(gg, x + 2, 16, S.morale or 3, 11, 4)
-      C.lamp(gg, x + 8, 42, S.owed > 0)
-      bar[6] = { x, b.w, 4, 56 }
+      T(gg, x, 9, 'Morale')
+      C.pips(gg, x + 2, 35, S.morale or 3, 12, 5)
     else
-      gg:rect(x, 10, b.w, 42, { line_width = i.warn and 4 or 2 })
-      C.icon(gg, i.icon, x + 7, 24)
-      if b.k == 2 then T(gg, x + 28, 20, i.txt, 'medium') else T(gg, x + 27, 21, i.txt) end
-      bar[b.k] = { x, b.w, 4, 56 }
+      gg:rect(x, 7, b.w, 48, { line_width = i.warn and 4 or 2 })
+      LV(gg, x + 7, 9, i)
     end
+    bar[b.k] = { x, b.w, 4, 56 }
     x = x + b.w + gap
   end
 end
 
 local function hud_barge(gg, S, R, it, bar)
   C.dial(gg, 32, 32, 24, it[3].frac, it[3].warn)
-  T(gg, 62, 22, it[3].txt)
+  LV(gg, 62, 9, it[3])
   C.dial(gg, 444, 32, 24, it[4].frac, it[4].warn)
-  T(gg, 444 - 24 - 8 - TW(it[4].txt), 22, it[4].txt)
-  gg:rect(116, 6, 232, 52, { line_width = 2 })
-  gg:line(116, 32, 348, 32, { line_width = 1 }); gg:line(232, 6, 232, 58, { line_width = 1 })
-  C.icon(gg, 2, 124, 12); T(gg, 144, 8, it[2].txt)
-  C.icon(gg, 1, 240, 12); T(gg, 260, 8, it[1].txt)
-  C.icon(gg, 5, 124, 38); T(gg, 144, 34, it[5].txt)
-  C.pips(gg, 244, 40, S.morale or 3, 11, 4); C.lamp(gg, 322, 46, S.owed > 0)
-  if it[2].warn then gg:rect(119, 8, 110, 22, { line_width = 2 }) end
-  bar[3] = { 8, 100, 6, 52 }; bar[4] = { 348, 120, 6, 52 }
-  bar[2] = { 116, 116, 6, 26 }; bar[1] = { 232, 116, 6, 26 }; bar[5] = { 116, 116, 32, 26 }
+  local rx = 444 - 24 - 8
+  T(gg, rx - TW(it[4].lab), 9, it[4].lab); T(gg, rx - TW(it[4].val), 30, it[4].val)
+  gg:rect(104, 6, 260, 52, { line_width = 2 })
+  gg:line(104, 32, 364, 32, { line_width = 1 }); gg:line(234, 6, 234, 58, { line_width = 1 })
+  T(gg, 110, 8, it[2].lab .. ' ' .. it[2].val)
+  T(gg, 240, 8, it[1].lab .. ' ' .. it[1].val)
+  T(gg, 110, 34, it[5].lab .. ' ' .. it[5].val)
+  T(gg, 240, 34, 'Morale'); C.pips(gg, 240 + TW('Morale') + 4, 39, S.morale or 3, 11, 5)
+  if it[2].warn then gg:rect(107, 9, 124, 21, { line_width = 2 }) end
+  bar[3] = { 4, 100, 6, 52 }; bar[4] = { 366, 110, 6, 52 }
+  bar[2] = { 104, 130, 6, 26 }; bar[1] = { 234, 130, 6, 26 }; bar[5] = { 104, 130, 32, 26 }
 end
 
 -- draws the indicator strip, the title row and the rule. Fills S.bar with hit boxes {x, w, y, h}.
@@ -345,11 +347,11 @@ function C.hud(gg, S, R, title, sub, menu)
   local sh = C.pick(S.seed)
   local fm, hm = R.fuel_max(S), R.hull_max(S)
   local it = {
-    { icon = 1, txt = S.day .. '/' .. R.DAYS, frac = S.day / R.DAYS },
-    { icon = 2, txt = tostring(S.cr), frac = math.min(1, S.cr / 1500), warn = S.owed > 0 },
-    { icon = 3, txt = tostring(S.fuel), frac = S.fuel / math.max(1, fm), warn = S.fuel * 4 < fm },
-    { icon = 4, txt = tostring(S.hull), frac = S.hull / math.max(1, hm), warn = S.hull * 3 <= hm },
-    { icon = 5, txt = R.hold_used(S) .. '/' .. R.hold_cap(S), frac = R.hold_used(S) / math.max(1, R.hold_cap(S)) },
+    { lab = 'Day', val = S.day .. '/' .. R.DAYS, frac = S.day / R.DAYS },
+    { lab = 'Credits', val = tostring(S.cr), frac = math.min(1, S.cr / 1500), warn = S.owed > 0 },
+    { lab = 'Fuel', val = tostring(S.fuel), frac = S.fuel / math.max(1, fm), warn = S.fuel * 4 < fm },
+    { lab = 'Hull', val = tostring(S.hull), frac = S.hull / math.max(1, hm), warn = S.hull * 3 <= hm },
+    { lab = 'Hold', val = R.hold_used(S) .. '/' .. R.hold_cap(S), frac = R.hold_used(S) / math.max(1, R.hold_cap(S)) },
   }
   local bar = {}
   local HUDS = { hud_hauler, hud_skiff, hud_courier, hud_tramp, hud_gun, hud_barge }

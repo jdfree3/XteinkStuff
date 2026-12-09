@@ -93,7 +93,7 @@ B.GOAL = {
   },
   grudge = {
     pre = {
-      { t = "About the Syndic", l = { "Every Syndic badge I see, I see the man who burned our orchard.", "That is a heavy thing to carry around.", "It is the only thing I own that they did not take.", "Then set it down sometimes. It will still be yours." } },
+      { t = "About the Ariati", l = { "Every Ariati badge I see, I see the man who burned our orchard.", "That is a heavy thing to carry around.", "It is the only thing I own that they did not take.", "Then set it down sometimes. It will still be yours." } },
       { t = "About Orders", l = { "I took orders for twenty years. I am done taking them.", "You take them from the Captain.", "That is different. The Captain asks.", "The Captain asks politely. It is still an order." } },
     },
     mid = {
@@ -150,11 +150,11 @@ B.STATE = {
   { t = "About a Good Run", c = "highmorale", l = { "I have not felt this good on a ship in years.", "It is the coffee.", "The coffee is terrible.", "Then it is the company." } },
   { t = "About Wounds", c = "hurt", l = { "How bad is it, really?", "I have had worse. I have had worse this year.", "That is not reassuring.", "It is not meant to be. It is meant to make you stop asking." } },
   { t = "About Rest", c = "tired", l = { "When was the last time you slept a whole night?", "What day is it?", "That is my answer, then.", "We need a day in port. A real one." } },
-  { t = "About the Note", c = "debt act1", l = { "Do you think we will make the first installment?", "If the next two runs go right.", "And if they go wrong?", "Then we find out how patient the Syndic is. Not very, I hear." } },
+  { t = "About the Note", c = "debt act1", l = { "Do you think we will make the first installment?", "If the next two runs go right.", "And if they go wrong?", "Then we find out how patient the Ariati is. Not very, I hear." } },
   { t = "About the Note", c = "debt act2", l = { "We are halfway through the season and still in debt.", "Everyone out here is in debt. It is how the Rim stays full.", "I hate owing them.", "Good. Hate is a fine thing to fly on. It burns clean." } },
   { t = "About the Note", c = "debt act3", l = { "This is the last stretch. Whatever we owe at the end, we owe.", "And whatever we earn, we keep.", "That is a nice way of saying we might lose the ship.", "That is a nice way of saying we might not." } },
   { t = "About Being Free", c = "debtfree", l = { "The note is paid. I keep waiting for someone to tell me it was a mistake.", "It was not a mistake. It was a lot of hauling.", "So the ship is really ours.", "She always was. Now the paperwork agrees." } },
-  { t = "About Sides", c = "side1", l = { "Siding with the Syndic still sits wrong with me.", "It keeps the lights on.", "So does a fire.", "Then be glad ours is the kind that keeps us warm." } },
+  { t = "About Sides", c = "side1", l = { "Siding with the Ariati still sits wrong with me.", "It keeps the lights on.", "So does a fire.", "Then be glad ours is the kind that keeps us warm." } },
   { t = "About Sides", c = "side2", l = { "The settlers are good people. Slow to pay, but good.", "Good people pay in other ways.", "Name one.", "That pie the elder sent up. Best thing I ate all season." } },
   { t = "About Sides", c = "side3", l = { "The Free Traders treat us like family now.", "Family that charges commission.", "That is the best kind. You always know where you stand.", "Usually in debt to them." } },
   { t = "About Raiders", c = "raider", l = { "Raider space. Every shadow on the scope looks like a ship.", "Some of them are ships.", "That is not helping.", "It was not meant to. Keep watching the shadows." } },
@@ -164,7 +164,7 @@ B.STATE = {
   { t = "About Money", c = "poor", l = { "We are down to coins and good intentions.", "Good intentions do not buy fuel.", "They buy one round at the cantina, if you smile.", "Then smile harder. We need the fuel more." } },
   { t = "About the Freighter", c = "flag:freighter", l = { "Do you still think about that empty freighter? The warm coffee?", "Every time I make coffee.", "Where do you think they went?", "Somewhere they did not want to be followed. I hope it was worth it." } },
   { t = "About the Cat", c = "flag:cat", l = { "The cat sleeps on my bunk now.", "The cat sleeps on everybody's bunk. She keeps a rotation.", "She likes me best.", "She tells all of us that." } },
-  { t = "About Grudges", c = "flag:syndic_grudge", l = { "The Syndic will remember our name now.", "Good. I want them to remember it.", "Remembering is how they collect.", "Then we stay a step ahead. We are good at that." } },
+  { t = "About Grudges", c = "flag:syndic_grudge", l = { "The Ariati will remember our name now.", "Good. I want them to remember it.", "Remembering is how they collect.", "Then we stay a step ahead. We are good at that." } },
   { t = "About Friends", c = "flag:traders_friend", l = { "The Free Traders waved us in like old friends at the last port.", "Friends are good. Friends with cargo are better.", "You are a cynic.", "I am a trader. It is a cynic with a ledger." } },
   { t = "About Friends", c = "flag:union_friend", l = { "Those loaders cheered us off the pad. Remember that?", "I remember the day it cost us.", "Worth it.", "Worth it. Do not tell the Captain I said so." } },
   { t = "About the Marshal", c = "flag:marshal_friend", l = { "That Marshal we helped waved us through without a look.", "Kindness pays, sometimes.", "Sometimes?", "The rest of the time it buys you a nice warm feeling. Also worth something." } },

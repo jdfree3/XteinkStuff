@@ -31,7 +31,7 @@ B.SETTINGS = {
   { "The lane was dashed red on the chart: raider space. {A} and {B} sat on the bridge with the running lights dimmed.", "raider" },
   { "A Marshal beacon pinged at the edge of the scope every hour or so. {A} and {B} kept the manifest within reach.", "patrol" },
   { "The fuel gauge was lower than anyone liked. {A} and {B} were doing sums on the back of a ration wrapper.", "lowfuel" },
-  { "The Syndic note sat pinned above the chart table, the figure circled in red. {A} and {B} were both trying not to look at it.", "debt act1" },
+  { "The Ariati note sat pinned above the chart table, the figure circled in red. {A} and {B} were both trying not to look at it.", "debt act1" },
   { "Halfway through the season and the note was still a weight in every conversation. {A} and {B} talked around it like a hole in the deck.", "debt act2" },
   { "The last stretch of the season. Every lane counted now, and {A} and {B} both knew it.", "act3" },
   { "The note was paid and the ship was theirs. {A} and {B} had taken to walking the corridors like landlords.", "debtfree" },

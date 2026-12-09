@@ -36,7 +36,7 @@ Each in game day follows the same shape: pick a port action, travel, meet one ev
 4. **Encounter.** Either the daily episode (a story scene with skill check choices) or a skirmish with raiders, lawmen or rivals.
 5. **Arrive and settle.** Contracts pay out, wages accrue, prices update, morale shifts, and the game saves.
 
-Two timers keep pressure on. Wages come due every 7 days. A debt note to the Syndic grows by 5 percent every 10 days until paid. Running out of fuel in deep space strands you and costs a day of food and morale.
+Two timers keep pressure on. Wages come due every 7 days. A debt note to the Ariati grows by 5 percent every 10 days until paid. With an empty hold and too little money to fuel the cheapest jump, an Ariati tanker fills the tank and adds the bill plus 100 credits to the note. It does this twice a season; the third time the run ends stranded. Any purchase or payment that would leave you in that spot asks first.
 
 ## Stats, skills and the roll system
 
@@ -116,7 +116,7 @@ The background sets the starting stats, one unique Skill, a Background trait and
 | Contract rewards | A client pays in part with a crew member who wants to leave town |
 | Defectors | A beaten rival crew member may switch sides |
 
-Every crew member has a three step Personal Quest, chosen by the goal at the end of their backstory: Lost family, An old debt, An old name, A place of their own, The Core worlds or A Syndic grudge (six chains for the ten goals). A step becomes ready 4 days after the crew member joins or after the last step. Success moves the quest on; a failed roll gives a worse outcome and brings the step back in a few days. Finishing the quest makes the crew member loyal (they never walk out), raises their primary stat by 1 and removes the Gambler's wage premium. The Crew screen shows each person's progress.
+Every crew member has a three step Personal Quest, chosen by the goal at the end of their backstory: Lost family, An old debt, An old name, A place of their own, The Core worlds or A Ariati grudge (six chains for the ten goals). A step becomes ready 4 days after the crew member joins or after the last step. Success moves the quest on; a failed roll gives a worse outcome and brings the step back in a few days. Finishing the quest makes the crew member loyal (they never walk out), raises their primary stat by 1 and removes the Gambler's wage premium. The Crew screen shows each person's progress.
 
 **Berths and stations.** The starting ship has 3 berths: the Captain and two hires. Quarters upgrades add berths up to 6. Crew can be assigned to stations. Helm and Engine exist on every ship. Guns requires a Weapons module. Medbay requires a Quarters module of Mk II or higher. Assigning a crew member applies their stat to that system and gives the station match bonus. A crew member can hold one station.
 
@@ -224,7 +224,7 @@ Crew Commands can be used once per fight by each crew member who holds that role
 | Raider Vulture | 16 | 0 | 8 | Alternates Fire and Charge; a charged shot hits 3 harder |
 | Patrol Cutter | 20 | 3 | 7 | Hails first, then mostly fires; easiest to talk down |
 | Reaver Gunship | 26 | 4 | 9 | Fires most turns; a hull hit knocks out a station for 2 turns; refuses surrender |
-| Syndic Enforcer | 22 | 5 | 8 | Fires, weaves or repairs; seizes contraband if you lose or surrender |
+| Ariati Enforcer | 22 | 5 | 8 | Fires, weaves or repairs; seizes contraband if you lose or surrender |
 
 **Outcomes.** Victory pays salvage: credits (about 60 to 180 by enemy), spare parts (2 to 5, one more if you scanned them), 2 or 3 crates from their hold if yours has room, up to 8 fuel from their tanks and 2 hull from plates. Raiders carry common goods, Cutters medical stims, Reavers hot parts and Enforcers whiskey; the last two are contraband. Parts pay for module upgrades. Fleeing costs 3 fuel. Talking ends it clean, though a Cutter still logs your name. After 10 rounds the enemy breaks off. Defeat does not end the game: a third of the cargo and 20 percent of credits are lost, hull drops to 1, a day passes and morale falls 2. Surrender costs half the cargo.
 
@@ -294,7 +294,7 @@ A failed roll is never a dead end. It gives a worse outcome and sometimes a new 
 | --- | --- | --- |
 | Mystery | 30 percent | A silent freighter, a signal with no source |
 | Crew story | 25 percent | A crew member's old bounty surfaces, the pilot wants a day off |
-| Faction | 25 percent | A Syndic collector, a settler elder asking for medicine |
+| Faction | 25 percent | A Ariati collector, a settler elder asking for medicine |
 | Comic relief | 20 percent | A shipment of live chickens, a drunk marshal |
 
 **Content plan.** The release needs 60 episodes in the pool plus 6 story arc beats that fire in fixed order. Because crew, ship and map are generated, episode text uses tokens such as the pilot's name, the ship's name and the nearest system, and each choice names a role or stat instead of a person. A crew story episode is written for a role and a quirk, and fires for any generated crew member who matches. Episodes that have been seen are not repeated. Recruitment episodes and Personal Quests are part of the pool and are chosen by what the crew is missing.
@@ -307,21 +307,21 @@ The campaign has three acts of 20 days each, 60 days in all. A short story page 
 
 | Act | Days | Goal | Unlocks |
 | --- | --- | --- | --- |
-| 1 Dust | 1 to 20 | Pay 700 of the Syndic note by the end of day 20 | Mk I yard work, 3 berths (the Captain and 2 hands) |
-| 2 Iron | 21 to 40 | Pay 1,600 in all by the end of day 40; choose a side in the water rights dispute: Syndic, Settler League or Free Traders | Mk II yard work, 4 berths, episodes for the side you took |
+| 1 Dust | 1 to 20 | Pay 700 of the Ariati note by the end of day 20 | Mk I yard work, 3 berths (the Captain and 2 hands) |
+| 2 Iron | 21 to 40 | Pay 1,600 in all by the end of day 40; choose a side in the water rights dispute: Ariati, Settler League or Free Traders | Mk II yard work, 4 berths, episodes for the side you took |
 | 3 Rim | 41 to 60 | Run the final job the Captain's past has been waiting for; clear the rest of the note | Mk III yard work, 5 berths, the two part final job |
 
-**Reputation.** Three factions, the Syndic, the Settler League and the Free Traders, each tracked from -5 to +5 and shown as hostile, cool, neutral, friendly, trusted or sworn. Each point moves buy and sell prices by 2 percent at that faction's ports, and reputation and the side you took decide which episodes can appear.
+**Reputation.** Three factions, the Ariati, the Settler League and the Free Traders, each tracked from -5 to +5 and shown as hostile, cool, neutral, friendly, trusted or sworn. Each point moves buy and sell prices by 2 percent at that faction's ports, and reputation and the side you took decide which episodes can appear.
 
-**The Syndic note.** The ship starts 2,500 credits in debt. Payments are made from the Menu at a hub or a Syndic port, in steps of 100, 500 or all you can spare. Installments fall due at the end of day 20 (700 paid in all) and day 40 (1,600 paid in all). A paid installment adds 1 Syndic reputation; a miss adds a 400 credit fee and costs 2. A second miss ends the run: the Syndic repossesses the ship. Paying ahead also opens the next mark at the shipyards early.
+**The Ariati note.** The ship starts 2,500 credits in debt. Payments are made with the Pay note button on the port screen at any hub or Ariati port (marked with a diamond on the fly map), in steps of 100 or 500, the amount due, or all you can spare. Installments fall due at the end of day 20 (700 paid in all) and day 40 (1,600 paid in all). A paid installment adds 1 Ariati reputation; a miss adds a 400 credit fee and costs 2. A second miss ends the run: the Ariati repossesses the ship. Paying ahead also opens the next mark at the shipyards early.
 
-**Story beats.** (1) Day 5: a Syndic clerk calls about the note. (2) Day 21: the first installment, in a paid or a late version. (3) Day 23: the water rights dispute, where the crew picks a side. (4) Day 41: the second installment, paid or late. (5) Day 43: the final job is offered, written separately for each of the five Captain backgrounds (an old sergeant's convoy, a smuggling partner's last run, the Rim Cup race, a fever outbreak, a long con). (6) Day 50: the job itself. Homework done in part one lowers the difficulty of part two by 1. Some finales end in a fight, and only a won fight counts as the job done.
+**Story beats.** (1) Day 5: an Ariati clerk calls about the note. (2) Day 21: the first installment, in a paid or a late version. (3) Day 23: the water rights dispute, where the crew picks a side. (4) Day 41: the second installment, paid or late. (5) Day 43: the final job is offered, written separately for each of the five Captain backgrounds (an old sergeant's convoy, a smuggling partner's last run, the Rim Cup race, a fever outbreak, a long con). (6) Day 50: the job itself. Homework done in part one lowers the difficulty of part two by 1. Some finales end in a fight, and only a won fight counts as the job done.
 
 **Endings.** Six outcomes, each with its own epilogue that follows every crew member to a fate set by their quest, their bond with the Captain and their condition:
 
 1. **Debt free.** Pay off the note and keep your ship.
 2. **Legend of the Rim.** Finish the final job and reach +5 with the side you took.
-3. **Exile.** The Syndic takes the ship, after a second missed installment or at the season's end with a miss on file and more than half the note unpaid.
+3. **Exile.** The Ariati takes the ship, after a second missed installment or at the season's end with a miss on file and more than half the note unpaid.
 4. **Still flying.** Day 60 with the note unpaid but the ship still yours.
 5. **Stranded** or **The End.** The run ends early when the ship has no fuel, no cargo and no money, or when the Captain goes Down with no clinic, Medic or medbay to stabilize them.
 
@@ -431,7 +431,7 @@ The most complex screen so far issues 254 draw commands, well under the 1024 lim
 | M5 Ship | Slot purchases, module screen, upgrades, appearance (done, v0.9.0 to v0.9.3): twelve modules across six slots, hub shipyards, three marks paid with parts, unique art for every model and mark, a close up on the Ship screen. Abilities, repaint and faction stock moved to the parking lot | Customization complete (complete) |
 | M6 Episodes | Episode engine, recruitment episodes, map expansion quests, first 20 episodes (built in v0.10.0 to v0.11.0): an episode on 75 percent of arrival days, seeded so reloads agree; 20 episodes across Mystery, Crew story, Faction and Comic relief with 60 to 120 word hooks and page turning; 4 recruitment episodes; 3 expansion quests that add a gate, a settlement or a cache to the map; 18 Personal Quest episodes in six chains; cantina rumors found by scanning; flags that chain later episodes; a Marshal bounty fight; four new scene illustrations | Story layer playable (complete) |
 | M6.5 Crew and ship depth | Pulled from the parking lot before M7 (first pass in v0.12.0): hidden relationship stat, Tired crew, Injured and Down crew with healing, the Medic's Stim, Rest a day at the dock, module abilities in combat (Overload, Pierce, Harden, Reflect, Spot, Jam, Sprint) and the Stovepipe Drive's Burn | Every person aboard has a condition and a history; every module does something in a fight |
-| M7 Content | 60 episodes, 3 acts, endings, balance pass (done, v0.13.0): 76 episodes in all (42 pool, 18 quest, 16 story beats); acts with unlocks; the 2,500 credit Syndic note with two installments; faction reputation and sides; six endings with crew fates; story banks about 10 times larger; a five row combat grid for a full crew; Gunship and installment balance | Complete campaign |
+| M7 Content | 60 episodes, 3 acts, endings, balance pass (done, v0.13.0): 76 episodes in all (42 pool, 18 quest, 16 story beats); acts with unlocks; the 2,500 credit Ariati note with two installments; faction reputation and sides; six endings with crew fates; story banks about 10 times larger; a five row combat grid for a full crew; Gunship and installment balance | Complete campaign |
 
 **Open questions.** Final title (Rim Runner is a working name). Whether to include boarding in the first release. Whether the pre rendered Western title images are worth the size cost. How many Personal Quest chains fit in the size budget.
 
@@ -443,5 +443,11 @@ Ideas to revisit once the initial build is complete. Nothing here is scheduled.
 | --- | --- |
 | Deeper story writing | Expand the written text for story moments significantly. Scenes should reference previous events (a raid survived, a debt paid, a lane flown) as well as each crew member's backstory, and show interactions between crew members. |
 | Game length options | Once the mechanics are complete, let the player choose the season length: 60, 120, or 360 days. Wages, ranks, pricing pressure, episode count and pacing would need rebalancing for each. |
-| More modules and enemies | Add more module models per slot beyond the current two (for example a Flak Battery, Cold storage, a Med bay module) and more enemy types beyond the four (bounty hunters, a Syndic dreadnought, rival traders, salvage drones). Each needs its own close up art, ship art per mark, combat behavior and salvage table. |
+| More modules and enemies | Add more module models per slot beyond the current two (for example a Flak Battery, Cold storage, a Med bay module) and more enemy types beyond the four (bounty hunters, an Ariati dreadnought, rival traders, salvage drones). Each needs its own close up art, ship art per mark, combat behavior and salvage table. |
 | Repaint and faction stock | Left over from M5. Repainting the hull mark and pattern at a shipyard. Shipyard stock chosen by the port's faction instead of by week. (Module abilities were built in M6.5.) Left over from M7: a faction contract board. For now each side's work arrives as episodes for the side you took. |
+
+## Player aids (0.16.0)
+
+* The indicator strip labels every reading in words: Fuel, Hull, Credits, Hold, Day and Morale.
+* Each port records what it pays for every good when you visit it. The market shows the best price seen elsewhere for the selected good, and the fly map shows what a port paid, on the day you saw it, for the goods in your hold.
+* The port screen shows the next installment and, where it can be paid, a Pay note button.

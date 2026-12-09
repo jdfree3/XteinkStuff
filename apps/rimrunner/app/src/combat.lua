@@ -18,7 +18,7 @@ K.ENEMIES = {
   { name = 'Raider Vulture', hull = 16, sh = 0, ev = 8, dmg = 2, acc = 4, talk = 11, flee = 8, text = 'A scavenged raider, all patches and bad temper.' },
   { name = 'Patrol Cutter', hull = 20, sh = 3, ev = 7, dmg = 3, acc = 4, talk = 9, flee = 9, text = 'A Marshal cutter with a tired crew and a sharp gun.' },
   { name = 'Reaver Gunship', hull = 22, sh = 3, ev = 9, dmg = 3, acc = 3, talk = 14, flee = 10, text = 'A black gunship with a reaver clan sigil on the nose.' },
-  { name = 'Syndic Enforcer', hull = 22, sh = 5, ev = 8, dmg = 3, acc = 4, talk = 12, flee = 10, text = 'A Syndic collector ship, armored and unhurried.' },
+  { name = 'Ariati Enforcer', hull = 22, sh = 5, ev = 8, dmg = 3, acc = 4, talk = 12, flee = 10, text = 'An Ariati collector ship, armored and unhurried.' },
 }
 
 -- which enemy shows up for an event

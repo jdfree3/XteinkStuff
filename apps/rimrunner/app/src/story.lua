@@ -313,7 +313,7 @@ local function launch(S, st)
   local paras = {}
   local kt = B3.KIND[home.kind]
   paras[1] = 'Day one. ' .. home.name .. ' is where the story starts: ' .. lower1(kt[p(#kt)])
-  paras[2] = 'The ship is the ' .. S.ship.name .. (S.ship.cls and (', a ' .. S.ship.cls:lower() .. ' hull') or '') .. '. ' .. HOME_STARTER[S.starter] .. ' Age has caught up with the hull, and so has the Syndic: the ship comes with a note for ' .. R.NOTE .. ' credits. ' .. R.INST[1].paid .. ' must be paid by day ' .. R.INST[1].day .. ', ' .. R.INST[2].paid .. ' in all by day ' .. R.INST[2].day .. ', and the rest by the end of the season.'
+  paras[2] = 'The ship is the ' .. S.ship.name .. (S.ship.cls and (', a ' .. S.ship.cls:lower() .. ' hull') or '') .. '. ' .. HOME_STARTER[S.starter] .. ' Age has caught up with the hull, and so has the Ariati: the ship comes with a note for ' .. R.NOTE .. ' credits. ' .. R.INST[1].paid .. ' must be paid by day ' .. R.INST[1].day .. ', ' .. R.INST[2].paid .. ' in all by day ' .. R.INST[2].day .. ', and the rest by the end of the season.'
   local crew = {}
   for i = 2, #party do crew[#crew + 1] = party[i].name .. ' the ' .. party[i].role:lower() end
   if #crew == 0 then

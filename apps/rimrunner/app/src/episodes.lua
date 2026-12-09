@@ -26,7 +26,7 @@ local E = {
     } },
   { id = 'r_engineer', type = 'Crew story', title = 'The mechanic in the crate', art = 'port',
     need = { missing = 3, berth = true },
-    text = 'A crate in the {port} freight yard knocks back when you knock on it. Inside is a man in a work barge jumpsuit, holding a wrench like a holy relic and smelling of three days in a box. He walked off a Syndic labor barge with the wrench and nothing else. He has been listening to ships through the crate wall, he says, and the {ship} has a coolant leak in the port manifold and a bearing that will seize within the month. He can fix both in an hour, if you get him off this rock first.',
+    text = 'A crate in the {port} freight yard knocks back when you knock on it. Inside is a man in a work barge jumpsuit, holding a wrench like a holy relic and smelling of three days in a box. He walked off an Ariati labor barge with the wrench and nothing else. He has been listening to ships through the crate wall, he says, and the {ship} has a coolant leak in the port manifold and a bearing that will seize within the month. He can fix both in an hour, if you get him off this rock first.',
     ch = {
       { label = 'Smuggle him aboard', stat = 6, diff = 9, plus = { 'Back Lane Kid', 'Jailbird', 'Slip Away' },
         ok = { t = 'The crate rides up the ramp with the rest of the freight. He climbs out grinning and signs on.', fx = { hire = 3 } },
@@ -40,7 +40,7 @@ local E = {
     } },
   { id = 'r_medic', type = 'Crew story', title = 'A doctor with a debt', art = 'port',
     need = { missing = 2, berth = true, kinds = { hub = true, town = true } },
-    text = 'A doctor in a pressed coat is selling his own instruments at the {port} market, one at a time, laid out on a clean cloth like a surgery. He ran a clinic in the lower camps until it burned down with the paperwork inside, and the Syndic still wants paying for the building. The collector lands this evening. He will sign on with any ship that leaves before then, he says, and he can set a bone, pull a tooth or talk a fever down. He does not look like a man who has slept.',
+    text = 'A doctor in a pressed coat is selling his own instruments at the {port} market, one at a time, laid out on a clean cloth like a surgery. He ran a clinic in the lower camps until it burned down with the paperwork inside, and the Ariati still wants paying for the building. The collector lands this evening. He will sign on with any ship that leaves before then, he says, and he can set a bone, pull a tooth or talk a fever down. He does not look like a man who has slept.',
     ch = {
       { label = 'Pay down his debt', cost = 120,
         ok = { t = 'You pay the collector in full. The doctor packs his instruments back into their case and follows you aboard.', fx = { cr = -120, hire = 2 } } },
@@ -48,7 +48,7 @@ local E = {
         ok = { t = 'The collector agrees to a payment plan nobody intends to keep. The doctor signs on.', fx = { hire = 2 } },
         fail = { t = 'The collector takes the instruments and the man. You watch from the ramp.', fx = { morale = -1 } } },
       { label = 'Leave before the collector lands', stat = 5, diff = 8, plus = { 'Steady Hand', 'Born Flyer' },
-        ok = { t = 'Wheels up with the doctor aboard and a Syndic cutter just touching down behind you.', fx = { hire = 2, flag = 'syndic_grudge' } },
+        ok = { t = 'Wheels up with the doctor aboard and an Ariati cutter just touching down behind you.', fx = { hire = 2, flag = 'syndic_grudge' } },
         fail = { t = 'A warning shot clips the hull on the way out. The doctor stays behind.', fx = { hull = -2 } } },
     } },
   { id = 'r_gunner', type = 'Crew story', title = 'A sharpshooter for hire', art = 'port',
@@ -80,7 +80,7 @@ local E = {
     } },
   { id = 'x_settlement', type = 'Mystery', title = 'Smoke on the far moon', art = 'settlement',
     need = { min_day = 6, noflag = 'x_settlement' },
-    text = 'Traders at {port} talk about a settlement past {near} that pays no tax and asks for no help. Grain goes out on unmarked ships in the dark of the week and comes back as medicine, books and children\'s shoes. The Marshals call it a rumor and the Syndic calls it theft, which is how you know it is real. Somebody at the next table goes quiet when you ask about it. The settlers, if they exist, call it home, and they would probably rather you did not come looking.',
+    text = 'Traders at {port} talk about a settlement past {near} that pays no tax and asks for no help. Grain goes out on unmarked ships in the dark of the week and comes back as medicine, books and children\'s shoes. The Marshals call it a rumor and the Ariati calls it theft, which is how you know it is real. Somebody at the next table goes quiet when you ask about it. The settlers, if they exist, call it home, and they would probably rather you did not come looking.',
     ch = {
       { label = 'Follow an unmarked ship', stat = 5, diff = 9, plus = { 'Steady Hand', 'Born Flyer' },
         ok = { t = 'You shadow a grain runner through two drift fields and find smoke rising from a hidden valley.', fx = { reveal = 2, flag = 'x_settlement', fuel = -4 } },
@@ -93,7 +93,7 @@ local E = {
     } },
   { id = 'x_cache', type = 'Mystery', title = 'A smuggler\'s last will', art = 'cache',
     need = { min_day = 8, noflag = 'x_cache' },
-    text = 'A dying smuggler in the {port} clinic presses a token into {cap}\'s hand: a brass key, with numbers scratched on the back by a shaking hand. His cache is out past {near}, he says, on a rock with no name, and he never trusted anyone enough to tell them where. The Syndic has been waiting at his bedside for a week for exactly this conversation. He would rather a stranger had it, he says, than the people who took his ship. He smiles like a man winning his last hand.',
+    text = 'A dying smuggler in the {port} clinic presses a token into {cap}\'s hand: a brass key, with numbers scratched on the back by a shaking hand. His cache is out past {near}, he says, on a rock with no name, and he never trusted anyone enough to tell them where. The Ariati has been waiting at his bedside for a week for exactly this conversation. He would rather a stranger had it, he says, than the people who took his ship. He smiles like a man winning his last hand.',
     ch = {
       { label = 'Decode the numbers', stat = 2, diff = 8, plus = { 'Book Smart', 'Back Lane Kid' },
         ok = { t = 'Coordinates, and a bearing off an old beacon. A rock nobody bothered to name.', fx = { reveal = 3, flag = 'x_cache' } },
@@ -140,7 +140,7 @@ local E = {
         ok = { t = 'She listens, nods once and pays for the honesty. You never learn her name.', fx = { cr = 90, flag = 'buyer' } },
         fail = { t = 'She does not believe a word and makes sure the harbor office hears about it.', fx = { cr = -30, flag = 'buyer' } } },
       { label = 'Read her before you answer', stat = 2, diff = 9, plus = { 'Ledger Eyes' },
-        ok = { t = 'Syndic, under the coat. You tell her nothing useful and she leaves knowing it.', fx = { flag = 'buyer', morale = 1 } },
+        ok = { t = 'Ariati, under the coat. You tell her nothing useful and she leaves knowing it.', fx = { flag = 'buyer', morale = 1 } },
         fail = { t = 'She reads you better than you read her.', fx = { flag = 'buyer', morale = -1 } } },
       { label = 'Walk past her', stat = 1, diff = 8,
         ok = { t = 'She lets you go. You feel her watching all the way to the cantina.', fx = { flag = 'buyer' } },
@@ -148,9 +148,9 @@ local E = {
     } },
 
   -------------------------------------------------------------- faction
-  { id = 'f_collector', type = 'Faction', title = 'The Syndic collector', art = 'port',
+  { id = 'f_collector', type = 'Faction', title = 'The Ariati collector', art = 'port',
     need = { kinds = { hub = true, town = true } },
-    text = 'A Syndic collector in a grey coat walks the {port} dock with a ledger and a stamp, flanked by two men with sticks. Every ship pays a landing levy today, he says, a new one, effective this morning, by order of a board nobody has met. The other captains are paying with their eyes on the ground. Some of them are paying twice, because the first stamp was the wrong color. He reaches the {ship}\'s ramp and opens the ledger to a clean page with your name already written on it.',
+    text = 'An Ariati collector in a grey coat walks the {port} dock with a ledger and a stamp, flanked by two men with sticks. Every ship pays a landing levy today, he says, a new one, effective this morning, by order of a board nobody has met. The other captains are paying with their eyes on the ground. Some of them are paying twice, because the first stamp was the wrong color. He reaches the {ship}\'s ramp and opens the ledger to a clean page with your name already written on it.',
     ch = {
       { label = 'Pay the levy', ok = { t = 'He stamps your papers with a smile you will remember.', fx = { cr = -30 } } },
       { label = 'Argue the paperwork', stat = 2, diff = 9, plus = { 'Ledger Eyes', 'Book Smart' },
@@ -185,7 +185,7 @@ local E = {
     } },
   { id = 'f_vote', type = 'Faction', title = 'The Free Traders vote', art = 'cantina',
     need = { kinds = { hub = true, town = true } },
-    text = 'The Free Traders at {port} are voting tonight on whether to stand together against the Syndic levies. The meeting is in the back room of the cantina, forty captains in a room built for twenty, and every captain gets one voice. Half of them want to fight and half of them want to fly away, and all of them want someone else to go first. The chair bangs a glass for quiet. Somebody has to speak first, and the room is looking at the newest face in it.',
+    text = 'The Free Traders at {port} are voting tonight on whether to stand together against the Ariati levies. The meeting is in the back room of the cantina, forty captains in a room built for twenty, and every captain gets one voice. Half of them want to fight and half of them want to fly away, and all of them want someone else to go first. The chair bangs a glass for quiet. Somebody has to speak first, and the room is looking at the newest face in it.',
     ch = {
       { label = 'Speak for standing firm', stat = 3, diff = 9, plus = { 'Showman', 'Silver Tongue' },
         ok = { t = 'The room votes your way and passes the hat for your trouble.', fx = { cr = 40, morale = 1, flag = 'traders_friend' } },
@@ -461,19 +461,19 @@ local E = {
     } },
 
   { id = 'q_grudge_1', type = 'Personal quest', title = 'The man in the grey coat', art = 'port', quest = { 'grudge', 1 },
-    text = '{mate} goes white at the {port} market and grips your arm hard enough to bruise. Across the square, a Syndic agent in a grey coat is buying apples, the same man who foreclosed on {mate}\'s family farm, burned the orchard for tax and sent the family into the labor camps. He is older and fatter and does not look like a man who remembers any of it. {mate} wants him to remember. {mate} wants it badly, and you can see the shape of the wanting.',
+    text = '{mate} goes white at the {port} market and grips your arm hard enough to bruise. Across the square, an Ariati agent in a grey coat is buying apples, the same man who foreclosed on {mate}\'s family farm, burned the orchard for tax and sent the family into the labor camps. He is older and fatter and does not look like a man who remembers any of it. {mate} wants him to remember. {mate} wants it badly, and you can see the shape of the wanting.',
     ch = {
       { label = 'Follow him', stat = 6, diff = 9, plus = { 'Port Born', 'Back Lane Kid' },
         ok = { t = 'His office, his habits, his clerk, and a ledger he never lets out of his sight.', fx = {} },
-        fail = { t = 'He takes a Syndic launch to the hub and is gone.', fx = {} } },
+        fail = { t = 'He takes an Ariati launch to the hub and is gone.', fx = {} } },
       { label = 'Read his ledger over his shoulder', stat = 2, diff = 9, plus = { 'Ledger Eyes' },
-        ok = { t = 'Two sets of books. One for the Syndic, and one for himself.', fx = {} },
+        ok = { t = 'Two sets of books. One for the Ariati, and one for himself.', fx = {} },
         fail = { t = 'He closes the ledger and looks at you a little too long.', fx = {} } },
       { label = 'Bribe his clerk', cost = 60,
         ok = { t = 'His clerk hates him nearly as much as {mate} does, and sells you his schedule for sixty credits.', fx = { cr = -60 } } },
     } },
   { id = 'q_grudge_2', type = 'Personal quest', title = 'The second ledger', art = 'cantina', quest = { 'grudge', 2 },
-    text = 'The agent keeps a second ledger, and in it is every farm he foreclosed, every bribe he took and every Syndic credit he skimmed into an account on a Core world. {mate}\'s family is on page nine. If the ledger reaches the Syndic, they will deal with him in their own quiet way. If it reaches the Free Traders, it becomes a pamphlet. If it reaches nobody, he goes on buying apples. First you have to get it, and he sleeps with it at {port}.',
+    text = 'The agent keeps a second ledger, and in it is every farm he foreclosed, every bribe he took and every Ariati credit he skimmed into an account on a Core world. {mate}\'s family is on page nine. If the ledger reaches the Ariati, they will deal with him in their own quiet way. If it reaches the Free Traders, it becomes a pamphlet. If it reaches nobody, he goes on buying apples. First you have to get it, and he sleeps with it at {port}.',
     ch = {
       { label = 'Copy the pages', stat = 6, diff = 9, plus = { 'Slip Away', 'Back Lane Kid' },
         ok = { t = 'A dark office, a borrowed camera and forty minutes. Every page.', fx = {} },
@@ -485,11 +485,11 @@ local E = {
         ok = { t = 'The Free Traders have their own ways in. The pages arrive in a crate of apples.', fx = { flag = 'traders_friend' } } },
     } },
   { id = 'q_grudge_3', type = 'Personal quest', title = 'A reckoning', art = 'port', quest = { 'grudge', 3 },
-    text = 'You have the pages. {mate} has read page nine so many times it is coming apart at the fold. The agent is at {port} again, buying apples, and he has no idea what is in the {ship}\'s galley. There are many ways for this to end. Some of them end with him ruined. Some of them end with {mate} in a Syndic cell. One of them ends with {mate} letting it go, which might be the hardest. {mate} asks you to choose with them.',
+    text = 'You have the pages. {mate} has read page nine so many times it is coming apart at the fold. The agent is at {port} again, buying apples, and he has no idea what is in the {ship}\'s galley. There are many ways for this to end. Some of them end with him ruined. Some of them end with {mate} in an Ariati cell. One of them ends with {mate} letting it go, which might be the hardest. {mate} asks you to choose with them.',
     ch = {
       { label = 'Publish it on every board', stat = 3, diff = 10, plus = { 'Showman', 'Silver Tongue' },
-        ok = { t = 'By noon the pages are on every board in {port}. By sundown he is on a Syndic launch, in irons.', fx = { flag = 'syndic_grudge' } },
-        fail = { t = 'The Syndic tears the pages down faster than you can post them.', fx = { morale = -1 } } },
+        ok = { t = 'By noon the pages are on every board in {port}. By sundown he is on an Ariati launch, in irons.', fx = { flag = 'syndic_grudge' } },
+        fail = { t = 'The Ariati tears the pages down faster than you can post them.', fx = { morale = -1 } } },
       { label = 'Make him pay it back', stat = 1, diff = 10, plus = { 'Old Soldier', 'Hothead' },
         ok = { t = 'A quiet word in an alley, and a transfer to every family on his list. {mate}\'s share buys the crew a round.', fx = { cr = 60 } },
         fail = { t = 'He calls for help, and help comes. You leave fast.', fx = { hull = -1 } } },

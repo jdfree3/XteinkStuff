@@ -14,7 +14,7 @@ D.SYS_A = { 'Dust', 'Iron', 'Kessel', 'Gallows', 'New', 'Bone', 'Copper', 'Salt'
   'Mercy', 'Raven', 'Sunder', 'Brass', 'Hangman' }
 D.SYS_B = { 'water', 'bridge', 'Rest', 'Gap', 'Canaan', 'yard', 'Hollow', 'Landing', 'Crossing', 'Reach', 'Wells', 'Ford',
   'Station', 'Bluff', 'Row', 'Haven', 'Drift', 'Mesa' }
-D.FACTIONS = { 'the Syndic', 'Settler League', 'Free Traders', 'the Marshals', 'Dust Union', 'Mercy Church' }
+D.FACTIONS = { 'the Ariati', 'Settler League', 'Free Traders', 'the Marshals', 'Dust Union', 'Mercy Church' }
 
 D.GOODS = { 'Water ice', 'Fuel cells', 'Grain', 'Machine parts', 'Ore', 'Scrap alloy', 'Synth silk', 'Spirits', 'Fine art',
   'Medical stims', 'Whiskey crates', 'Hot parts' }
@@ -48,11 +48,11 @@ D.ORIGINS = {
   { name = 'Settler', trait = 'Hardscrabble', ttext = 'Wages cost 10 percent less.', homes = {
     'Lost a failing homestead to the dust.', 'Came off a settler ship and into the Rim.', 'Raised on a water ice farm at the edge of nowhere.' } },
   { name = 'Clerk', trait = 'Ledger Eyes', ttext = 'Spots a bad price at a glance.', homes = {
-    'Kept books for a Syndic agent until the numbers stopped adding up.', 'Left a counting house with a stolen ledger.', 'Audited cargo manifests for the Syndic.' } },
+    'Kept books for an Ariati agent until the numbers stopped adding up.', 'Left a counting house with a stolen ledger.', 'Audited cargo manifests for the Ariati.' } },
   { name = 'Performer', trait = 'Showman', ttext = '+1 Charm in parley.', homes = {
     'Toured the frontier with a traveling show.', 'Sang for supper in every cantina on the Rim.', 'Walked a high wire until the circus went bust.' } },
   { name = 'Ex convict', trait = 'Jailbird', ttext = '+1 against patrols and bribes.', homes = {
-    'Did six years in a Syndic work camp.', 'Broke out of a prison barge.', 'Served time for a crime that may not have been theirs.' } },
+    'Did six years in an Ariati work camp.', 'Broke out of a prison barge.', 'Served time for a crime that may not have been theirs.' } },
   { name = 'Field medic', trait = 'Field Trained', ttext = 'Crew recover faster at port.', homes = {
     'Patched up miners at a company clinic.', 'Served as a field medic in the border wars.', 'Trained at a mission hospital that burned down.' } },
   { name = 'Scholar', trait = 'Book Smart', ttext = '+1 Wits on mystery checks.', homes = {
@@ -65,7 +65,7 @@ D.ORIGINS = {
 
 D.GOALS = { 'Wants a ship that feels like home.', 'Is saving up for a plot of land.', 'Owes a debt that keeps growing.',
   'Is running from a name they no longer use.', 'Is looking for a sibling lost on the Rim.', 'Wants to see the Core worlds once.',
-  'Trusts nobody with a badge.', 'Is tired of taking orders.', 'Carries a grudge against the Syndic.', 'Just wants a hot meal and a quiet bunk.' }
+  'Trusts nobody with a badge.', 'Is tired of taking orders.', 'Carries a grudge against the Ariati.', 'Just wants a hot meal and a quiet bunk.' }
 
 D.QUIRKS = {
   { name = 'Hothead', text = '+1 Gunnery in a fight, picks fights in port.' },

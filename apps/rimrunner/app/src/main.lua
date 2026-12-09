@@ -209,8 +209,16 @@ local function save()
     lines[#lines + 1] = 'cond=' .. table.concat(cn, ',')
     lines[#lines + 1] = 'rel=' .. table.concat(rl, ',')
     lines[#lines + 1] = 'burn=' .. (S.burnwk or -1)
-    lines[#lines + 1] = string.format('camp=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d', S.debt or 0, S.paid or 0, S.missed or 0, S.inst or 0,
-      R.rep(S, 1) + 10, R.rep(S, 2) + 10, R.rep(S, 3) + 10, S.side or 0, S.arc or 0, S.actseen or 1)
+    lines[#lines + 1] = string.format('camp=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d', S.debt or 0, S.paid or 0, S.missed or 0, S.inst or 0,
+      R.rep(S, 1) + 10, R.rep(S, 2) + 10, R.rep(S, 3) + 10, S.side or 0, S.arc or 0, S.actseen or 1, S.tows or 0)
+    local px = {}
+    for i, t in pairs(S.px or {}) do
+      local v = {}
+      for g = 1, #D.GOODS do v[g] = t[g] or 0 end
+      px[#px + 1] = i .. ':' .. t.d .. ':' .. table.concat(v, '.')
+    end
+    table.sort(px)
+    lines[#lines + 1] = 'px=' .. table.concat(px, ',')
     lines[#lines + 1] = 'rum=' .. table.concat(rm, ',')
     lines[#lines + 1] = 'scn=' .. table.concat(sc, ',')
     local sy = S.story
@@ -303,10 +311,18 @@ local function load()
         S.rep = { cp[5] - 10, cp[6] - 10, cp[7] - 10 }
         S.side = cp[8] > 0 and cp[8] or nil
         S.arc, S.actseen = cp[9], cp[10]
+        S.tows = cp[11] or 0
       else
         S.debt, S.paid, S.missed, S.inst, S.rep, S.side, S.arc, S.actseen = R.NOTE, 0, 0, 0, { 0, 0, 0 }, nil, 0, 1
       end
       for i, d in (kv.scn or ''):gmatch('(%d+):(%d+)') do S.scan[tonumber(i)] = tonumber(d) end
+      S.px = {}
+      for i, d, v in (kv.px or ''):gmatch('(%d+):(%d+):([%d%.]+)') do
+        local t = { d = tonumber(d) }
+        local g = 0
+        for n in v:gmatch('%d+') do g = g + 1; t[g] = tonumber(n) end
+        S.px[tonumber(i)] = t
+      end
       local hg = ints(kv.hag)
       if #hg >= 2 then S.hag = { arr = hg[1], pct = hg[2] } end
       S.over = kv.over
@@ -709,32 +725,59 @@ local function rtxt(gg, xr, y, s, f)
   gg:text(xr - kit.width(kit.font(f or 'small'), s), y, s, { font = kit.font(f or 'small') })
 end
 
-local function note_lines()
-  local L = { 'The Syndic note on the ' .. S.ship.name .. ': ' .. (S.debt or 0) .. ' owed, ' .. (S.paid or 0) .. ' paid.' }
+-- a spend that would leave an empty hold and no fuel money asks first
+local function guard(n, fn)
+  if R.strands(S, n) then
+    kit.show({ title = 'Strand the ship?', lines = { 'That leaves ' .. (S.cr - n) .. ' credits. With the hold empty, the cheapest jump out needs ' .. R.fuel_short(S) .. ' in fuel.' },
+      rows = { { { 'Spend anyway', function() kit.close(); fn() end } }, { { 'Cancel', kit.close } } }, cancel = kit.close })
+  else fn() end
+end
+
+-- after money changes hands in port: an empty hold and no fuel money calls the tanker, or ends the run
+local function after_spend()
+  if not S.over and R.check_end(S) then show_story('epilogue', 0, 0, 0, 'ledger') end
+end
+
+local function note_due()
   local t = R.next_inst(S)
+  if not t then return 0, nil end
+  return math.max(0, t.paid - (S.paid or 0)), t
+end
+
+local function note_lines()
+  local L = { 'The Ariati note on the ' .. S.ship.name .. ': ' .. (S.debt or 0) .. ' owed, ' .. (S.paid or 0) .. ' paid.' }
+  local due, t = note_due()
   if (S.debt or 0) <= 0 then L[#L + 1] = 'Paid in full. The ship is yours.'
-  elseif t then L[#L + 1] = 'Installment due: ' .. t.paid .. ' paid in all by the end of day ' .. t.day .. '.' end
+  elseif t then L[#L + 1] = 'Next installment: ' .. due .. ' more by the end of day ' .. t.day .. '. Miss two and they take the ship.'
+  else L[#L + 1] = 'The rest is due by the end of day ' .. R.DAYS .. '.' end
   local st = {}
   for f = 1, 3 do st[#st + 1] = R.FAC[f]:gsub('^the ', ''):gsub('^%l', string.upper) .. ' ' .. R.rep_word(R.rep(S, f)) end
   L[#L + 1] = 'Standing: ' .. table.concat(st, ', ') .. '.'
-  if not R.can_pay_here(S) then L[#L + 1] = 'Payments are taken at any hub, or at a Syndic port.' end
+  if not R.can_pay_here(S) then L[#L + 1] = 'Payments are taken at any hub, or at an Ariati port.' end
   return L
 end
 
 local function note_modal()
   local here = R.can_pay_here(S) and (S.debt or 0) > 0
-  local function pay(n) return function() kit.close(); local d = R.pay_note(S, n); S.note = d > 0 and ('Paid ' .. d .. ' on the note. ' .. S.debt .. ' left.') or nil end end
+  local function pay(n) return function()
+    kit.close()
+    n = math.min(n, S.cr, S.debt or 0)
+    if n <= 0 then return end
+    guard(n, function() local d = R.pay_note(S, n); S.note = d > 0 and ('Paid ' .. d .. ' on the note. ' .. S.debt .. ' left.') or nil; after_spend() end)
+  end end
   local rows = {}
   if here then
+    local due = note_due()
     rows[#rows + 1] = { { 'Pay 100', pay(100) }, { 'Pay 500', pay(500) } }
+    if due > 0 then rows[#rows + 1] = { { 'Pay the ' .. due .. ' due', pay(due) } } end
     rows[#rows + 1] = { { 'Pay all you can', pay(math.min(S.cr, S.debt)) } }
   end
   rows[#rows + 1] = { { 'Close', kit.close } }
-  kit.show({ title = 'The Syndic note', lines = note_lines(), rows = rows, cancel = kit.close })
+  kit.show({ title = 'The Ariati note', lines = note_lines(), rows = rows, cancel = kit.close })
 end
 
 local function menu_modal()
-  kit.show({ title = 'Menu', rows = { { { 'The Syndic note', function() kit.close(); note_modal() end } }, { { 'Quit to title', function() kit.close(); S.screen = 'home' end } }, { { 'Close', kit.close } } }, cancel = kit.close })
+  kit.show({ title = 'Menu', rows = { { { 'The Ariati note', function() kit.close(); note_modal() end } }, { { 'Quit to title', function() kit.close(); S.screen = 'home' end } }, { { 'Close', kit.close } } }, cancel = kit.close })
 end
 
 local function next_wage_day() return ((S.day - 1) // 7 + 1) * 7 + 1 end
@@ -750,14 +793,30 @@ local function draw_port(gg)
   txt(gg, 26, 254, p.name, 'medium')
   txt(gg, 26, 284, D.KIND_NAME[p.kind] .. ', ' .. D.FACTIONS[p.faction], 'small')
   gg:line(26, 312, W - 26, 312, { line_width = 1 })
+  R.note_prices(S)
   local y = para(gg, 26, 320, '> Carrying: ' .. (cargo_text() or 'nothing') .. '.', W - 52, 2)
   y = para(gg, 26, y + 2, '> Locals make ' .. D.GOODS[p.makes]:lower() .. ' and pay well for ' .. D.GOODS[p.needs]:lower() .. '.', W - 52, 2)
-  local t = R.next_inst(S)
-  local nt = (S.debt or 0) <= 0 and ' The note is paid.' or (t and (' Note: ' .. math.max(0, t.paid - (S.paid or 0)) .. ' more due by day ' .. t.day .. '.') or (' Note: ' .. S.debt .. ' owed.'))
-  y = para(gg, 26, y + 2, '> Day ' .. S.day .. ', ' .. R.ACT_NAME[R.act(S)]:match('^Act (%a+)'):lower() .. ' act. Wages ' .. R.weekly(S) .. ', next day ' .. next_wage_day() .. '.' .. nt, W - 52, 2)
-  txt(gg, 26, y + 4, '> Morale', 'small')
-  A.pips(gg, 26 + kit.width(kit.font('small'), '> Morale') + 12, y + 5, S.morale or 3)
-  local ry = y + 34
+  y = para(gg, 26, y + 2, '> Day ' .. S.day .. ' of ' .. R.DAYS .. '. Wages ' .. R.weekly(S) .. ' due day ' .. next_wage_day() .. '.', W - 52, 2)
+  -- the note, with a pay button where it can be paid
+  local due, t = note_due()
+  local paynow = R.can_pay_here(S) and (S.debt or 0) > 0
+  local nl
+  if (S.debt or 0) <= 0 then nl = '> The Ariati note is paid. The ship is yours.'
+  elseif t and due > 0 then nl = '> Ariati note: ' .. due .. ' more by day ' .. t.day .. '.'
+  elseif t then nl = '> Ariati note: paid ahead, ' .. S.debt .. ' left.'
+  else nl = '> Ariati note: ' .. S.debt .. ' owed by day ' .. R.DAYS .. '.' end
+  if not paynow and (S.debt or 0) > 0 then nl = nl .. ' Pay at a hub or an Ariati port.' end
+  local ny = y + 4
+  if paynow then
+    y = para(gg, 26, ny, nl, W - 52 - 148, 3)
+    btn(gg, W - 26 - 136, ny, 136, 44, 'Pay note', true, 'medium', { lit = due > 0 })
+    S.paybtn = { W - 26 - 136, ny, 136, 44 }
+    y = math.max(y, ny + 48)
+  else
+    y = para(gg, 26, ny, nl, W - 52, 3)
+    S.paybtn = nil
+  end
+  local ry = y + 4
   local rl = R.rel_line(S)
   if rl then ry = para(gg, 26, ry, '> ' .. rl, W - 52, 2) end
   if S.note then para(gg, 26, ry, '> ' .. S.note, W - 52, math.max(1, (538 - ry) // 21)) end
@@ -776,6 +835,7 @@ end
 local function tap_port(x, y)
   local L = C.PORT[SH()]
   if C.hit(x, y, L.menu) then menu_modal(); return end
+  if S.paybtn and C.hit(x, y, S.paybtn) then note_modal(); return end
   if C.hit(x, y, L.market) then S.screen = 'market'; S.note = nil; S.gsel = 1
   elseif C.hit(x, y, L.dock) then S.screen = 'dock'; S.note = nil
   elseif C.hit(x, y, L.fly) then S.screen = 'fly'; S.dest = nil; S.note = nil
@@ -833,14 +893,17 @@ local function draw_market(gg)
   local row = rows[S.gsel]
   local g = row.g
   local tr = row.stocked and R.trend(S, g) or 0
-  local tline = not row.stocked and 'Not stocked here. They buy it at a salvage rate.' or (tr < 0 and 'Cheap here, locals make it.' or (tr > 0 and 'In demand here, a good place to sell.' or 'An ordinary price.'))
+  local tline = not row.stocked and 'Not stocked, salvage rate.' or (tr < 0 and 'Cheap here, made locally.' or (tr > 0 and 'Wanted here, sells high.' or 'An ordinary price.'))
   if D.CONTRA[g] then
-    tline = 'Contraband, Marshals seize it. ' .. (not row.stocked and 'Not stocked.' or (tr < 0 and 'Cheap here.' or (tr > 0 and 'In demand.' or 'Usual price.')))
+    tline = 'Contraband, Marshals seize it.'
   end
   C.readout(gg, 12, 478, W - 24, 82)
-  txt(gg, 26, 486, '> ' .. D.GOODS[g] .. ', usual price ' .. D.BASE[g] .. '. Credits ' .. S.cr .. '.', 'small')
-  txt(gg, 26, 507, '> ' .. tline, 'small')
-  if S.note then para(gg, 26, 528, '> ' .. S.note, W - 52, 1) end
+  R.note_prices(S)
+  local bi, bp, bd = R.best_seen(S, g)
+  local seen = bi and ('Best seen: ' .. kit.short(S.map.sys[bi].name, 14) .. ' pays ' .. bp .. ', day ' .. bd .. '.') or 'Not seen it sell anywhere else yet.'
+  para(gg, 26, 486, '> Usual ' .. D.BASE[g] .. '. ' .. tline, W - 52, 1)
+  txt(gg, 26, 507, '> ' .. (S.note or seen), 'small')
+  if S.note then txt(gg, 26, 528, '> ' .. seen, 'small') end
   local pr = R.buy_price(S, g)
   local canbuy = row.stocked and R.hold_used(S) < R.hold_cap(S) and S.cr >= pr
   local canself = (S.cargo[g] or 0) > 0
@@ -868,6 +931,7 @@ local function tap_market(x, y)
     if C.hit(x, y, L.sell[k]) then
       local n, m = R.sell(S, g, amt[k]); S.note = m
       if n > 0 then S.sold_total = (S.sold_total or 0) + n end
+      after_spend()
       return
     end
   end
@@ -945,7 +1009,7 @@ local LANE = { patrol = 'Patrolled lane', plain = 'Plain lane', raider = 'Raider
 local function draw_fly(gg)
   local p = S.map.sys[S.loc]
   header(gg, 'Fly', 'From ' .. p.name .. ', fuel ' .. S.fuel .. ' of ' .. R.fuel_max(S))
-  A.map(gg, MAPX, MAPY, S.map, { font = kit.font('small'), loc = S.loc, sel = S.dest, rumor = S.rum })
+  A.map(gg, MAPX, MAPY, S.map, { font = kit.font('small'), loc = S.loc, sel = S.dest, rumor = S.rum, pay = (S.debt or 0) > 0 })
   local e, d = fly_info()
   C.readout(gg, 12, 478, W - 24, 240)
   local y = 490
@@ -979,10 +1043,31 @@ local function draw_fly(gg)
       txt(gg, 26, y, '> No direct lane from here.', 'small'); y = y + 24
     end
     if q.makes then
-      para(gg, 26, y + 4, '> Makes ' .. D.GOODS[q.makes]:lower() .. ', wants ' .. D.GOODS[q.needs]:lower() .. '.', W - 52, 2)
+      y = para(gg, 26, y + 4, '> Makes ' .. D.GOODS[q.makes]:lower() .. ', wants ' .. D.GOODS[q.needs]:lower() .. '.', W - 52, 2)
+      local t = S.px and S.px[d]
+      local sl
+      if d == S.loc then sl = nil
+      elseif t then
+        local parts = {}
+        for g = 1, #D.GOODS do
+          if (S.cargo[g] or 0) > 0 and #parts < 3 then parts[#parts + 1] = t[g] .. ' for ' .. D.GOODS[g]:lower() end
+        end
+        if #parts == 0 then parts[1] = t[q.needs] .. ' for ' .. D.GOODS[q.needs]:lower() end
+        sl = '> Seen day ' .. t.d .. ': pays ' .. table.concat(parts, ', ') .. '.'
+      else sl = '> Prices here not seen yet.' end
+      if sl then y = para(gg, 26, y + 2, sl, W - 52, 3) end
+    end
+    if (q.kind == 'hub' or q.faction == 1) and (S.debt or 0) > 0 then
+      local dy = y + 4
+      A.paymark(gg, 32, dy + 11)
+      txt(gg, 44, dy, 'Takes Ariati note payments.', 'small')
     end
   else
-    para(gg, 26, y, '> Tap a system to plan a trip. Heavy line patrolled, light line plain, dashed raiders, ring storm.', W - 52, 4)
+    y = para(gg, 26, y, '> Tap a system to plan a trip. Heavy line patrolled, light line plain, dashed raiders, ring storm.', W - 52, 4)
+    if (S.debt or 0) > 0 then
+      A.paymark(gg, 32, y + 15)
+      txt(gg, 44, y + 4, 'Takes Ariati note payments.', 'small')
+    end
   end
   local e2 = select(1, fly_info())
   local can = e2 ~= nil and S.fuel >= R.fuel_cost(S, e2)
@@ -1521,19 +1606,19 @@ local function yard_actions()
   if v == 0 then
     local o = R.yard_offer(S, i)
     local pr = R.slot_price(S)
-    a = { 'Fit, ' .. pr .. ' cr', yard and S.cr >= pr, function()
+    a = { 'Fit, ' .. pr .. ' cr', yard and S.cr >= pr, spend = pr, function()
       S.cr = S.cr - pr; S.mods[i] = { o, 1 }
       S.note = 'Fitted the ' .. D.MODS[i][o].name .. '. ' .. R.mod_text(i, o, 1)
       if i == 4 and S.cb then S.cb.sh = R.shield_max(S) end
     end }
-    b = { 'Buy part, ' .. D.PART_PRICE .. ' cr', yard and S.cr >= D.PART_PRICE, function()
+    b = { 'Buy part, ' .. D.PART_PRICE .. ' cr', yard and S.cr >= D.PART_PRICE, spend = D.PART_PRICE, function()
       S.cr = S.cr - D.PART_PRICE; S.parts = (S.parts or 0) + 1; S.note = 'Bought a spare part. ' .. S.parts .. ' on hand.' end }
   else
     if mk < 3 and mk + 1 > R.mk_cap(S) then
       a = { 'Locked', false, nil }
     elseif mk < 3 then
       local u = D.UPG[mk + 1]
-      a = { 'Upgrade, ' .. u[1] .. ' cr', yard and S.cr >= u[1] and (S.parts or 0) >= u[2], function()
+      a = { 'Upgrade, ' .. u[1] .. ' cr', yard and S.cr >= u[1] and (S.parts or 0) >= u[2], spend = u[1], function()
         S.cr = S.cr - u[1]; S.parts = S.parts - u[2]; S.mods[i][2] = mk + 1
         if i == 2 then S.fuel = math.min(S.fuel, R.fuel_max(S)) end
         S.note = 'The ' .. D.MODS[i][v].name .. ' is now ' .. D.MK[mk + 1] .. '. ' .. R.mod_text(i, v, mk + 1)
@@ -1628,10 +1713,12 @@ local function tap_status(x, y)
   for _k, pr in ipairs({ { YB1, a }, { YB2, b } }) do
     local r, act = pr[1], pr[2]
     if in_rect(x, y, r[1], r[2], r[3], r[4]) then
-      if act[2] and act[3] then act[3]()
+      if act[2] and act[3] then
+        local fn = act[3]
+        guard(act.spend or 0, function() fn(); after_spend() end)
       elseif not yard then ok_modal('There is no shipyard here. Hub ports have one.')
       elseif act[1] == 'Top mark' then ok_modal('This module is already at its best mark.')
-      elseif act[1] == 'Locked' then ok_modal(D.MK[R.mk_cap(S) + 1] .. ' work opens in ' .. R.ACT_NAME[R.mk_cap(S) + 1]:match('^(Act %a+)') .. ', or sooner if the Syndic note is paid ahead: ' .. R.INST[R.mk_cap(S)].paid .. ' paid in all.')
+      elseif act[1] == 'Locked' then ok_modal(D.MK[R.mk_cap(S) + 1] .. ' work opens in ' .. R.ACT_NAME[R.mk_cap(S) + 1]:match('^(Act %a+)') .. ', or sooner if the Ariati note is paid ahead: ' .. R.INST[R.mk_cap(S)].paid .. ' paid in all.')
       elseif act[1]:sub(1, 7) == 'Upgrade' then ok_modal('An upgrade needs ' .. D.UPG[select(2, R.mod(S, S.ysel or 1)) + 1][1] .. ' credits and ' .. D.UPG[select(2, R.mod(S, S.ysel or 1)) + 1][2] .. ' spare parts. You have ' .. S.cr .. ' and ' .. (S.parts or 0) .. '.')
       else ok_modal('You cannot cover that yet.') end
       return
@@ -1799,15 +1886,19 @@ local function tap_cantina(x, y)
   if C.hit(x, y, BR.main) then
     local i = offer[S.csel]
     if not i then return end
-    local ok, why = R.hire(S, i)
-    if not ok then ok_modal(why); return end
-    show_story('recruit', i, 0, 0, 'cantina')
-    S.note = nil
+    guard(R.hire_fee(S.cands[i]), function()
+      local ok, why = R.hire(S, i)
+      if not ok then ok_modal(why); return end
+      show_story('recruit', i, 0, 0, 'cantina')
+      S.note = nil
+    end)
     return
   end
   if C.hit(x, y, BR.aux) then
-    local ok, why = R.round(S)
-    if not ok then ok_modal(why) else S.note = 'You buy a round. Glasses clink and the crew loosens up.' .. (why and (' ' .. why) or '') end
+    guard(R.round_cost(S), function()
+      local ok, why = R.round(S)
+      if not ok then ok_modal(why) else S.note = 'You buy a round. Glasses clink and the crew loosens up.' .. (why and (' ' .. why) or ''); after_spend() end
+    end)
   end
 end
 
@@ -2097,6 +2188,7 @@ function on_input(c, ev)
     end
   end)
   if not ok then ERR = tostring(e) end
+  if S.alert and not kit.modal() then kit.show({ title = 'Ariati tow', lines = { S.alert }, rows = { { { 'OK', kit.close } } }, cancel = kit.close }); S.alert = nil end
   if S.cap and S.screen ~= 'home' then pcall(save) end
   kit.refresh()
   return handled
@@ -2111,5 +2203,5 @@ end
 function on_leave() if S.cap and S.screen ~= 'home' then pcall(save) end end
 
 if rawget(_G, '__TEST') then
-  __TEST.api = { PG = PG, K = K, C = C, SH = SH, ST = ST, A = A, S = S, G = G, D = D, R = R, build = build, tap = tap, load = load, save = save, hex = hex }
+  __TEST.api = { PG = PG, K = K, C = C, SH = SH, ST = ST, A = A, S = S, G = G, D = D, R = R, build = build, tap = tap, load = load, save = save, hex = hex, kit = kit }
 end

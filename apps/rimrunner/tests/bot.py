@@ -51,8 +51,9 @@ def run(seed, starter, greedy=True, hire=(1,2)):
         if best is None or best[0]<=0:
             opts=[nb for nb in vals(S.map.sys[loc].adj) if R.fuel_cost(S,edge(loc,nb))<=S.fuel]
             if not opts:
-                if S.cr>=3: R.refuel(S,999); continue
-                S.over='stranded'; break
+                if S.cr>=3 and R.refuel(S,999)>0: continue
+                if R.check_end(S): break
+                continue
             path=[random.choice(opts)]
         else:
             prof,path,g,qty=best
