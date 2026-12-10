@@ -1,8 +1,10 @@
+"""Hero engravings to device tones (shared helpers for tone_proc.py)."""
 import sys
 from PIL import Image, ImageOps
 import numpy as np
-SRC={'gloss':'/mnt/user-data/uploads/9fd7bdad-image.jpg','cinnabar':'/mnt/user-data/uploads/fe693035-image.jpg',
-'escargot':'/mnt/user-data/uploads/407b91f7-image.jpg','scraper':'/mnt/user-data/uploads/dbd4ebfb-image.jpg','thistle':'/mnt/user-data/uploads/629a0fc0-image.jpg'}
+import os as _os
+_ART = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'art', 'heroes_src')
+SRC = {n: _os.path.join(_ART, n + '.jpg') for n in ('gloss', 'cinnabar', 'escargot', 'scraper', 'thistle')}
 def tone3(img, w, h, black=45, white=205):
     g=ImageOps.grayscale(img).resize((w,h), Image.LANCZOS)
     a=np.asarray(g).astype(float)
@@ -22,7 +24,7 @@ def tone3(img, w, h, black=45, white=205):
 def crop(name, box, w, h, out, **k):
     im=Image.open(SRC[name]).crop(box)
     tone3(im,w,h,**k).save(out)
-if __name__=='__main__':
+if __name__=='__main__' and False:
     full=(70,70,794,1082)
     for n in SRC:
         crop(n, full, 270, 378, f'{n}_full.png')

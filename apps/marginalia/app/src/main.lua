@@ -1,15 +1,83 @@
-local L = require('layer')
-function on_draw(c, gg)
-  gg:clear(0)
-  L.begin()
-  L.text(20, 20, 'Marginalia test: Paladin. Guard. 58/80', 20)
-  L.text(20, 50, 'Sir Escargot', 32, { bold = true })
-  L.sprite('hand_gilt_1', 20, 100)
-  L.text(28, 128, 'Paladin', 18, { align = 'center', w = 106 })
-  L.hatch(200, 120, 84, 14, 4)
-  L.sprite('foe_pipe_monkey', 300, 100)
-  L.flush(gg)
+-- Marginalia, milestone 1: one hero, twenty cards, six Volume I foes, practice fights.
+-- Entry points for the host: on_load, on_draw, on_input, on_leave. All drawing goes through
+-- src/ui.lua; errors are drawn at the bottom of the screen so a photo of the device shows them.
+local U = require('ui')
+
+local ERR = nil
+local down_at = nil     -- time and place of the last pointer down, to tell a hold from a tap
+local held = false
+
+local function now()
+  local ok, t = pcall(function() return ctx.clock:millis() end)
+  return ok and tonumber(t) or nil
 end
-function on_input() return true end
-function on_load() end
-if rawget(_G, '__TEST') then __TEST.api = { L = L } end
+
+function on_draw(c, gg)
+  if not gg then return end
+  local ok, e = pcall(function()
+    gg:clear(0)
+    U.draw(gg)
+  end)
+  if not ok then ERR = tostring(e) end
+  if ERR then
+    pcall(function()
+      gg:rect(0, 760, 480, 40, { fill = true, color = 0 })
+      gg:rect(0, 760, 480, 40, { line_width = 1 })
+      gg:text(6, 768, 'ERR ' .. ERR:sub(1, 60), { font = ctx.fonts.small })
+    end)
+  end
+end
+
+local KEY_GAP = 250
+local last_key, last_key_t = nil, nil
+local function key_ok(ev)
+  local ph = ev.phase or ev.action or ev.state
+  if ph == 'up' or ph == 'release' or ph == 'released' then return false end
+  local t = tonumber(ev.time_ms) or now()
+  if t and last_key == ev.key and last_key_t and t - last_key_t >= 0 and t - last_key_t < KEY_GAP then return false end
+  last_key, last_key_t = ev.key, t
+  return true
+end
+
+function on_input(c, ev)
+  if type(ev) ~= 'table' then return false end
+  local handled = true
+  local ok, e = pcall(function()
+    if ev.type == 'pointer' or ev.type == 'touch' then
+      local x, y = ev.x or 0, ev.y or 0
+      if ev.phase == 'down' then
+        down_at = { x = x, y = y, t = now() }; held = false
+      elseif ev.phase == 'hold' then
+        if not held then held = true; U.long(x, y) end
+      elseif ev.phase == 'up' or ev.gesture then
+        local g = ev.gesture
+        if held then held = false
+        elseif g == 'long' or g == 'hold' then U.long(x, y)
+        elseif g == 'tap' or g == 'double_tap' or g == nil then
+          local t = now()
+          if down_at and t and down_at.t and t - down_at.t > 650 then U.long(x, y) else U.tap(x, y) end
+        end
+        down_at = nil
+      end
+    elseif ev.type == 'key' and ev.key == 'back' then
+      if key_ok(ev) then
+        handled = U.back()
+      end
+    end
+  end)
+  if not ok then ERR = tostring(e) end
+  pcall(function() ctx:invalidate() end)
+  return handled
+end
+
+function on_load(c)
+  local ok, e = pcall(function() U.S.seed = (U.clock() % 99991) + 1 end)
+  if not ok then ERR = tostring(e) end
+end
+
+function on_leave() end
+
+-- test hook: only the PC harness sets __TEST, never the device
+if rawget(_G, '__TEST') then
+  __TEST.api = { U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer') }
+end

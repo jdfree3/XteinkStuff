@@ -15,6 +15,7 @@ python3 tools/build_app.py apps/<folder>
 | `godfreegazette` | Godfrey Gazette | 0.2.0 | hand written `app/index.lua` | daily newspaper; the content and the daily task live in jdfree3/x4-daily-paper |
 | `wordoftheday` | Word of the Day | 0.1.0 | `prebuild.py` joins `src/common.lua` into `index.lua` and `lockscreen.lua` | app plus lock screen; words and engravings come from jdfree3/x4-daily-paper |
 | `topple` | Topple Buddies | 0.2.2 | gamekit bundle of `app/src`; puzzle banks in `app/data` made by `gen/make_bank.js` | domino chain logic puzzle with buddy faces; `tests/t.py` solves each size and plays the win sequence |
+| `marginalia` | Marginalia | 0.1.0 | gamekit bundle of `app/src`; `tools/make_font.py` and `tools/make_sprites.py` generate the font, sprite and art modules | roguelike deckbuilder, milestone 1 (combat); `README.md` explains the paper layer; `tests/` has screens, a set board, a click fuzzer and a balance bot |
 | `ledprobe` | LED Probe | 0.1.0 | hand written `app/index.lua` | a probe used to test the device's LED; not a real app |
 
 Godfrey Gazette and Word of the Day here are newer than the copies in jdfree3/x4-daily-paper

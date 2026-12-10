@@ -30,9 +30,9 @@ local function font(size)
   for rec in (d.data .. '|'):gmatch('([^|]*)|') do
     local c, adv, xo, yo, w, h, b64 = rec:match('^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(.*)$')
     if c then
-      local gw = tonumber(w)
-      f.g[tonumber(c)] = { adv = tonumber(adv), xo = tonumber(xo), yo = tonumber(yo), w = gw, h = tonumber(h),
-                           bw = (gw + 7) // 8, bits = b64 ~= '' and B.decode(b64) or '' }
+      -- one string per glyph: advance, x offset, y offset, width, height, then the 1 bit rows
+      f.g[tonumber(c)] = string.pack('bbbBB', tonumber(adv), tonumber(xo), tonumber(yo), tonumber(w), tonumber(h))
+        .. (b64 ~= '' and B.decode(b64) or '')
     end
   end
   fonts[size] = f
@@ -45,7 +45,7 @@ local function glyph(f, c) return f.g[c] or f.g[63] end
 
 function L.width(s, size, bold)
   local f, w = font(size), 0
-  for _, c in utf8.codes(s) do w = w + glyph(f, c).adv + (bold and 1 or 0) end
+  for _, c in utf8.codes(s) do w = w + string.unpack('b', glyph(f, c)) + (bold and 1 or 0) end
   return w
 end
 
@@ -71,7 +71,7 @@ local function sprite(name)
   local d = SD[name]
   if not d then error('no sprite ' .. tostring(name)) end
   s = { w = d[1], h = d[2], bw = (d[1] + 7) // 8, bits = B.unzero(B.decode(d[3])) }
-  sprites[name] = s
+  if #s.bits <= 6000 then sprites[name] = s end   -- big ones (title frame, full cards) are decoded per build
   return s
 end
 function L.sprite_size(name) local d = SD[name]; return d[1], d[2] end
@@ -95,16 +95,17 @@ function L.text(x, y, s, size, opts)
     elseif opts.align == 'right' then x = x + (opts.w or 0) - w end
   end
   x, y = math.floor(x), math.floor(y)
-  key('t' .. x .. ',' .. y .. ',' .. size .. (bold and 'b' or '') .. s)
+  key('t' .. x .. ',' .. y .. ',' .. size .. (bold and 'b' or 'n') .. s)
   local pen = x
   for _, c in utf8.codes(s) do
     local g = glyph(f, c)
-    if g.w > 0 then
-      local it = { x = pen + g.xo, y = y + f.base + g.yo, h = g.h, bw = g.bw, bits = g.bits, off = 0 }
+    local adv, xo, yo, gw, gh = string.unpack('bbbBB', g)
+    if gw > 0 then
+      local it = { x = pen + xo, y = y + f.base + yo, h = gh, bw = (gw + 7) // 8, bits = g, off = 5 }
       Q[#Q + 1] = it
-      if bold then Q[#Q + 1] = { x = it.x + 1, y = it.y, h = it.h, bw = it.bw, bits = it.bits, off = 0 } end
+      if bold then Q[#Q + 1] = { x = it.x + 1, y = it.y, h = gh, bw = it.bw, bits = g, off = 5 } end
     end
-    pen = pen + g.adv + (bold and 1 or 0)
+    pen = pen + adv + (bold and 1 or 0)
   end
   return pen - x
 end
@@ -256,6 +257,8 @@ function L.flush(gg)
     local t0 = now()
     local bytes = L.compose()
     local ok, im = pcall(function() return ctx.image:decode(bytes) end)
+    bytes = nil
+    L.gc()
     L.last_ms = now() - t0
     L.builds = L.builds + 1
     if ok and im then
@@ -271,8 +274,7 @@ function L.flush(gg)
     -- fallback: the firmware font, no sprites
     for _, s in ipairs(K) do
       if s:sub(1, 1) == 't' then
-        local x, y, size, rest = s:match('^t(%-?%d+),(%-?%d+),(%d+)(.*)$')
-        rest = rest:gsub('^b', '')
+        local x, y, size, _b, rest = s:match('^t(%-?%d+),(%-?%d+),(%d+)([bn])(.*)$')
         local n = tonumber(size)
         local f = ctx.fonts and (n >= 30 and ctx.fonts.large or n >= 24 and ctx.fonts.medium or ctx.fonts.small)
         pcall(function() gg:text(tonumber(x), tonumber(y), rest, { font = f }) end)
@@ -282,5 +284,14 @@ function L.flush(gg)
 end
 
 function L.reset() img_key = nil end
+
+-- free memory now if the host lets us (collectgarbage is missing on the device; ctx.gc instead)
+function L.gc()
+  if collectgarbage then pcall(collectgarbage, 'collect') return end
+  pcall(function()
+    local g = ctx.gc
+    if type(g) == 'function' then g(ctx) elseif type(g) == 'table' and g.collect then g:collect() end
+  end)
+end
 
 return L

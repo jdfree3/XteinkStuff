@@ -38,7 +38,7 @@ def silhouette(name, box, w, h, out, spacing=5, line=2):
     img[edge]=0
     Image.fromarray(img,'L').save(out)
 if __name__=='__main__':
-    boxes=json.load(open('boxes.json'))
+    boxes={'escargot':(455,185,700,430)}
     tone4('escargot',FULL,196,274,'q_escargot_196.png')
     tone4('escargot',FULL,246,344,'q_escargot_246.png')
     for n in ['escargot','thistle','cinnabar']:

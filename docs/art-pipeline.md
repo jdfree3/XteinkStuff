@@ -58,3 +58,14 @@ goes (returns false when it could not, so draw the fallback).
 
 Give exact canvas sizes, the tone rule, file names per layer, what is transparent, and a template
 sheet with guides. Check new art in the harness (render screens with it) before building.
+
+## Custom fonts and many sprites: the paper layer (Marginalia, Dec 2026)
+
+The firmware draws text only in its own font, and allows about 1000 draw commands and 8 decoded
+images. Marginalia sets its own font (IM Fell English SC) another way: `tools/make_font.py`
+renders each glyph to 1 bit rows, `tools/make_sprites.py` renders SVG art to 1 bit sprites
+(zero runs packed), and `src/layer.lua` ORs glyphs and sprites into one 480 x 800 1 bit BMP in
+Lua, 32 rows at a time with 24 bit words (safe with 32 bit integers). The screen draws that image
+first, then pictures and vector frames on top. A full combat screen is about 30 draw commands.
+The image is rebuilt only when its contents change. Untested on the device as of 0.1.0: the build
+time per change and the full screen 1 bit BMP decode; the device test page shows the build time.

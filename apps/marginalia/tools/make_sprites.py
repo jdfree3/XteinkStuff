@@ -79,6 +79,8 @@ add('pip_on', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="po
 add('pip_off', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6" fill="none" stroke="#000" stroke-width="1.5"></circle></svg>')
 add('pip_cap', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6" fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="2 2"></circle></svg>')
 add('seal28', 28, 28, K.seal_svg(28, 10))
+add('lane_open', 128, 128, '<svg width="128" height="128" viewBox="0 0 128 128" style="position:absolute;left:0;top:0"><circle cx="64" cy="64" r="56" fill="none" stroke="#000" stroke-width="3" stroke-dasharray="7 5"></circle><circle cx="64" cy="64" r="62" fill="none" stroke="#000" stroke-width="2"></circle></svg>')
+add('falls_bar', 84, 14, '<svg width="84" height="14" viewBox="0 0 84 14" style="position:absolute;left:0;top:0"><rect x="1" y="1" width="82" height="12" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="5 3"></rect></svg>')
 add('ribbon', 12, 26, '<svg width="12" height="26" viewBox="0 0 12 26" style="position:absolute;left:0;top:0"><path d="M1 0H11V24L6 19L1 24Z" fill="url(#hatch)" stroke="#000" stroke-width="1.4"></path></svg>')
 
 # ---------------------------------------------------------------- foes, allies, card pictures
