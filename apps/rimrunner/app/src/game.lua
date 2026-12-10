@@ -920,7 +920,29 @@ function R.ep_queue(S)
   return true
 end
 
+-- long story text lives in the package data section (data/eptext.txt, written by prebuild.py);
+-- an episode holds its number. The file is read once, the first time a story needs it.
+local ETXT
+local function etext(n)
+  if not ETXT then
+    ETXT = {}
+    local P = ctx and ctx.package
+    local ok, r = pcall(function() return P:open_text('eptext.txt', { max_line_bytes = 512 }) end)
+    if ok and r and type(r) ~= 'string' then
+      while true do
+        local ok2, line = pcall(function() return r:read_line() end)
+        if not ok2 or line == nil then break end
+        local k, part = line:match('^(%d+) (.*)$')
+        if k then k = tonumber(k); ETXT[k] = ETXT[k] and (ETXT[k] .. ' ' .. part) or part end
+      end
+      pcall(function() r:close() end)
+    end
+  end
+  return ETXT[n] or ('(story text ' .. n .. ' missing from the package)')
+end
+
 function R.ep_tokens(S, s)
+  if type(s) == 'number' then s = etext(s) end
   local mate = R.ep_mate(S)
   local near = R.ep_near(S)
   s = s:gsub('{cap}', S.cap.first):gsub('{ship}', 'the ' .. S.ship.name):gsub('{port}', S.map.sys[S.loc].name)

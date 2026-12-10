@@ -6,7 +6,7 @@
 | Word of the Day | `wordoftheday` | `apps/wordoftheday`; content in jdfree3/x4-daily-paper | hard word plus engraving; also a lock screen (`lockscreen.lua`) |
 | Recipe Book | `recipebook` | [jdfree3/RecipeBook](https://github.com/jdfree3/RecipeBook) | recipes as standard JSON by type; a recipe-book skill adds recipes from a link; package in the repo root |
 | NYT Games | `nytgames` | jdfree3/X4nytgames (private) | the day's Wordle and Connections fetched from NYT on the device (`net`), with past puzzles and a solved tracker; 0.2.0 (Dec 2026) |
-| Rim Runner | `rimrunner` | `apps/rimrunner` | Firefly style space trader; `DESIGN.md` plus the live Claude Docs design doc; 0.17.0 (Dec 2026) |
+| Rim Runner | `rimrunner` | `apps/rimrunner` | Firefly style space trader; `DESIGN.md` plus the live Claude Docs design doc; 0.17.1 (Dec 2026) |
 | Sudoku | `gridsudoku` | `apps/gridsudoku` | own generated puzzles |
 | Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer |
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |

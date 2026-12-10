@@ -48,6 +48,19 @@ def pydecode(b):
 L.globals().pydecode=pydecode
 L.execute("ctx.image={decode=function(self,b) return pydecode(b) end}; ctx.capabilities={image_decode=true}; ctx.budget={extend=function() end}")
 G=L.globals()
+# the package data section: build/data files, read line by line like the device reader
+class _Reader:
+    def __init__(self, lines): self.lines=lines; self.i=0
+    def read_line(self, *a):
+        if self.i>=len(self.lines): return None
+        self.i+=1; return self.lines[self.i-1]
+    def close(self, *a): pass
+def _open_text(self, name, opts=None):
+    p=os.path.join(BUILD,'data',name)
+    if not os.path.exists(p): return None
+    return _Reader(open(p,encoding='utf-8').read().split('\n')[:-1])
+L.execute("ctx.package={}")
+L.eval("ctx").package.open_text=_open_text
 G.on_load(G.ctx)
 api=L.eval('__TEST.api')
 def draw():

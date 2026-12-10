@@ -462,3 +462,7 @@ Ideas to revisit once the initial build is complete. Nothing here is scheduled.
 * Disabled buttons name the reason (Tank full, No berth, Mk II in Act Two, Upgrade needs 3 parts).
 * Market: an arrow key in the header, haggling asks first and states the stakes, and on side key ships the lower panel lists prices seen elsewhere. The dock panel lists lanes out and their fuel.
 * Home states the goal; the hire details split into skills and story pages; the port shows a trading tip on the first trips.
+
+## Build note (0.17.1)
+
+`prebuild.py` runs before bundling and moves every episode `text` and outcome `t` string of 40 bytes or more into `data/eptext.txt`, leaving its number in the code. `R.ep_tokens` turns a number back into text, reading the file once.

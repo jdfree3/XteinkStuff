@@ -95,9 +95,11 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 
 ## Size limits
 
-* **Code section: 512 KB** (`index.lua` after bundling). `xtpack.py` refuses bigger. Rim Runner
-  sits near 497 KB after `build_app.py` strips comments and indentation. Move text and tables to
-  `data/` when it gets close.
+* **Code section: 512 KB** (512 x 1024 = 524,288 bytes of `index.lua` after bundling). `xtpack.py`
+  refuses bigger. Move text and tables to `data/` when it gets close. Rim Runner's `prebuild.py`
+  moves its long story strings (about 62 KB) into `data/eptext.txt`, cut into lines of at most
+  400 bytes, and the game reads them back once with `ctx.package:open_text` (0.17.1: code
+  452,563 bytes). Not yet confirmed on the device.
 * The installer refused a 34 MB package.
 
 ## Network
