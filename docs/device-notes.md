@@ -9,6 +9,8 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 
 * Screen **480 x 800** portrait, e-ink. Primitives are black on white; there is no grey ink for
   lines, fills or text.
+* **No flat greys anywhere:** grey images are drawn as black and white dots (see Images and
+  art-pipeline.md, "Shading").
 * Touch screen plus side buttons. Lua heap about 1 MB.
 * The sleep screen (Settings) accepts a **480 x 800 PNG**.
 

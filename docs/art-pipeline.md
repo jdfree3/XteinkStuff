@@ -1,5 +1,23 @@
 # Art for the X4 Pro
 
+## Shading: the panel dithers every grey (tested Dec 2026)
+
+Apps cannot show flat greys. Marginalia's device test drew a 16 step ramp as an 8 bit paletted BMP,
+a 4 bit paletted BMP and a JPEG; all three came out as black and white dots (error diffusion
+style), with no flat grey bands. Rim Runner's grey 124 is shown the same way. So:
+
+* **Shade with dots or angled hatching.** Dots suit engravings and portraits; angled hatching
+  suits vector art, bars and frames. A grey in an image is only a dot density.
+* **Dither it yourself at the exact display size** for full control: reduce the art in a prep
+  script with error diffusion (Floyd Steinberg or Atkinson) and ship a 1 bit BMP, which decodes
+  fastest. Letting the firmware dither an 8 bit image also works, but its dots shift with scaling.
+* **Never put text or small icons on a dotted area.** Dots behind 16 to 20 px letters break them
+  up. Keep labels on white, or clear a white box under them.
+* **Leave white margins around dotted pictures.** A dotted area also showed a faint ghost of the
+  previous screen after a partial refresh; solid black areas ghost worse.
+* Large flat greys (a tinted panel, a grey button) are not possible; use a thin double frame or a
+  coarse angled hatch instead.
+
 ## Vector art (drawn in code)
 
 Most art in the apps so far is drawn with `gg` primitives at run time, which costs no package size
@@ -17,9 +35,10 @@ and no image slots.
 The device can show images (see device-notes.md, "Images"), with these limits: at most 8 decoded at
 once, no cropping of decoded pictures, slow PNG decode, large PNGs crash. Plan art around them:
 
-* **Tones:** pure black and white is safest. Josh's Rim Runner portraits use **three tones:
-  black (0,0,0), grey (124,124,124), white (255,255,255)**, no anti aliasing, and transparent where
-  empty. They showed on the device as 8 bit paletted BMP.
+* **Tones:** draw in pure black and white, or in black, one grey and white if the grey is meant as
+  a dot texture (see Shading above: the panel dithers every grey). Josh's Rim Runner portraits use
+  **black (0,0,0), grey (124,124,124), white (255,255,255)**, no anti aliasing, transparent where
+  empty; they show on the device as an 8 bit paletted BMP with the grey dithered.
 * **Sizes:** draw at the largest size the art is shown, or at a clean multiple. The portraits were
   drawn at 140 x 140 and reduced in a prep script for each display size.
 * **Layers:** for characters with options, draw each option as its own transparent PNG on the
@@ -67,5 +86,7 @@ renders each glyph to 1 bit rows, `tools/make_sprites.py` renders SVG art to 1 b
 (zero runs packed), and `src/layer.lua` ORs glyphs and sprites into one 480 x 800 1 bit BMP in
 Lua, 32 rows at a time with 24 bit words (safe with 32 bit integers). The screen draws that image
 first, then pictures and vector frames on top. A full combat screen is about 30 draw commands.
-The image is rebuilt only when its contents change. Untested on the device as of 0.1.0: the build
-time per change and the full screen 1 bit BMP decode; the device test page shows the build time.
+The image is rebuilt only when its contents change. On the device (0.1.0, Dec 2026) the full
+screen 1 bit BMP decodes and draws fine, and a text heavy screen takes about 600 ms to build in Lua
+(about 140 ms in the PC harness), so rebuild only the bands that changed. The bitmap font is
+readable down to 16 px.
