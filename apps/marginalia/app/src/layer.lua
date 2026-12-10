@@ -82,6 +82,7 @@ function L.forget_sprite(name) sprites[name] = nil end
 local Q, K, kn = {}, {}, 0
 function L.begin() Q = {}; K = {}; kn = 0 end
 local function key(s) kn = kn + 1; K[kn] = s end
+local function q(it) it.k = kn; Q[#Q + 1] = it end
 
 function L.text(x, y, s, size, opts)
   s = tostring(s)
@@ -102,8 +103,8 @@ function L.text(x, y, s, size, opts)
     local adv, xo, yo, gw, gh = string.unpack('bbbBB', g)
     if gw > 0 then
       local it = { x = pen + xo, y = y + f.base + yo, h = gh, bw = (gw + 7) // 8, bits = g, off = 5 }
-      Q[#Q + 1] = it
-      if bold then Q[#Q + 1] = { x = it.x + 1, y = it.y, h = gh, bw = it.bw, bits = g, off = 5 } end
+      q(it)
+      if bold then q({ x = it.x + 1, y = it.y, h = gh, bw = it.bw, bits = g, off = 5 }) end
     end
     pen = pen + adv + (bold and 1 or 0)
   end
@@ -114,18 +115,18 @@ function L.sprite(name, x, y)
   local s = sprite(name)
   x, y = math.floor(x), math.floor(y)
   key('s' .. name .. ',' .. x .. ',' .. y)
-  Q[#Q + 1] = { x = x, y = y, h = s.h, bw = s.bw, bits = s.bits, off = 0 }
+  q({ x = x, y = y, h = s.h, bw = s.bw, bits = s.bits, off = 0 })
 end
 
 function L.clear(x, y, w, h)
   key('c' .. x .. ',' .. y .. ',' .. w .. ',' .. h)
-  Q[#Q + 1] = { kind = 'clear', x = math.floor(x), y = math.floor(y), w = math.floor(w), h = math.floor(h) }
+  q({ kind = 'clear', x = math.floor(x), y = math.floor(y), w = math.floor(w), h = math.floor(h) })
 end
 
 function L.hatch(x, y, w, h, step)
   if w <= 0 or h <= 0 then return end
   key('h' .. x .. ',' .. y .. ',' .. w .. ',' .. h .. ',' .. (step or 4))
-  Q[#Q + 1] = { kind = 'hatch', x = math.floor(x), y = math.floor(y), w = math.floor(w), h = math.floor(h), step = step or 4 }
+  q({ kind = 'hatch', x = math.floor(x), y = math.floor(y), w = math.floor(w), h = math.floor(h), step = step or 4 })
 end
 
 ------------------------------------------------------------------ composing
@@ -204,6 +205,19 @@ local HEADER = 'BM' .. le32(62 + SW * SH // 8) .. le32(0) .. le32(62) .. le32(40
   .. string.char(255, 255, 255, 0, 0, 0, 0, 0)
 local PACK = '>' .. string.rep('I3', NW)
 
+-- rows of each band from the last build, kept with the calls that made them, so a band whose
+-- calls did not change is reused as it is (most taps change only a few bands)
+local cache = {}
+L.reused = 0
+
+local function band_key(list)
+  local ks, last = {}, nil
+  for _, it in ipairs(list) do
+    if it.k ~= last then ks[#ks + 1] = K[it.k]; last = it.k end
+  end
+  return table.concat(ks, '\1')
+end
+
 function L.compose()
   local bands = {}
   for _, it in ipairs(Q) do
@@ -219,19 +233,33 @@ function L.compose()
   end
   local rows = {}
   local W = {}
+  L.reused = 0
   for b = 0, SH // BAND - 1 do
     local list = bands[b]
     local y0 = b * BAND
     if not list then
       for r = 1, BAND do rows[y0 + r] = BLANK end
     else
-      for i = 1, BAND * NW do W[i] = 0 end
-      for _, it in ipairs(list) do apply(it, W, y0) end
-      for r = 0, BAND - 1 do
-        local base = r * NW
-        local blank = true
-        for i = base + 1, base + NW do if W[i] ~= 0 then blank = false; break end end
-        rows[y0 + r + 1] = blank and BLANK or string.pack(PACK, table.unpack(W, base + 1, base + NW))
+      local bk = band_key(list)
+      local slot = cache[b]
+      if not slot then slot = {}; cache[b] = slot end
+      local c = (slot[1] and slot[1].key == bk and slot[1]) or (slot[2] and slot[2].key == bk and slot[2])
+      if c then
+        for r = 1, BAND do rows[y0 + r] = c.rows[r] end
+        if c == slot[2] then slot[1], slot[2] = slot[2], slot[1] end
+        L.reused = L.reused + 1
+      else
+        for i = 1, BAND * NW do W[i] = 0 end
+        for _, it in ipairs(list) do apply(it, W, y0) end
+        local br = {}
+        for r = 0, BAND - 1 do
+          local base = r * NW
+          local blank = true
+          for i = base + 1, base + NW do if W[i] ~= 0 then blank = false; break end end
+          br[r + 1] = blank and BLANK or string.pack(PACK, table.unpack(W, base + 1, base + NW))
+          rows[y0 + r + 1] = br[r + 1]
+        end
+        slot[2] = slot[1]; slot[1] = { key = bk, rows = br }   -- keep this and the one before
       end
     end
   end
@@ -283,7 +311,7 @@ function L.flush(gg)
   end
 end
 
-function L.reset() img_key = nil end
+function L.reset() img_key = nil; cache = {} end
 
 -- free memory now if the host lets us (collectgarbage is missing on the device; ctx.gc instead)
 function L.gc()
