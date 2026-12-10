@@ -81,7 +81,16 @@ local function hit_foe(S, l, n)
   n = n - b
   f.hp = f.hp - n
   if f.hp <= 0 then foe_dies(S, l) end
-  return n
+  return n, b
+end
+
+-- the reason a hit was smaller than printed, for the log
+local function why_less(blocked, faded)
+  local r = {}
+  if faded then r[#r + 1] = 'Faded' end
+  if blocked > 0 then r[#r + 1] = blocked .. ' blocked' end
+  if #r == 0 then return '.' end
+  return ' (' .. table.concat(r, ', ') .. ').'
 end
 
 local function ally_leaves(S, l, how)
@@ -115,8 +124,8 @@ local function strike(S, l)
   local t = C.strike_target(S, l)
   if not t then return end
   local f = S.foes[t]
-  local dealt = hit_foe(S, t, a.atk)
-  log(S, a.name .. ' strikes ' .. f.name .. ' for ' .. dealt .. '.')
+  local dealt, blocked = hit_foe(S, t, a.atk)
+  log(S, a.name .. ' strikes ' .. f.name .. ' for ' .. dealt .. why_less(blocked, false))
   if f.barbed > 0 and S.allies[l] then hit_ally(S, l, f.barbed) end
 end
 
@@ -234,10 +243,11 @@ local function ward(S, n) S.hero.ward = S.hero.ward + n end
 local FX = {}
 function FX.strike(S, l)
   local n = 6
-  if S.hero.faded > 0 then n = n * 3 // 4 end
+  local faded = S.hero.faded > 0
+  if faded then n = n * 3 // 4 end
   local f = S.foes[l]
-  local dealt = hit_foe(S, l, n)
-  log(S, 'Strike hits ' .. f.name .. ' for ' .. dealt .. '.')
+  local dealt, blocked = hit_foe(S, l, n)
+  log(S, 'Strike hits ' .. f.name .. ' for ' .. dealt .. why_less(blocked, faded))
 end
 function FX.parry(S) ward(S, 5) end
 function FX.lantern(S) ward(S, 3) end

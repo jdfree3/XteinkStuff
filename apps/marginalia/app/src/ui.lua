@@ -9,7 +9,7 @@ local D = require('data')
 local R = require('rng')
 
 local U = {}
-local VERSION = '0.1.0'
+local VERSION = '0.1.1'
 local W, H = 480, 800
 
 -- app state
@@ -216,7 +216,8 @@ local function pill_w(t) return 9 + 18 + L.width(t, 20, true) + 9 end
 
 local function foe_chips(f)
   local out = {}
-  if f.block > 0 then out[#out + 1] = { { i = 'ward', t = tostring(f.block) } } end
+  if f.faded > 0 then out[#out + 1] = { { i = 'faded', t = tostring(f.faded) } } end
+  if f.torn > 0 then out[#out + 1] = { { i = 'torn', t = tostring(f.torn) } } end
   if f.blot > 0 then out[#out + 1] = { { i = 'drop', t = tostring(f.blot) } } end
   if f.barbed > 0 then out[#out + 1] = { { i = 'thorn', t = tostring(f.barbed) } } end
   if f.key == 'creeping_vine' and f.intent.k ~= 'attack' then out[#out + 1] = { { i = 'sword', t = tostring(f.atk) } } end
@@ -245,12 +246,23 @@ local function badge_row(x0, y, ic, t, chips, h)
   for _, c in ipairs(list) do x = x + chip(x, y + ((h or 28) - 24) // 2, c) + 4 end
 end
 
-local function hp_row(x0, y, cur, mx)
+-- health bar and number; a foe's block sits in a shield in front of the bar
+local function hp_row(x0, y, cur, mx, block)
   local t = cur .. '/' .. mx
-  local w = 84 + 6 + L.width(t, 20)
+  local bw = 0
+  if block and block > 0 then bw = math.max(26, L.width(tostring(block), 20, true) + 12) + 5 end
+  local barw = bw > 0 and 66 or 84
+  local w = bw + barw + 6 + L.width(t, 20)
   local x = x0 + (160 - w) // 2
-  hatch_bar(x, y, 84, 14, cur / mx)
-  L.text(x + 90, y - 5, t, 20)
+  if bw > 0 then
+    local sw, sx = bw - 5, x
+    L.clear(sx, y - 8, sw, 28)
+    center(sx, sw, y - 9, tostring(block), 20, true)
+    vec(function(gg) V.shield(gg, sx, y - 8, sw, 28) end)
+    x = x + bw
+  end
+  hatch_bar(x, y, barw, 14, cur / mx)
+  L.text(x + barw + 6, y - 5, t, 20)
 end
 
 local function sel_card(F) return S.sel and F.hand[S.sel] end
@@ -310,7 +322,7 @@ local function draw_menu()
   button(90, 200, 300, 54, 'Back to the fight', function() S.view = nil end, true)
   button(90, 270, 300, 50, 'Start a new fight', function() start_fight(nil) end)
   button(90, 334, 300, 50, 'Leave to the title', function() S.screen = 'title'; S.fight = nil; S.view = nil end)
-  rich(40, 420, 'Hold any card, ally or foe to read it in full. Tap a card to select it, then tap a lane or foe to play it.', 20, 400, 'center')
+  rich(40, 420, 'Hold any card, ally, foe or your hero to read it in full. Tap a card to select it, then tap a lane or foe to play it.', 20, 400, 'center')
 end
 
 local function draw_proofread(F)
@@ -373,6 +385,25 @@ local function draw_combat()
         for _, n in ipairs(card_notes(a.key)) do notes[#notes + 1] = n end
         draw_card_view(D.CARDS[a.key], C.lane_name(v.lane) .. ' lane · ' .. a.name .. ' · tap to close', notes, a)
       end
+    elseif v.kind == 'hero' then
+      local h = F.hero
+      center(0, W, 60, D.HERO.name, 32)
+      pic('escargot_head72', 204, 110)
+      center(0, W, 196, h.hp .. ' of ' .. h.max .. ' health', 20)
+      local lines = {}
+      if h.ward > 0 then lines[#lines + 1] = '*Ward ' .. h.ward .. ':* blocks that much damage to you. ' .. D.HERO.trait.name .. ' keeps half of it when your turn starts.' end
+      if h.faded > 0 then lines[#lines + 1] = '*Faded for ' .. h.faded .. (h.faded == 1 and ' turn' or ' turns') .. ':* your attacks deal 25 percent less. Strike deals 4.' end
+      if h.blot > 0 then lines[#lines + 1] = '*Blot ' .. h.blot .. ':* you lose that much health at the start of your turn, then Blot falls by 1.' end
+      lines[#lines + 1] = '*' .. D.HERO.power.name .. ':* ' .. D.HERO.power.text
+      if #lines == 1 then table.insert(lines, 1, '*No effects on you.*') end
+      local y = 240
+      for _, s in ipairs(lines) do
+        L.sprite('slip', 20, y)
+        rich(40, y + 10, s, 18, 400, nil, 20)
+        y = y + 82
+      end
+      center(0, W, y + 10, 'Tap to close', 20)
+      hit(0, 32, W, H - 32, function() S.view = nil end, function() S.view = nil end)
     elseif v.kind == 'foe' then
       local f = F.foes[v.lane]
       if not f then S.view = nil else
@@ -382,7 +413,9 @@ local function draw_combat()
         local _, _, desc = C.intent(f)
         local y = 250
         local lines = { '*Next:* ' .. desc .. '.' }
-        if f.block > 0 then lines[#lines + 1] = '*Defending:* ' .. f.block .. ' damage will be blocked.' end
+        if f.block > 0 then lines[#lines + 1] = '*Block ' .. f.block .. ':* the next ' .. f.block .. ' damage to it is blocked. Block ends when its turn starts.' end
+        if f.faded > 0 then lines[#lines + 1] = '*Faded:* it deals 25 percent less damage.' end
+        if f.torn > 0 then lines[#lines + 1] = '*Torn:* it takes 50 percent more damage.' end
         if f.barbed > 0 then lines[#lines + 1] = '*Barbed ' .. f.barbed .. ':* allies that strike it take ' .. f.barbed .. ' damage.' end
         if f.blot > 0 then lines[#lines + 1] = '*Blot ' .. f.blot .. ':* loses that much health at the start of its turn.' end
         if f.dash then lines[#lines + 1] = '*Dash:* when an ally blocks it, it moves to an open lane before it attacks.' end
@@ -413,7 +446,7 @@ local function draw_combat()
       badge_row(x0, 38, ic, t, foe_chips(f))
       L.sprite('foe_' .. f.key, x0 + 38, 70)
       center(x0, 160, 155, f.name, 20)
-      hp_row(x0, 186, math.max(0, f.hp), f.max)
+      hp_row(x0, 186, math.max(0, f.hp), f.max, f.block)
       local lane = l
       if tg and tkind == 'foe' and tg[l] then
         vec(function(gg) V.double(gg, x0 + 4, 35, 152, 174) end)
@@ -467,7 +500,17 @@ local function draw_combat()
   L.sprite('plate', 6, 356)
   pic('escargot_head72', 21, 371)
   vec(function(gg) V.rect(gg, 16, 366, 82, 82, 2); V.rect(gg, 19, 369, 76, 76, 1) end)
-  text(108, 362, D.HERO.name, 25)
+  do
+    -- effects on the hero: icon and number after the name (hold the plate to read them)
+    local chips = {}
+    if h.faded > 0 then chips[#chips + 1] = { { i = 'faded', t = tostring(h.faded) } } end
+    if h.blot > 0 then chips[#chips + 1] = { { i = 'drop', t = tostring(h.blot) } } end
+    if #chips == 0 then text(108, 362, D.HERO.name, 25) else
+      text(108, 366, D.HERO.name, 20)
+      local cx = 112 + L.width(D.HERO.name, 20)
+      for _, c in ipairs(chips) do chip(cx, 365, c); cx = cx + chip_w(c) + 4 end
+    end
+  end
   L.sprite('i_heart', 108, 397)
   hatch_bar(128, 396, 100, 16, h.hp / h.max)
   text(234, 391, h.hp .. '/' .. h.max, 20)
@@ -494,7 +537,7 @@ local function draw_combat()
   center(334, 134, 420, 'End Turn', 20, true)
   vec(function(gg) V.double(gg, 334, 412, 134, 42) end)
   hit(334, 412, 134, 42, function() S.sel = nil; C.end_turn(F) end)
-  hit(6, 356, 320, 104, function() S.sel = nil end)
+  hit(6, 356, 320, 104, function() S.sel = nil end, function() S.view = { kind = 'hero' } end)
 
   -- the readout
   local l1, l2 = '', ''
@@ -504,7 +547,9 @@ local function draw_combat()
     local ok, why = C.playable(F, S.sel)
     if not ok then l2 = why
     elseif cdef.target == 'none' then l2 = 'Tap Play, or tap the card again to read it.'; playbtn = true
-    elseif cdef.target == 'foe' then l2 = 'Tap a foe to play it.'
+    elseif cdef.target == 'foe' then
+      l2 = 'Tap a foe to play it.'
+      if card.key == 'strike' and F.hero.faded > 0 then l2 = '*Faded:* deals 4. Tap a foe to play it.' end
     elseif cdef.target == 'ally' then l2 = 'Tap an ally to play it.'
     else l2 = 'Tap a lane to play it. A full lane is overwritten.' end
   else

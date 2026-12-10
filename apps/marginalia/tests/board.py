@@ -27,3 +27,19 @@ h.L.execute('__TEST.api.S.view=nil')
 h.tap(360, 640)   # select a hand card (index 3: lantern after plays -> positions shift)
 print('sel', h.render(os.path.join(out, 'board_sel.png')))
 print('mem KB', h.L.eval('collectgarbage("count")'))
+
+# block and Faded: a foe with block, the hero Faded, Strike selected, then the hero view and log
+h.L.execute('''
+local S=__TEST.api.S; local C=__TEST.api.C; local F=S.fight
+S.view=nil
+F.foes[1].block=5; F.foes[3].block=12
+F.hero.faded=2; F.hero.blot=2; F.hero.ward=3
+for i,c in ipairs(F.hand) do if c.key=='strike' then S.sel=i end end
+''')
+print('status', h.render(os.path.join(out, 'status.png')))
+h.L.execute('local S=__TEST.api.S; local C=__TEST.api.C; local F=S.fight; C.play(F,S.sel,1); S.sel=nil')
+print('after strike', h.render(os.path.join(out, 'status_hit.png')))
+h.L.execute('__TEST.api.S.view={kind="hero"}')
+print('heroview', h.render(os.path.join(out, 'heroview.png')))
+h.L.execute('__TEST.api.S.view={kind="foe",lane=3}')
+print('foeview', h.render(os.path.join(out, 'foeview_block.png')))

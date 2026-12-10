@@ -41,4 +41,10 @@ function V.hp(gg, x, y, s)
   gg:polygon({ x, y, x + s, y, x + s, y + s - q, x + s // 2, y + s, x, y + s - q }, { line_width = 1 })
 end
 
+-- a foe's block: a shield outline the number sits in
+function V.shield(gg, x, y, w, h)
+  local q = h // 3
+  gg:polygon({ x, y, x + w, y, x + w, y + h - q, x + w // 2, y + h, x, y + h - q }, { line_width = 2 })
+end
+
 return V

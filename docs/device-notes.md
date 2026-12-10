@@ -67,6 +67,15 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   BMP** decodes fast (about 31 ms, used by an offline map app). PNG decode is slow (about 0.2 s).
 * Rim Runner (0.14, Dec 2026) builds 8 bit paletted BMPs in Lua (black, grey 124, white) and the
   three tone portraits showed on the device. It falls back to 1 bit BMP, then to vector drawing.
+* **Grey pictures are dithered, not shown in grey** (Marginalia 0.1.0 device test, 10 Dec 2026,
+  firmware build not recorded): a 16 step ramp drawn as an 8 bit paletted BMP, as a JPEG and as a
+  4 bit paletted BMP all came out as black and white noise dithering, with no flat grey levels.
+  4 bit paletted BMPs decode. A dithered area also showed a faint ghost of the previous screen.
+  Treat greys as dither patterns: fine for portraits, not for flat tints behind text.
+* **A full screen 480 x 800 1 bit BMP built in Lua works** and draws in one image call
+  (Marginalia's paper layer: IM Fell glyphs and sprites ORed into it). Building it took
+  **about 600 ms** on the device for a text heavy page (about 140 ms in the PC harness). The
+  bitmap font is readable down to 16 px.
 * **At most 8 decoded images alive at once.** Release ones you no longer draw, but **never
   release an image before the frame that draws it has finished**: release at the start of the
   next frame or in a sweep at the end of `on_draw` for images not drawn this frame.
