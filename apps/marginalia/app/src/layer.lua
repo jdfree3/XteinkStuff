@@ -1,0 +1,286 @@
+-- The paper layer: all text (IM Fell English SC glyphs) and 1 bit sprites of a screen are ORed into
+-- one 480 x 800 1 bit image, which is drawn first with a single image call. Vector lines and the
+-- four tone pictures are drawn on top of it. The image is rebuilt only when its contents change.
+--
+--   L.begin()                         start a frame
+--   L.text(x, y, s, size, opts)       y is the top of the line box; opts: bold, align ('center' |
+--                                     'right'), w (box width for align)
+--   L.sprite(name, x, y)              a generated sprite (spritedata.lua)
+--   L.clear(x, y, w, h)               white out a box (for things drawn over others)
+--   L.hatch(x, y, w, h, step)         45 degree hatching
+--   L.flush(gg)                       build if changed, draw at 0, 0
+--   L.width(s, size, bold), L.wrap(s, size, maxw, bold), L.lh(size), L.sprite_size(name)
+local B = require('b64')
+local FD = require('fontdata')
+local SD = require('spritedata')
+
+local L = {}
+local SW, SH, NW = 480, 800, 20          -- NW words of 24 bits per row
+local BAND = 32
+local BLANK = string.rep('\0', SW // 8)
+
+------------------------------------------------------------------ fonts
+local fonts = {}
+local function font(size)
+  local f = fonts[size]
+  if f then return f end
+  local d = FD[size]
+  if not d then error('no font size ' .. tostring(size)) end
+  f = { lh = d.lh, base = d.base, g = {} }
+  for rec in (d.data .. '|'):gmatch('([^|]*)|') do
+    local c, adv, xo, yo, w, h, b64 = rec:match('^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(.*)$')
+    if c then
+      local gw = tonumber(w)
+      f.g[tonumber(c)] = { adv = tonumber(adv), xo = tonumber(xo), yo = tonumber(yo), w = gw, h = tonumber(h),
+                           bw = (gw + 7) // 8, bits = b64 ~= '' and B.decode(b64) or '' }
+    end
+  end
+  fonts[size] = f
+  return f
+end
+L.font = font
+function L.lh(size) return font(size).lh end
+
+local function glyph(f, c) return f.g[c] or f.g[63] end
+
+function L.width(s, size, bold)
+  local f, w = font(size), 0
+  for _, c in utf8.codes(s) do w = w + glyph(f, c).adv + (bold and 1 or 0) end
+  return w
+end
+
+-- word wrap on spaces; returns a list of lines
+function L.wrap(s, size, maxw, bold)
+  local out = {}
+  for para in (tostring(s) .. '\n'):gmatch('([^\n]*)\n') do
+    local line = ''
+    for word in para:gmatch('[^ ]+') do
+      local cand = line == '' and word or (line .. ' ' .. word)
+      if line ~= '' and L.width(cand, size, bold) > maxw then out[#out + 1] = line; line = word else line = cand end
+    end
+    out[#out + 1] = line
+  end
+  return out
+end
+
+------------------------------------------------------------------ sprites
+local sprites = {}
+local function sprite(name)
+  local s = sprites[name]
+  if s then return s end
+  local d = SD[name]
+  if not d then error('no sprite ' .. tostring(name)) end
+  s = { w = d[1], h = d[2], bw = (d[1] + 7) // 8, bits = B.unzero(B.decode(d[3])) }
+  sprites[name] = s
+  return s
+end
+function L.sprite_size(name) local d = SD[name]; return d[1], d[2] end
+function L.has_sprite(name) return SD[name] ~= nil end
+function L.forget_sprite(name) sprites[name] = nil end
+
+------------------------------------------------------------------ the queue
+local Q, K, kn = {}, {}, 0
+function L.begin() Q = {}; K = {}; kn = 0 end
+local function key(s) kn = kn + 1; K[kn] = s end
+
+function L.text(x, y, s, size, opts)
+  s = tostring(s)
+  if s == '' then return end
+  local f = font(size)
+  local bold = opts and opts.bold
+  local w = nil
+  if opts and opts.align then
+    w = L.width(s, size, bold)
+    if opts.align == 'center' then x = x + ((opts.w or 0) - w) // 2
+    elseif opts.align == 'right' then x = x + (opts.w or 0) - w end
+  end
+  x, y = math.floor(x), math.floor(y)
+  key('t' .. x .. ',' .. y .. ',' .. size .. (bold and 'b' or '') .. s)
+  local pen = x
+  for _, c in utf8.codes(s) do
+    local g = glyph(f, c)
+    if g.w > 0 then
+      local it = { x = pen + g.xo, y = y + f.base + g.yo, h = g.h, bw = g.bw, bits = g.bits, off = 0 }
+      Q[#Q + 1] = it
+      if bold then Q[#Q + 1] = { x = it.x + 1, y = it.y, h = it.h, bw = it.bw, bits = it.bits, off = 0 } end
+    end
+    pen = pen + g.adv + (bold and 1 or 0)
+  end
+  return pen - x
+end
+
+function L.sprite(name, x, y)
+  local s = sprite(name)
+  x, y = math.floor(x), math.floor(y)
+  key('s' .. name .. ',' .. x .. ',' .. y)
+  Q[#Q + 1] = { x = x, y = y, h = s.h, bw = s.bw, bits = s.bits, off = 0 }
+end
+
+function L.clear(x, y, w, h)
+  key('c' .. x .. ',' .. y .. ',' .. w .. ',' .. h)
+  Q[#Q + 1] = { kind = 'clear', x = math.floor(x), y = math.floor(y), w = math.floor(w), h = math.floor(h) }
+end
+
+function L.hatch(x, y, w, h, step)
+  if w <= 0 or h <= 0 then return end
+  key('h' .. x .. ',' .. y .. ',' .. w .. ',' .. h .. ',' .. (step or 4))
+  Q[#Q + 1] = { kind = 'hatch', x = math.floor(x), y = math.floor(y), w = math.floor(w), h = math.floor(h), step = step or 4 }
+end
+
+------------------------------------------------------------------ composing
+local function put(W, base, p, byte)
+  if p < 0 then
+    if p <= -8 then return end
+    byte = (byte << -p) & 0xFF; p = 0
+  end
+  if p > SW - 8 then
+    if p >= SW then return end
+    byte = byte & ((0xFF << (p + 8 - SW)) & 0xFF)
+  end
+  local wi = p // 24
+  local off = p - wi * 24
+  local idx = base + wi + 1
+  if off <= 16 then
+    W[idx] = W[idx] | (byte << (16 - off))
+  else
+    local k = off - 16
+    W[idx] = W[idx] | (byte >> k)
+    W[idx + 1] = W[idx + 1] | ((byte & ((1 << k) - 1)) << (24 - k))
+  end
+end
+
+local function clear_row(W, base, x0, x1)
+  if x0 < 0 then x0 = 0 end
+  if x1 > SW - 1 then x1 = SW - 1 end
+  if x1 < x0 then return end
+  for wi = x0 // 24, x1 // 24 do
+    local lo = math.max(x0, wi * 24) - wi * 24
+    local hi = math.min(x1, wi * 24 + 23) - wi * 24
+    local mask = ((1 << (hi - lo + 1)) - 1) << (23 - hi)
+    local idx = base + wi + 1
+    W[idx] = W[idx] & (~mask & 0xFFFFFF)
+  end
+end
+
+local function apply(it, W, y0)
+  local ya = math.max(it.y, y0)
+  local yb = math.min(it.y + it.h - 1, y0 + BAND - 1, SH - 1)
+  if it.kind == 'clear' then
+    for ry = ya, yb do clear_row(W, (ry - y0) * NW, it.x, it.x + it.w - 1) end
+    return
+  end
+  if it.kind == 'hatch' then
+    local st = it.step
+    for ry = ya, yb do
+      local base = (ry - y0) * NW
+      local px = it.x + (st - (it.x + ry) % st) % st
+      while px < it.x + it.w do
+        if px >= 0 and px < SW then
+          local wi = px // 24
+          local idx = base + wi + 1
+          W[idx] = W[idx] | (1 << (23 - (px - wi * 24)))
+        end
+        px = px + st
+      end
+    end
+    return
+  end
+  local bw, bits, x = it.bw, it.bits, it.x
+  local byte = string.byte
+  for ry = ya, yb do
+    local base = (ry - y0) * NW
+    local o = it.off + (ry - it.y) * bw
+    for i = 1, bw do
+      local b = byte(bits, o + i)
+      if b and b ~= 0 then put(W, base, x + (i - 1) * 8, b) end
+    end
+  end
+end
+
+local function le32(v) return string.pack('<I4', v) end
+local HEADER = 'BM' .. le32(62 + SW * SH // 8) .. le32(0) .. le32(62) .. le32(40) .. le32(SW) .. le32(SH)
+  .. string.pack('<I2I2', 1, 1) .. le32(0) .. le32(SW * SH // 8) .. le32(2835) .. le32(2835) .. le32(2) .. le32(0)
+  .. string.char(255, 255, 255, 0, 0, 0, 0, 0)
+local PACK = '>' .. string.rep('I3', NW)
+
+function L.compose()
+  local bands = {}
+  for _, it in ipairs(Q) do
+    if it.y + it.h > 0 and it.y < SH then
+      local b0 = math.max(0, it.y) // BAND
+      local b1 = math.min(SH - 1, it.y + it.h - 1) // BAND
+      for b = b0, b1 do
+        local t = bands[b]
+        if not t then t = {}; bands[b] = t end
+        t[#t + 1] = it
+      end
+    end
+  end
+  local rows = {}
+  local W = {}
+  for b = 0, SH // BAND - 1 do
+    local list = bands[b]
+    local y0 = b * BAND
+    if not list then
+      for r = 1, BAND do rows[y0 + r] = BLANK end
+    else
+      for i = 1, BAND * NW do W[i] = 0 end
+      for _, it in ipairs(list) do apply(it, W, y0) end
+      for r = 0, BAND - 1 do
+        local base = r * NW
+        local blank = true
+        for i = base + 1, base + NW do if W[i] ~= 0 then blank = false; break end end
+        rows[y0 + r + 1] = blank and BLANK or string.pack(PACK, table.unpack(W, base + 1, base + NW))
+      end
+    end
+  end
+  local out = { HEADER }
+  for y = SH, 1, -1 do out[#out + 1] = rows[y] end
+  return table.concat(out)
+end
+
+------------------------------------------------------------------ drawing
+L.mode = 'image'            -- 'image', or 'native' when the device refused the image
+L.last_ms = 0               -- time the last build took (shown on the device test screen)
+L.builds = 0
+local img, img_key, old = nil, nil, {}
+
+local function now() local ok, t = pcall(function() return ctx.clock:millis() end); return ok and tonumber(t) or 0 end
+
+function L.flush(gg)
+  -- release pictures replaced in an earlier frame (never in the frame that drew them)
+  for i = #old, 1, -1 do pcall(function() old[i]:release() end); old[i] = nil end
+  local k = table.concat(K, '\1')
+  if L.mode == 'image' and (k ~= img_key or not img) then
+    pcall(function() ctx.budget:extend() end)
+    local t0 = now()
+    local bytes = L.compose()
+    local ok, im = pcall(function() return ctx.image:decode(bytes) end)
+    L.last_ms = now() - t0
+    L.builds = L.builds + 1
+    if ok and im then
+      if img then old[#old + 1] = img end
+      img, img_key = im, k
+    else
+      L.mode = 'native'
+    end
+  end
+  if L.mode == 'image' and img then
+    gg:image(img, 0, 0)
+  else
+    -- fallback: the firmware font, no sprites
+    for _, s in ipairs(K) do
+      if s:sub(1, 1) == 't' then
+        local x, y, size, rest = s:match('^t(%-?%d+),(%-?%d+),(%d+)(.*)$')
+        rest = rest:gsub('^b', '')
+        local n = tonumber(size)
+        local f = ctx.fonts and (n >= 30 and ctx.fonts.large or n >= 24 and ctx.fonts.medium or ctx.fonts.small)
+        pcall(function() gg:text(tonumber(x), tonumber(y), rest, { font = f }) end)
+      end
+    end
+  end
+end
+
+function L.reset() img_key = nil end
+
+return L
