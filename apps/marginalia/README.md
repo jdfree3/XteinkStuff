@@ -31,7 +31,7 @@ commands. If the device refuses the image, the layer falls back to the firmware 
 | `app/src/fontdata.lua`, `spritedata.lua`, `artdata.lua` | generated: do not edit |
 | `tools/make_font.py` | IM Fell glyphs to `fontdata.lua` |
 | `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json` | art to `spritedata.lua` and `artdata.lua` (needs playwright with chromium) |
-| `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg` to `bossdata.lua` (96 px lane sprites 1 bit Atkinson dots; 220 px view portraits four tone, the Blot 1 bit) |
+| `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg` to `bossdata.lua` (0.1.4: 96 px lane sprites 1 bit Atkinson dots; 220 px view portraits four tone, the Blot 1 bit. Decided: lane sprites become four tone in the next build, the Blot stays 1 bit) |
 | `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) |
 | `art/heroes_src` | Josh's hero engravings |
 | `tests/` | `shots.py` screens, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |
@@ -52,4 +52,19 @@ across several lanes. Wyvern Twins: cut into a left head and a right head, each 
 portrait for one outer lane (shared neck trimmed); the full picture is the large intro portrait.
 Leviathan Initial: crop to a wide 3:2 shape that keeps the head and coils, sized for the two lanes it
 fills (320 px wide); fallback is the square portrait across both lanes with plain paper either side.
-Lane sprites stay 1 bit, large portraits four tone.
+Lane sprites and large portraits are both four tone (the Blot stays 1 bit).
+
+## Next build (decided, not built)
+
+1. **Four tone lane sprites for every foe.** Josh settled on four tone in the lane, as for the large
+   portraits and the heroes: 96 px bosses, 84 px commons, 72 by 96 px elites; the Blot stays 1 bit.
+   Use the 14 engravings in `art/foes/` for the commons and elites (prep scripts `tools/foe_art_clean.py`
+   and `tools/foe_art_prep.py`), replacing the vector placeholders; the Snail Squire has no engraving yet.
+   Budget: lane sprites are pictures, so each takes an image slot (8 decoded at once), and 21 large
+   portraits as base64 Lua would blow the 512 KB code limit, so put them in `data/` files. Check the Green
+   Man at lane size and the panel dithering of the fine texture on the device.
+2. **Resolve each character in a lane one at a time, with a 1.5 second delay between characters,** so every
+   effect can be followed. After each character resolves, redraw to show its effects, then wait 1.5
+   seconds. Replaces resolving a whole phase in one redraw. To settle while building: the order within a lane
+   (ally before foe, and whether the ally and foe phases stay separate), whether taps are ignored during the
+   sequence or can skip the wait, and the e-ink refresh cost per step. Also in the design doc, Turn order.

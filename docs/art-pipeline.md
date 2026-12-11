@@ -102,6 +102,13 @@ view and boss intro (four tone like the heroes for six bosses, `src/bossart.lua`
 the Blot stays a 1 bit sprite). Large solid
 black areas (the Blot) ghost on the panel; keep a white margin around them.
 
+**Decision (Dec 11 2026): lane sprites are four tone too.** Josh settled on four tone for every foe in the
+combat lane (96 px bosses, 84 px commons, 72 by 96 px elites), the same as the large portraits and the
+hero art. The Blot stays 1 bit at both sizes. Version 0.1.4 still ships the 1 bit lane sprites; the change
+is for the next build (see the Marginalia README, "Next build"). Four tone lane sprites are pictures, so
+each one uses an image slot (8 decoded at once) and the greys rely on the panel dithering; the fallback is
+the 1 bit sprites already in `bossdata.lua`.
+
 ## Foe engravings (Dec 2026, mockups only)
 
 Fourteen foe engravings are in `apps/marginalia/art/foes/`: Margin Snail, Pipe Monkey, Hooded Hare,
@@ -109,5 +116,8 @@ Creeping Vine, Paper Wasp, Inkling, Basilisk Chick, Blemmye, Bonnacon, Hedge Kni
 The Corrector, The Index, The Mad Abbot. Commons are 1024 square, elites are 864 by 1152. They are in the
 mockups (Foe pages board, and the Pipe Monkey, Creeping Vine and Inkling lanes on the combat boards) as
 four tone: lane size 84 px for commons and 72 by 96 for elites, large portrait 220 px wide.
-`tools/foe_art_clean.py` and `tools/foe_art_prep.py` make them. Not in the game yet. Open points: the
-Green Man turns into a dark smudge at lane size, and lane sprites are still undecided between 1 bit and four tone.
+`tools/foe_art_clean.py` and `tools/foe_art_prep.py` make them. Not in the game yet. Four tone lanes are
+decided (see above). Open points: the Green Man turns into a dark smudge at lane size, and the fine grass
+and paper texture may turn to noise on the panel. Size warning: a 220 px four tone portrait is about 16 KB
+as base64, so 21 foes would add roughly 340 KB and the code limit is 512 KB (0.1.4 is at 431 KB). Ship the
+large portraits as data files in `data/`, not as Lua modules, or the build will not fit.
