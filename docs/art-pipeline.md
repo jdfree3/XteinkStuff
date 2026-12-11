@@ -101,3 +101,13 @@ merged into the sprite table by `layer.lua`, so no image slot and no decode) and
 view and boss intro (four tone like the heroes for six bosses, `src/bossart.lua`, drawn as a picture;
 the Blot stays a 1 bit sprite). Large solid
 black areas (the Blot) ghost on the panel; keep a white margin around them.
+
+## Foe engravings (Dec 2026, mockups only)
+
+Fourteen foe engravings are in `apps/marginalia/art/foes/`: Margin Snail, Pipe Monkey, Hooded Hare,
+Creeping Vine, Paper Wasp, Inkling, Basilisk Chick, Blemmye, Bonnacon, Hedge Knight, The Green Man,
+The Corrector, The Index, The Mad Abbot. Commons are 1024 square, elites are 864 by 1152. They are in the
+mockups (Foe pages board, and the Pipe Monkey, Creeping Vine and Inkling lanes on the combat boards) as
+four tone: lane size 84 px for commons and 72 by 96 for elites, large portrait 220 px wide.
+`tools/foe_art_clean.py` and `tools/foe_art_prep.py` make them. Not in the game yet. Open points: the
+Green Man turns into a dark smudge at lane size, and lane sprites are still undecided between 1 bit and four tone.
