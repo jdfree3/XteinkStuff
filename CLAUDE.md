@@ -17,6 +17,8 @@ date) and keep `docs/apps.md` current.
   on the PC and what needs checking on the device.
 * Wrap `on_draw` and `on_input` in `pcall` and draw the error on screen, so a device photo shows
   the cause.
+* Every app shows its current version in the bottom right corner of the main menu screen, so Josh
+  can confirm which build is running. Read it from the manifest `version`.
 
 ## Josh's preferences
 

@@ -66,6 +66,8 @@ A lock screen app adds a `lockscreen` block; see device-notes.md, "Lock screen".
   screen. On the device that turns "App error, closed" into a readable message in a photo.
 * Export internals for tests at the end of main.lua:
   `if rawget(_G, '__TEST') then __TEST.api = { S = S, ... } end` (the device never sets `__TEST`).
+* Show the app's version (from the manifest) in the bottom right corner of the main menu screen,
+  so Josh can confirm the build on the reader.
 * Use gamekit (`kit.*`) for fonts, text width, wrapping, storage, buttons and dialogs. See
   `vendor/touch-licorice-apps/tools/gamekit/README.md`.
 * Never assign to a for loop variable (Lua 5.5 makes them constant). Copy to a new local instead.
