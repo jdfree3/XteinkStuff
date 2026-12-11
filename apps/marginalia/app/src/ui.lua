@@ -141,19 +141,21 @@ end
 
 ------------------------------------------------------------------ title
 local function draw_title()
-  L.sprite('title_frame', 0, 0)
-  center(0, W, 24, 'The Great Codex', 20)
-  L.sprite('wordmark', 70, 50)
-  L.sprite('rule300', 90, 118)
-  L.sprite('page_art', 127, 140)
-  pic('escargot_196', 145, 155)
-  center(0, W, 452, 'Three Volumes. One unfinished ending.', 20)
-  button(90, 486, 300, 58, 'Practice Fight', function() start_fight(nil) end, true)
-  button(90, 554, 300, 46, 'Choose Encounter', function() S.screen = 'encounters' end)
-  button(90, 610, 300, 46, 'Device Test', function() S.screen = 'test' end)
-  center(0, W, 672, 'Sir Escargot with Gilt and Verdigris cards', 18)
+  L.sprite('cover', 0, 0)
+  center(66, 382, 46, 'The Great Codex', 20)
+  L.sprite('wordmark_cover', 67, 66)
+  center(66, 382, 372, 'Three Unfinished Volumes', 20)
+  -- plaques are drawn in the cover sprite; labels and tap areas go on top
+  center(106, 300, 419, 'Practice Fight', 25, true)
+  center(106, 300, 447, 'Sir Escargot, Volume I', 18)
+  hit(106, 410, 300, 70, function() start_fight(nil) end)
+  center(106, 300, 496 + (50 - L.lh(25)) // 2, 'Choose Encounter', 25)
+  hit(106, 496, 300, 50, function() S.screen = 'encounters' end)
+  center(106, 300, 558 + (50 - L.lh(25)) // 2, 'Device Test', 25)
+  hit(106, 558, 300, 50, function() S.screen = 'test' end)
+  center(86, 340, 642, 'Gilt and Verdigris cards', 18)
   local vs = 'Version ' .. VERSION
-  text(W - 44 - L.width(vs, 18), H - 62, vs, 18)
+  text(410 - L.width(vs, 16), 728, vs, 16)
 end
 
 local function draw_encounters()

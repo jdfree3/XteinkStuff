@@ -11,7 +11,7 @@
 | Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer |
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
 | Topple Buddies | `topple` | `apps/topple` | domino chain logic puzzle with buddy faces; 700 tables made on the PC; 0.2.2 (Dec 2026) |
-| Marginalia | `marginalia` | `apps/marginalia` | roguelike deckbuilder; design in the Claude Doc "Marginalia: game design document"; IM Fell text via a 1 bit paper layer; 0.1.3 combat with boss practice fights and the seven boss engravings (1 bit lane sprites, four tone large portraits) (Dec 2026) |
+| Marginalia | `marginalia` | `apps/marginalia` | roguelike deckbuilder; design in the Claude Doc "Marginalia: game design document"; IM Fell text via a 1 bit paper layer; 0.1.4 book cover title screen (five ink medallion, occult seals, perspective spine); combat with boss practice fights and the seven boss engravings (1 bit lane sprites, four tone large portraits) (Dec 2026) |
 
 Packages Josh has installed are also kept on his laptop in `E:\XTApps`.
 
