@@ -96,7 +96,8 @@ readable down to 16 px.
 Josh's boss engravings (1024 px JPEGs with a printed border) go through `tools/make_bosses.py`:
 crop inside the border, autocontrast, reduce with area averaging to the exact display size, lift the
 midtones slightly (gamma 0.8) so dots stay open, then Atkinson error diffusion to pure 1 bit. Two
-sizes per boss: 96 px for the combat lane and 220 px for the foe view and boss intro. The output
-uses the same packed sprite format as `spritedata.lua` (`src/bossdata.lua`, about 50 KB, merged into
-the sprite table by `layer.lua`), so a portrait costs no image slot and no decode. Large solid
+sizes per boss: 96 px for the combat lane (1 bit for all seven, a packed sprite in `src/bossdata.lua`,
+merged into the sprite table by `layer.lua`, so no image slot and no decode) and 220 px for the foe
+view and boss intro (four tone like the heroes for six bosses, `src/bossart.lua`, drawn as a picture;
+the Blot stays a 1 bit sprite). Large solid
 black areas (the Blot) ghost on the panel; keep a white margin around them.

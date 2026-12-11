@@ -428,8 +428,10 @@ local function draw_combat()
       local f = F.foes[v.lane]
       if not f then S.view = nil else
         center(0, W, 60, f.name, 32)
-        local big = f.boss and L.has_sprite('bossbig_' .. f.key)
-        if big then L.sprite('bossbig_' .. f.key, 130, 100) else L.sprite('foe_' .. f.key, 198, 110) end
+        local big = f.boss and (A.has('bossbig_' .. f.key) or L.has_sprite('bossbig_' .. f.key))
+        if big then
+          if A.has('bossbig_' .. f.key) then pic('bossbig_' .. f.key, 130, 100) else L.sprite('bossbig_' .. f.key, 130, 100) end
+        else L.sprite('foe_' .. f.key, 198, 110) end
         local ty = big and 326 or 206
         center(0, W, ty, f.hp .. ' of ' .. f.max .. ' health', 20)
         local _, _, desc = C.intent(f)

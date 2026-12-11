@@ -31,7 +31,7 @@ commands. If the device refuses the image, the layer falls back to the firmware 
 | `app/src/fontdata.lua`, `spritedata.lua`, `artdata.lua` | generated: do not edit |
 | `tools/make_font.py` | IM Fell glyphs to `fontdata.lua` |
 | `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json` | art to `spritedata.lua` and `artdata.lua` (needs playwright with chromium) |
-| `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg` to `bossdata.lua` (1 bit, Atkinson dots, 96 px lane and 220 px view sizes) |
+| `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg` to `bossdata.lua` (96 px lane sprites 1 bit Atkinson dots; 220 px view portraits four tone, the Blot 1 bit) |
 | `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) |
 | `art/heroes_src` | Josh's hero engravings |
 | `tests/` | `shots.py` screens, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |

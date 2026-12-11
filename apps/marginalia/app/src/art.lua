@@ -3,6 +3,10 @@
 -- paper layer, the hero portrait and the test pictures stay well under that.
 local B = require('b64')
 local AD = require('artdata')
+do   -- boss portraits (four tone) live in their own generated module
+  local BA = require('bossart')
+  for k, v in pairs(BA) do AD[k] = v end
+end
 local A = {}
 
 local function le32(v) return string.pack('<I4', v) end
@@ -89,6 +93,8 @@ function A.get(name)
   if im then cache[name] = im else failed[name] = true end
   return im
 end
+
+function A.has(name) return AD[name] ~= nil end
 
 function A.failed(name) return failed[name] end
 
