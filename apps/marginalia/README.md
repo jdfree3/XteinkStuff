@@ -44,3 +44,12 @@ python3 apps/marginalia/tests/shots.py /tmp/mshots
 python3 apps/marginalia/tests/fuzz.py 4000
 python3 apps/marginalia/tests/enginebot.py 600
 ```
+
+## Notes for milestone 3 (Volume II boss art)
+
+The Wyvern Twins and Leviathan Initial engravings are single square pieces, but the design puts them
+across several lanes. Wyvern Twins: cut into a left head and a right head, each cropped to its own
+portrait for one outer lane (shared neck trimmed); the full picture is the large intro portrait.
+Leviathan Initial: crop to a wide 3:2 shape that keeps the head and coils, sized for the two lanes it
+fills (320 px wide); fallback is the square portrait across both lanes with plain paper either side.
+Lane sprites stay 1 bit, large portraits four tone.
