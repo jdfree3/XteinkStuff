@@ -13,6 +13,10 @@
 local B = require('b64')
 local FD = require('fontdata')
 local SD = require('spritedata')
+do   -- boss portraits live in their own generated module
+  local BD = require('bossdata')
+  for k, v in pairs(BD) do SD[k] = v end
+end
 
 local L = {}
 local SW, SH, NW = 480, 800, 20          -- NW words of 24 bits per row

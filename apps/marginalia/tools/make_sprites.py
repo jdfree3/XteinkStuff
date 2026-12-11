@@ -73,6 +73,14 @@ add('page_scene', 456, 240, K.page_svg(456, 240, 77, 'neu', inset=7, s=16))
 for name in ['sword', 'ward', 'wardh', 'heart', 'leaf', 'deck', 'discard', 'drop', 'flourish', 'hex', 'torn', 'thorn', 'menu', 'lock', 'sun', 'flame', 'quill', 'diamond']:
     add('i_' + name, 16, 16, K.icon(name, 16).replace('style="flex:none;"', 'style="position:absolute;left:0;top:0"'))
 add('i_faded', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M6 14L17 3M4 11L9 16M6 14L3 17" fill="none" stroke="#000" stroke-width="2.2" stroke-dasharray="3 2"></path></svg>')
+def _icon20(name, inner):
+    add('i_' + name, 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><g fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">%s</g></svg>' % inner)
+_icon20('volley', '<path d="M10 17L10 4M10 17L4 7M10 17L16 7M7 6L10 3L13 6"></path>')
+_icon20('pierce', '<path d="M3 17L16 4M9 4H16V11"></path>')
+_icon20('summon', '<path d="M10 18V9M10 12Q5 12 4 6Q9 6 10 12M10 9Q15 9 16 3Q11 3 10 9"></path>')
+_icon20('steal', '<path d="M5 8H15L16 18H4ZM7 8Q10 1 13 8"></path>')
+_icon20('aim', '<circle cx="10" cy="10" r="5.5"></circle><path d="M10 1V6M10 14V19M1 10H6M14 10H19"></path>')
+_icon20('charge', '<path d="M3 4L9 10L3 16M10 4L16 10L10 16"></path>')
 add('i_up', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M10 18V6M5 10L10 4L15 10" fill="none" stroke="#000" stroke-width="2.4"></path></svg>')
 add('i_plus', 22, 22, '<svg width="22" height="22" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M10 3V17M3 10H17" stroke="#000" stroke-width="2.2"></path></svg>')
 add('pip_on', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6.5" fill="#000"></circle></svg>')
@@ -85,13 +93,15 @@ add('ribbon', 12, 26, '<svg width="12" height="26" viewBox="0 0 12 26" style="po
 
 # ---------------------------------------------------------------- foes, allies, card pictures
 FOES = {'margin_snail': 'margin_snail', 'pipe_monkey': 'monkey', 'hooded_hare': 'hooded_hare',
-        'creeping_vine': 'vine', 'paper_wasp': 'paper_wasp', 'inkling': 'inkling'}
+        'creeping_vine': 'vine', 'paper_wasp': 'paper_wasp', 'inkling': 'inkling',
+        'hedge_knight': 'hedge_knight', 'snail_squire': 'snail_squire', 'green_man': 'green_man'}
 for name, key in FOES.items():
     vb, inner = art(key)
     add('foe_' + name, 84, 84, svg(84, 84, vb, inner))
 ALLY = {'squire': ('squire', None), 'hedgehog': ('hedgehog', None), 'paladin': ('paladin_full', '52 0 160 150'),
         'gilt_lion': ('gilt_lion', None), 'hart': ('hart', '20 0 70 64'), 'old_oak': ('old_oak', None),
-        'bookworm': ('bookworm', '10 10 100 54'), 'kit': ('kit', None)}
+        'bookworm': ('bookworm', '10 10 100 54'), 'kit': ('kit', None),
+        'gargoyle': ('gargoyle', '0 -6 100 72'), 'drake': ('drake', '0 -6 100 72'), 'sapling': ('sapling', None)}
 for name, (key, vb2) in ALLY.items():
     vb, inner = art(key)
     add('ally_' + name, 62, 58, svg(62, 58, vb2 or vb, inner))
@@ -102,7 +112,8 @@ PIC = {
  'paladin': ('paladin', None), 'heraldry': ('heraldry', None), 'gilt_lion': ('gilt_lion', None), 'bulwark': ('bulwark', None),
  'hedgehog': ('hedgehog', None), 'warren': ('warren', None), 'bramble': ('bramble', None), 'burrow': ('burrow', None),
  'hart': ('hart', None), 'greening': ('greening', None), 'old_oak': ('old_oak', None), 'stampede': ('stampede', None),
- 'stain': ('stain', None),
+ 'stain': ('stain', None), 'gargoyle': ('gargoyle', None), 'drake': ('drake', None),
+ 'redraft': ('redraft', None), 'regret': ('regret', None),
 }
 for name, (key, vb2) in PIC.items():
     vb, inner = art(key)

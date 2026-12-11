@@ -90,3 +90,13 @@ The image is rebuilt only when its contents change. On the device (0.1.0, Dec 20
 screen 1 bit BMP decodes and draws fine, and a text heavy screen takes about 600 ms to build in Lua
 (about 140 ms in the PC harness), so rebuild only the bands that changed. The bitmap font is
 readable down to 16 px.
+
+## Photographic engravings as 1 bit sprites (Marginalia bosses, Dec 2026)
+
+Josh's boss engravings (1024 px JPEGs with a printed border) go through `tools/make_bosses.py`:
+crop inside the border, autocontrast, reduce with area averaging to the exact display size, lift the
+midtones slightly (gamma 0.8) so dots stay open, then Atkinson error diffusion to pure 1 bit. Two
+sizes per boss: 96 px for the combat lane and 220 px for the foe view and boss intro. The output
+uses the same packed sprite format as `spritedata.lua` (`src/bossdata.lua`, about 50 KB, merged into
+the sprite table by `layer.lua`), so a portrait costs no image slot and no decode. Large solid
+black areas (the Blot) ghost on the panel; keep a white margin around them.

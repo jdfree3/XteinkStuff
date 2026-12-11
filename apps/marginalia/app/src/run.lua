@@ -1,0 +1,615 @@
+-- A run: the Volume map, the deck, health, leaf, relics and Vials, and what each node does.
+-- Everything is plain data in one table (saved with ser.lua after every node and combat turn).
+-- Volume I only in milestone 2: 8 floors and the boss, then the Volume I clear page.
+local D = require('data')
+local R = require('rng')
+local C = require('combat')
+local Run = {}
+
+local FLOORS, COLS = 8, 4
+Run.FLOORS = FLOORS
+
+------------------------------------------------------------------ helpers
+local function rint(X, lo, hi) return R.int(X.rng, lo, hi) end
+local function pick(X, list) return list[rint(X, 1, #list)] end
+local function owned(X, relic) for _, r in ipairs(X.relics) do if r == relic then return true end end return false end
+Run.owned = owned
+local function relic_set(X) local s = {} for _, r in ipairs(X.relics) do s[r] = true end return s end
+Run.relic_set = relic_set
+
+function Run.heal(X, n)
+  local before = X.hp
+  X.hp = math.min(X.max, X.hp + n)
+  return X.hp - before
+end
+
+function Run.add_card(X, key, up)
+  X.deck[#X.deck + 1] = { key = key, up = up or false }
+  X.stats.cards = X.stats.cards + 1
+end
+
+------------------------------------------------------------------ the map
+-- nodes: id = floor * 10 + col; next = ids on the floor above; t = node type
+-- types: S skirmish, E elite, N note, C candle, P pedlar, T reliquary (treasure), B boss
+local function crosses(edges, a, b)
+  for _, e in ipairs(edges) do
+    if (a - e[1]) * (b - e[2]) < 0 then return true end
+  end
+  return false
+end
+
+local function gen_paths(X)
+  local nodes, edges = {}, {}
+  for f = 1, FLOORS - 1 do edges[f] = {} end
+  local starts = { 0, 1, 2, 3 }
+  R.shuffle(X.rng, starts)
+  for p = 1, 4 do
+    local c = (p <= 2) and starts[p] or rint(X, 0, COLS - 1)
+    nodes[10 + c] = true
+    for f = 1, FLOORS - 1 do
+      local opts = { c - 1, c, c + 1 }
+      R.shuffle(X.rng, opts)
+      local nc = c
+      for _, o in ipairs(opts) do
+        if o >= 0 and o < COLS and not crosses(edges[f], c, o) then nc = o; break end
+      end
+      local dup = false
+      for _, e in ipairs(edges[f]) do if e[1] == c and e[2] == nc then dup = true end end
+      if not dup then edges[f][#edges[f] + 1] = { c, nc } end
+      c = nc
+      nodes[(f + 1) * 10 + c] = true
+    end
+  end
+  return nodes, edges
+end
+
+local function all_paths(map)
+  local out = {}
+  local function walk(id, acc)
+    acc[#acc + 1] = map.nodes[id].t
+    local n = map.nodes[id]
+    if n.f == FLOORS then out[#out + 1] = table.concat(acc)
+    else for _, nx in ipairs(n.next) do walk(nx, acc) end end
+    acc[#acc] = nil
+  end
+  for _, id in ipairs(map.order) do if map.nodes[id].f == 1 then walk(id, {}) end end
+  return out
+end
+
+local function valid(map)
+  local paths = all_paths(map)
+  local zero, two = false, false
+  for _, p in ipairs(paths) do
+    if p:find('EE') or p:find('PP') then return false end
+    local _, ne = p:gsub('E', '')
+    if ne == 0 then zero = true end
+    if ne == 2 then two = true end
+  end
+  return zero and two
+end
+
+function Run.gen_map(X)
+  for _ = 1, 300 do
+    local nodes, edges = gen_paths(X)
+    local map = { nodes = {}, order = {} }
+    for f = 1, FLOORS do
+      for c = 0, COLS - 1 do
+        local id = f * 10 + c
+        if nodes[id] then
+          map.nodes[id] = { id = id, f = f, c = c, next = {}, t = 'S',
+                            x = 80 + c * 107 + rint(X, -8, 8), y = 668 - (f - 1) * 68 + rint(X, -4, 4) }
+          map.order[#map.order + 1] = id
+        end
+      end
+    end
+    for f = 1, FLOORS - 1 do
+      for _, e in ipairs(edges[f]) do
+        local n = map.nodes[f * 10 + e[1]]
+        n.next[#n.next + 1] = (f + 1) * 10 + e[2]
+      end
+    end
+    for _, id in ipairs(map.order) do table.sort(map.nodes[id].next) end
+    -- node types: fixed floors first, then notes, one Pedlar, one extra Candle, the Elites
+    local free = {}
+    for _, id in ipairs(map.order) do
+      local n = map.nodes[id]
+      if n.f == 1 then n.t = 'S'
+      elseif n.f == 5 then n.t = 'T'
+      elseif n.f == 8 then n.t = 'C'
+      else
+        n.t = (rint(X, 1, 100) <= 30) and 'N' or 'S'
+        free[#free + 1] = id
+      end
+    end
+    local late = {}
+    for _, id in ipairs(free) do if map.nodes[id].f >= 3 then late[#late + 1] = id end end
+    if #late >= 4 then
+      R.shuffle(X.rng, late)
+      map.nodes[late[1]].t = 'P'
+      local k = 2
+      while k <= #late and map.nodes[late[k]].f == 7 do k = k + 1 end
+      if k <= #late then map.nodes[late[k]].t = 'C'; table.remove(late, k) end
+      table.remove(late, 1)
+      local ne = rint(X, 2, 3)
+      for i = 1, math.min(ne, #late) do map.nodes[late[i]].t = 'E' end
+      if valid(map) then
+        map.boss = { x = 240, y = 92 }
+        return map
+      end
+    end
+  end
+  error('no valid map')
+end
+
+-- the nodes you can go to next
+function Run.reachable(X)
+  local out = {}
+  if X.at == nil then
+    for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == 1 then out[id] = true end end
+  elseif X.at == 'boss' then
+    -- none
+  else
+    local n = X.map.nodes[X.at]
+    if n.f == FLOORS then out.boss = true
+    else for _, nx in ipairs(n.next) do out[nx] = true end end
+  end
+  return out
+end
+
+------------------------------------------------------------------ a new run
+function Run.new(seed)
+  local X = { v = 2, seed = seed, rng = R.new(seed), hp = D.HERO.hp, max = D.HERO.hp, leaf = 60,
+              deck = {}, relics = {}, vials = {}, volume = 1, floor = 0, at = nil, phase = 'map',
+              removals = 0, rare_bonus = 0, vial_chance = 40, last_enc = 0, last_elite = 0, seen = {},
+              stats = { fights = 0, elites = 0, turns = 0, cards = 0 } }
+  for _, k in ipairs(D.STARTER) do X.deck[#X.deck + 1] = { key = k, up = false } end
+  X.map = Run.gen_map(X)
+  X.boss = D.BOSSES[rint(X, 1, #D.BOSSES)]
+  return X
+end
+
+------------------------------------------------------------------ fights
+local function fight(X, foes, kind, name, deck)
+  X.stats.fights = X.stats.fights + 1
+  X.fight = C.new({ deck = deck or X.deck, foes = foes, seed = R.next(X.rng), hero = { hp = X.hp, max = X.max },
+                    relics = relic_set(X), vials = X.vials, kind = kind, name = name })
+  X.phase = 'combat'
+end
+
+local function skirmish(X, f)
+  local list = {}
+  for i, e in ipairs(D.ENCOUNTERS) do
+    if (f <= 2 and e.tier == 'easy' or f > 2 and e.tier == 'normal') and i ~= X.last_enc then list[#list + 1] = i end
+  end
+  local i = pick(X, list)
+  X.last_enc = i
+  fight(X, D.ENCOUNTERS[i].foes, 'skirmish', D.ENCOUNTERS[i].name)
+end
+
+------------------------------------------------------------------ cards for rewards and shops
+local function card_pool(rar, ink)
+  local out = {}
+  for _, k in ipairs(D.POOL) do
+    local d = D.CARDS[k]
+    if d.rar == rar and (ink == nil or d.ink == ink) and (d.ink == D.HERO.ink or d.ink == D.SECOND or d.ink == 'neu') then
+      out[#out + 1] = k
+    end
+  end
+  return out
+end
+Run.card_pool = card_pool
+
+local function roll_rarity(X, odds)
+  local r = rint(X, 1, 100)
+  local rare = odds[3] + X.rare_bonus
+  if r <= rare then return 'r' end
+  if r <= rare + odds[2] then return 'u' end
+  return 'c'
+end
+
+local function card_offer(X, kind, n)
+  local odds = D.ODDS[kind] or D.ODDS.skirmish
+  local out, got_rare = {}, false
+  for _ = 1, n do
+    local key
+    for _try = 1, 20 do
+      local rar = roll_rarity(X, odds)
+      local pool = card_pool(rar)
+      if #pool == 0 then pool = card_pool('c') end
+      key = pick(X, pool)
+      local dup = false
+      for _, o in ipairs(out) do if o == key then dup = true end end
+      if not dup then if rar == 'r' then got_rare = true end break end
+    end
+    out[#out + 1] = key
+  end
+  if got_rare then X.rare_bonus = 0 else X.rare_bonus = X.rare_bonus + 1 end
+  return out
+end
+
+local function relic_offer(X)
+  local free = {}
+  for _, k in ipairs(D.RELIC_POOL) do if not owned(X, k) then free[#free + 1] = k end end
+  if #free == 0 then return nil end
+  -- rarity: common 50, uncommon 33, rare 17, falling back to whatever is left
+  local r = rint(X, 1, 100)
+  local want = r <= 50 and 'c' or (r <= 83 and 'u' or 'r')
+  local same = {}
+  for _, k in ipairs(free) do if D.RELICS[k].rar == want then same[#same + 1] = k end end
+  return pick(X, #same > 0 and same or free)
+end
+Run.relic_offer = relic_offer
+
+local function give_relic(X, k)
+  X.relics[#X.relics + 1] = k
+  if k == 'black_candle' then X.no_rest = true end
+end
+Run.give_relic = give_relic
+
+------------------------------------------------------------------ after a fight
+-- called when the fight is over; sets up the reward or the end of the run
+function Run.after_fight(X)
+  local F = X.fight
+  X.hp = math.max(0, F.hero.hp)
+  X.vials = F.vials
+  X.stats.turns = X.stats.turns + F.turn
+  if F.over == 'lose' then
+    X.phase = 'dead'
+    X.fight = nil
+    return
+  end
+  local kind = F.kind
+  local rw = { kind = kind, lines = {}, cards = nil, card_taken = false }
+  if owned(X, 'pressed_flower') then
+    local h = Run.heal(X, 5)
+    if h > 0 then rw.lines[#rw.lines + 1] = 'The Pressed Flower heals ' .. h .. '.' end
+  end
+  if kind == 'duel' then
+    local rares = card_pool('r')
+    rw.cards = { pick(X, rares) }
+    rw.title = 'The Snail bows'
+  elseif kind == 'boss' then
+    local leaf = 80
+    if F.over == 'escape' then
+      leaf = 40
+      rw.lines[#rw.lines + 1] = 'Reynard escaped with ' .. F.stolen .. ' leaf.'
+      X.leaf = math.max(0, X.leaf - F.stolen)
+    end
+    X.leaf = X.leaf + leaf
+    rw.leaf = leaf
+    rw.title = F.over == 'escape' and 'The Fox has fled' or 'The boss is beaten'
+    local opts = {}
+    for _, k in ipairs(D.BOSS_RELICS) do opts[#opts + 1] = k end
+    R.shuffle(X.rng, opts)
+    rw.boss_relics = { opts[1], opts[2], opts[3] }
+    rw.cards = card_offer(X, 'elite', owned(X, 'iron_gall_inkhorn') and 2 or 3)
+  else
+    local lr = D.LEAF[kind] or D.LEAF.skirmish
+    local leaf = rint(X, lr[1], lr[2])
+    X.leaf = X.leaf + leaf
+    rw.leaf = leaf
+    rw.title = kind == 'elite' and 'The elite falls' or 'Victory'
+    if kind == 'elite' then X.stats.elites = X.stats.elites + 1; rw.relic = relic_offer(X) end
+    if rint(X, 1, 100) <= X.vial_chance then
+      rw.vial = pick(X, D.VIAL_POOL)
+      X.vial_chance = math.max(10, X.vial_chance - 10)
+    else
+      X.vial_chance = math.min(90, X.vial_chance + 10)
+    end
+    rw.cards = card_offer(X, kind, owned(X, 'iron_gall_inkhorn') and 2 or 3)
+  end
+  X.reward = rw
+  X.fight = nil
+  X.phase = 'reward'
+end
+
+-- reward actions
+function Run.take_vial(X)
+  local rw = X.reward
+  if not rw.vial or #X.vials >= D.VIAL_SLOTS then return false end
+  X.vials[#X.vials + 1] = rw.vial
+  rw.vial = nil
+  return true
+end
+function Run.take_relic(X)
+  local rw = X.reward
+  if not rw.relic then return false end
+  give_relic(X, rw.relic)
+  rw.relic = nil
+  return true
+end
+function Run.take_card(X, i)
+  local rw = X.reward
+  if rw.card_taken or not rw.cards or not rw.cards[i] then return false end
+  Run.add_card(X, rw.cards[i])
+  rw.card_taken = true
+  return true
+end
+function Run.take_boss_relic(X, i)
+  local rw = X.reward
+  if not rw.boss_relics or rw.boss_taken then return false end
+  give_relic(X, rw.boss_relics[i])
+  rw.boss_taken = true
+  return true
+end
+function Run.finish_reward(X)
+  local was_boss = X.reward and X.reward.kind == 'boss'
+  X.reward = nil
+  X.event = nil
+  if was_boss then X.phase = 'cleared' else X.phase = 'map' end
+end
+
+------------------------------------------------------------------ entering a node
+function Run.enter(X, id)
+  if not Run.reachable(X)[id] then return false end
+  X.at = id
+  if id == 'boss' then
+    X.floor = FLOORS + 1
+    fight(X, { false, X.boss, false }, 'boss', D.FOES[X.boss].name)
+    return true
+  end
+  local n = X.map.nodes[id]
+  X.floor = n.f
+  local t = n.t
+  if t == 'S' then skirmish(X, n.f)
+  elseif t == 'E' then
+    local i = X.last_elite % #D.ELITES + 1
+    if X.last_elite == 0 then i = rint(X, 1, #D.ELITES) end
+    X.last_elite = i
+    fight(X, D.ELITES[i].foes, 'elite', D.ELITES[i].name)
+  elseif t == 'N' then Run.start_event(X)
+  elseif t == 'C' then X.phase = 'candle'; X.candle = { done = false }
+  elseif t == 'P' then Run.open_shop(X)
+  elseif t == 'T' then
+    local k = relic_offer(X)
+    X.chest = { relic = k, leaf = k == nil and 50 or nil, taken = false }
+    X.phase = 'chest'
+  end
+  return true
+end
+
+function Run.take_chest(X)
+  local ch = X.chest
+  if ch.taken then return false end
+  if ch.relic then give_relic(X, ch.relic) else X.leaf = X.leaf + (ch.leaf or 0) end
+  ch.taken = true
+  return true
+end
+
+------------------------------------------------------------------ the Candle
+function Run.rest(X)
+  if X.candle.done or X.no_rest then return 0 end
+  X.candle.done = true
+  return Run.heal(X, X.max * 3 // 10)
+end
+
+function Run.revise(X, i)
+  local c = X.deck[i]
+  if not c or not D.can_revise(c) then return false end
+  c.up = true
+  return true
+end
+
+------------------------------------------------------------------ the Pedlar
+local function price(X, base) return base + rint(X, -base // 10, base // 10) end
+
+function Run.open_shop(X)
+  local shop = { cards = {}, relics = {}, vials = {}, removal = 75 + 25 * X.removals, removed = false }
+  local inks = { D.HERO.ink, D.HERO.ink, D.SECOND, D.SECOND, 'neu' }
+  local seen = {}
+  for _, ink in ipairs(inks) do
+    local key
+    for _try = 1, 20 do
+      local rar = roll_rarity(X, D.ODDS.skirmish)
+      local pool = card_pool(rar, ink)
+      if #pool == 0 then pool = card_pool('c', ink) end
+      if #pool == 0 then pool = card_pool('u', ink) end
+      key = pick(X, pool)
+      if not seen[key] then break end
+    end
+    seen[key] = true
+    shop.cards[#shop.cards + 1] = { key = key, price = price(X, D.CARD_PRICE[D.CARDS[key].rar]), sold = false }
+  end
+  local sale = rint(X, 1, #shop.cards)
+  shop.cards[sale].price = shop.cards[sale].price // 2
+  shop.cards[sale].sale = true
+  local free = {}
+  for _, k in ipairs(D.RELIC_POOL) do if not owned(X, k) then free[#free + 1] = k end end
+  R.shuffle(X.rng, free)
+  for i = 1, math.min(3, #free) do
+    shop.relics[#shop.relics + 1] = { key = free[i], price = price(X, D.RELIC_PRICE[D.RELICS[free[i]].rar]), sold = false }
+  end
+  for _ = 1, 3 do shop.vials[#shop.vials + 1] = { key = pick(X, D.VIAL_POOL), price = price(X, D.VIAL_PRICE), sold = false } end
+  X.shop = shop
+  X.phase = 'pedlar'
+end
+
+-- kind: 'cards' | 'relics' | 'vials'; returns ok, reason
+function Run.buy(X, kind, i)
+  local item = X.shop[kind][i]
+  if not item or item.sold then return false, 'Sold.' end
+  if X.leaf < item.price then return false, 'Not enough leaf.' end
+  if kind == 'vials' and #X.vials >= D.VIAL_SLOTS then return false, 'Your Vial slots are full.' end
+  X.leaf = X.leaf - item.price
+  item.sold = true
+  if kind == 'cards' then Run.add_card(X, item.key)
+  elseif kind == 'relics' then give_relic(X, item.key)
+  else X.vials[#X.vials + 1] = item.key end
+  return true
+end
+
+function Run.remove_card(X, i)
+  if not X.deck[i] then return false end
+  table.remove(X.deck, i)
+  return true
+end
+
+function Run.buy_removal(X, i)
+  local shop = X.shop
+  if shop.removed then return false, 'The Pedlar removes one card a visit.' end
+  if X.leaf < shop.removal then return false, 'Not enough leaf.' end
+  if not X.deck[i] then return false end
+  X.leaf = X.leaf - shop.removal
+  table.remove(X.deck, i)
+  shop.removed = true
+  X.removals = X.removals + 1
+  return true
+end
+
+function Run.leave(X)
+  X.phase = 'map'
+  X.shop, X.candle, X.chest, X.event = nil, nil, nil, nil
+end
+
+------------------------------------------------------------------ Marginal Notes
+function Run.start_event(X)
+  local list = {}
+  for _, k in ipairs(D.EVENT_POOL) do if not X.seen[k] then list[#list + 1] = k end end
+  if #list == 0 then for _, k in ipairs(D.EVENT_POOL) do list[#list + 1] = k end end
+  local k = pick(X, list)
+  X.seen[k] = true
+  X.event = { key = k, stage = 'choose' }
+  X.phase = 'event'
+end
+
+local function revisable(X)
+  local out = {}
+  for i, c in ipairs(X.deck) do if D.can_revise(c) then out[#out + 1] = i end end
+  return out
+end
+Run.revisable = revisable
+
+-- whether a choice can be taken now, and why not
+function Run.choice_ok(X, action)
+  if action == 'spring_dip' then
+    if X.hp <= 8 then return false, 'Too weak to lose 8 health.' end
+    if #revisable(X) == 0 then return false, 'No card to Revise.' end
+  elseif action == 'spring_vial' then
+    if #X.vials >= D.VIAL_SLOTS then return false, 'Your Vial slots are full.' end
+  elseif action == 'misprint_two' then
+    if #X.deck < 2 then return false, 'Not enough cards.' end
+  elseif action == 'margin_add' then
+    if #X.deck <= 5 or X.max <= 10 then return false, 'Your deck is too thin.' end
+  end
+  return true
+end
+
+-- carry out a choice; sets X.event.result (text), or X.event.pick for a deck choice, or a fight
+function Run.choose(X, action)
+  local ev = X.event
+  local ok = Run.choice_ok(X, action)
+  if not ok then return false end
+  if action == 'leave' then ev.stage = 'result'; ev.result = 'You walk on.'
+  elseif action == 'monk_wake' then
+    local list = revisable(X)
+    R.shuffle(X.rng, list)
+    local names = {}
+    for i = 1, math.min(2, #list) do
+      local c = X.deck[list[i]]; c.up = true; names[#names + 1] = D.card_name(c)
+    end
+    ev.stage = 'result'
+    ev.result = #names > 0 and ('He blinks, takes your cards and returns them improved: ' .. table.concat(names, ' and ') .. '.')
+      or 'He blinks at your cards and finds nothing to improve.'
+  elseif action == 'monk_rob' then
+    X.leaf = X.leaf + 40
+    Run.add_card(X, 'regret')
+    ev.stage = 'result'; ev.result = 'You take 40 leaf. The weight of it settles into your deck as a Regret.'
+  elseif action == 'duel' then
+    local deck = {}
+    for _, c in ipairs(X.deck) do
+      for _, s in ipairs(D.STARTER) do if c.key == s then deck[#deck + 1] = c; break end end
+    end
+    if #deck == 0 then deck = { { key = 'strike' }, { key = 'parry' } } end
+    ev.stage = 'fight'
+    fight(X, { false, 'margin_snail', false }, 'duel', 'A Snail Duel', deck)
+  elseif action == 'misprint_one' then ev.stage = 'pick'; ev.pick = { why = 'misprint_one', count = 1, chosen = {} }
+  elseif action == 'misprint_two' then ev.stage = 'pick'; ev.pick = { why = 'misprint_two', count = 2, chosen = {} }
+  elseif action == 'spring_drink' then
+    X.max = X.max + 6; X.hp = X.hp + 6
+    ev.stage = 'result'; ev.result = 'The ink is cold and tastes of iron. Your maximum health rises by 6.'
+  elseif action == 'spring_dip' then ev.stage = 'pick'; ev.pick = { why = 'dip', count = 1, chosen = {} }
+  elseif action == 'spring_vial' then
+    local v = pick(X, D.VIAL_POOL)
+    X.vials[#X.vials + 1] = v
+    ev.stage = 'result'; ev.result = 'You fill a ' .. D.VIALS[v].name .. '.'
+  elseif action == 'cage' then
+    local key = pick(X, { 'hedgehog', 'hart', 'old_oak' })
+    Run.add_card(X, key)
+    ev.stage = 'result'; ev.result = 'A ' .. D.CARDS[key].name .. ' steps out of the cage and follows you.'
+  elseif action == 'margin_read' then
+    local h = Run.heal(X, 10)
+    ev.stage = 'result'; ev.result = D.LORE .. ' (You heal ' .. h .. '.)'
+  elseif action == 'margin_add' then ev.stage = 'pick'; ev.pick = { why = 'remove', count = 1, chosen = {} }
+  end
+  return true
+end
+
+-- the cards a deck choice may take
+function Run.pick_ok(X, why, i)
+  local c = X.deck[i]
+  if not c then return false end
+  if why == 'dip' or why == 'revise' then return D.can_revise(c) end
+  return true
+end
+
+-- finish an event deck choice with the chosen deck indexes
+function Run.finish_pick(X)
+  local ev = X.event
+  local p = ev.pick
+  local idx = {}
+  for i in pairs(p.chosen) do idx[#idx + 1] = i end
+  table.sort(idx, function(a, b) return a > b end)
+  if #idx < p.count then return false end
+  local names = {}
+  if p.why == 'misprint_one' then
+    local c = X.deck[idx[1]]
+    local ink = D.CARDS[c.key].ink
+    local pool = {}
+    for _, k in ipairs(D.POOL) do if D.CARDS[k].ink == ink and k ~= c.key then pool[#pool + 1] = k end end
+    if #pool == 0 then pool = card_pool('c') end
+    local nk = pick(X, pool)
+    names[1] = D.card_name(c)
+    X.deck[idx[1]] = { key = nk, up = false }
+    ev.result = 'The ' .. names[1] .. ' comes back as ' .. D.CARDS[nk].name .. '.'
+  elseif p.why == 'misprint_two' then
+    local pool = {}
+    for _, k in ipairs(D.POOL) do if D.CARDS[k].ink == 'neu' then pool[#pool + 1] = k end end
+    local got = {}
+    for _, i in ipairs(idx) do
+      local nk = pick(X, pool)
+      got[#got + 1] = D.CARDS[nk].name
+      X.deck[i] = { key = nk, up = false }
+    end
+    ev.result = 'Two cards come back as ' .. table.concat(got, ' and ') .. '.'
+  elseif p.why == 'dip' then
+    X.hp = X.hp - 8
+    local c = X.deck[idx[1]]
+    c.up = true
+    ev.result = 'The quill bites. ' .. D.card_name(c) .. ' is Revised. You lose 8 health.'
+  elseif p.why == 'remove' then
+    local c = table.remove(X.deck, idx[1])
+    X.max = X.max - 5
+    X.hp = math.min(X.hp, X.max)
+    ev.result = 'You strike out ' .. D.card_name(c) .. '. Your maximum health falls by 5.'
+  end
+  ev.pick = nil
+  ev.stage = 'result'
+  return true
+end
+
+-- after an event fight (the duel) the reward screen leads back to the map
+function Run.event_fight_done(X) X.event = nil end
+
+------------------------------------------------------------------ the end of the run
+function Run.summary(X)
+  local s = X.stats
+  return {
+    'Floor reached: ' .. math.min(X.floor, FLOORS + 1) .. ' of ' .. (FLOORS + 1),
+    'Fights won: ' .. (s.fights - (X.phase == 'dead' and 1 or 0)) .. ', elites: ' .. s.elites,
+    'Turns taken: ' .. s.turns,
+    'Deck: ' .. #X.deck .. ' cards, ' .. #X.relics .. (#X.relics == 1 and ' relic' or ' relics'),
+    'Health: ' .. X.hp .. ' of ' .. X.max .. ', leaf: ' .. X.leaf,
+  }
+end
+
+return Run

@@ -5,6 +5,37 @@ the patterns #hatch and #xhatch that make_sprites.py defines; all hatching is at
 G = '<g fill="#fff" stroke="#000" stroke-width="%s" stroke-linejoin="round" stroke-linecap="round">%s</g>'
 
 ART = {
+ 'hedge_knight': ('0 0 100 100', G % (2.4,
+   '<path d="M28 96L30 56Q50 46 70 56L72 96Z" fill="url(#hatch)"></path><path d="M36 54Q34 22 50 20Q66 22 64 54Z"></path>'
+   '<path d="M40 38H60M50 38V54" fill="none"></path><path d="M44 20L50 6L56 20" fill="none"></path>'
+   '<path d="M78 90L86 20L90 22L84 92Z"></path><path d="M74 62H92" fill="none"></path>'
+   '<path d="M14 54L30 50L30 76Q22 84 14 76Z" fill="url(#xhatch)"></path>')),
+ 'snail_squire': ('0 0 100 100', G % (2.4,
+   '<path d="M6 86Q8 76 22 74L82 72Q96 72 96 82Q96 90 84 90L10 92Q4 92 6 86Z"></path>'
+   '<circle cx="60" cy="50" r="24"></circle><path d="M60 26A24 24 0 0 1 60 74A18 24 0 0 0 60 26Z" fill="url(#hatch)" stroke="none"></path>'
+   '<path d="M16 76Q10 58 18 48Q26 42 30 52Q32 62 30 74"></path><path d="M16 46L12 34M24 46L26 36" fill="none"></path>'
+   '<path d="M84 40L84 18L94 28L84 40Z"></path>')),
+ 'green_man': ('0 0 100 100', G % (2.4,
+   '<path d="M50 10Q78 6 86 34Q94 60 76 80Q62 94 50 90Q38 94 24 80Q6 60 14 34Q22 6 50 10Z" fill="url(#hatch)"></path>'
+   '<ellipse cx="50" cy="52" rx="22" ry="26"></ellipse><path d="M38 46Q42 42 46 46M54 46Q58 42 62 46" fill="none"></path>'
+   '<path d="M50 50V60M42 68Q50 74 58 68" fill="none"></path>'
+   '<path d="M18 28Q28 16 34 28Q26 34 18 28ZM66 22Q76 10 84 22Q74 30 66 22ZM14 62Q22 54 30 64Q20 70 14 62ZM72 66Q80 58 88 66Q80 74 72 66Z"></path>')),
+ 'sapling': ('0 0 100 100', G % (2.4,
+   '<path d="M46 96Q48 70 50 50Q52 70 54 96Z"></path><path d="M50 62Q30 60 22 40Q42 38 50 62ZM50 50Q70 48 78 28Q58 26 50 50Z" fill="url(#hatch)"></path>'
+   '<path d="M36 96Q50 90 64 96" fill="none"></path>')),
+ 'gargoyle': ('0 0 100 60', G % (2.2,
+   '<path d="M30 56L34 28Q50 18 66 28L70 56Z" fill="url(#hatch)"></path><path d="M34 30L20 10L40 22M66 30L80 10L60 22" fill="none"></path>'
+   '<path d="M42 36L46 40M58 36L54 40M44 48Q50 44 56 48" fill="none"></path><path d="M30 44L10 38L16 52M70 44L90 38L84 52" fill="none"></path>')),
+ 'drake': ('0 0 100 60', G % (2.2,
+   '<path d="M8 50Q24 26 44 34L64 24L80 30L70 38Q60 36 52 44Q36 56 8 50Z" fill="url(#hatch)"></path>'
+   '<path d="M64 24L74 12L70 28" fill="none"></path><circle cx="72" cy="30" r="1.6" fill="#000"></circle>'
+   '<path d="M30 34L38 14L46 34" fill="none"></path><path d="M80 30L92 32L82 36" fill="none"></path>')),
+ 'redraft': ('0 0 100 60', G % (2.2,
+   '<path d="M20 8H64L80 24V54H20Z"></path><path d="M64 8V24H80" fill="none"></path>'
+   '<path d="M28 24H54M28 32H70M28 40H60" fill="none" stroke-dasharray="4 3"></path><path d="M26 20L74 50" fill="none" stroke-width="3.4"></path>')),
+ 'regret': ('0 0 100 60', G % (2.2,
+   '<path d="M30 6Q22 30 34 54L52 54Q42 30 50 6Z" fill="url(#hatch)"></path><path d="M60 14Q70 26 62 40Q58 48 66 54" fill="none"></path>'
+   '<circle cx="72" cy="22" r="3"></circle><circle cx="78" cy="38" r="2" fill="#000"></circle>')),
  'margin_snail': ('0 0 100 100', G % (2.6,
    '<path d="M6 84Q8 74 22 72L80 70Q96 70 96 80Q96 88 84 88L10 90Q4 90 6 84Z"></path>'
    '<path d="M18 44L12 30M26 42L28 28" fill="none"></path><circle cx="12" cy="28" r="3.5"></circle><circle cx="28" cy="26" r="3.5"></circle>'

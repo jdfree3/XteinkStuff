@@ -1,9 +1,9 @@
 {
   "app_id": "marginalia",
   "display_name": "Marginalia",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "Josh",
-  "description": "A roguelike deckbuilder set in the margins of an unfinished book. Milestone 1: combat.",
+  "description": "A roguelike deckbuilder set in the margins of an unfinished book. Combat and boss practice fights.",
   "entry": "index.lua",
   "api": "2.26",
   "permissions": []

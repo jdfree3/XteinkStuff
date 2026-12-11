@@ -9,7 +9,7 @@ local D = require('data')
 local R = require('rng')
 
 local U = {}
-local VERSION = '0.1.1'
+local VERSION = (function() local ok, v = pcall(require, 'version'); return ok and v or '?' end)()
 local W, H = 480, 800
 
 -- app state
@@ -111,13 +111,25 @@ local function new_deck()
   return deck
 end
 
+-- the list of practice fights: bosses first, then elites, then skirmishes
+local function fight_list()
+  local out = {}
+  for _, k in ipairs(D.BOSSES) do out[#out + 1] = { name = D.FOES[k].name, foes = { false, k, false }, kind = 'boss' } end
+  for _, e in ipairs(D.ELITES) do out[#out + 1] = { name = e.name, foes = e.foes, kind = 'elite' } end
+  for _, e in ipairs(D.ENCOUNTERS) do out[#out + 1] = { name = e.name, foes = e.foes, kind = 'skirmish' } end
+  return out
+end
+
 local function start_fight(enc)
   S.seed = (S.seed * 48271 + (U.clock() % 9973)) % 2147483647
   if S.seed <= 0 then S.seed = 17 end
   S.deck = new_deck()
-  S.enc = enc or R.int(R.new(S.seed), 1, #D.ENCOUNTERS)
-  S.fight = C.new(S.deck, S.enc, S.seed)
+  local list = fight_list()
+  local e = list[enc or (#D.BOSSES + #D.ELITES + R.int(R.new(S.seed), 1, #D.ENCOUNTERS))]
+  S.enc = e.name
+  S.fight = C.new({ deck = S.deck, foes = e.foes, seed = S.seed, kind = e.kind, name = e.name })
   S.sel, S.view = nil, nil
+  if e.kind == 'boss' then S.view = { kind = 'foe', lane = 2 } end   -- the boss portrait opens the fight
   S.screen = 'combat'
 end
 U.start_fight = start_fight
@@ -139,27 +151,35 @@ local function draw_title()
   button(90, 486, 300, 58, 'Practice Fight', function() start_fight(nil) end, true)
   button(90, 554, 300, 46, 'Choose Encounter', function() S.screen = 'encounters' end)
   button(90, 610, 300, 46, 'Device Test', function() S.screen = 'test' end)
-  center(0, W, 672, 'Milestone 1 · version ' .. VERSION, 18)
-  center(0, W, 694, 'Sir Escargot with Gilt and Verdigris cards', 18)
+  center(0, W, 672, 'Sir Escargot with Gilt and Verdigris cards', 18)
+  local vs = 'Version ' .. VERSION
+  text(W - 44 - L.width(vs, 18), H - 62, vs, 18)
 end
 
 local function draw_encounters()
+  local list = fight_list()
+  local per = 7
+  local pages = (#list + per - 1) // per
+  S.encpage = math.min(S.encpage or 1, pages)
   center(0, W, 24, 'Choose an encounter', 25)
   L.sprite('rule300', 90, 56)
-  local y = 86
-  for i, e in ipairs(D.ENCOUNTERS) do
+  local y = 80
+  for i = (S.encpage - 1) * per + 1, math.min(#list, S.encpage * per) do
+    local e = list[i]
     local names = {}
     for l = 1, 3 do if e.foes[l] then names[#names + 1] = D.FOES[e.foes[l]].name end end
     local yy = y
-    vec(function(gg) V.rect(gg, 30, yy, 420, 74, 2) end)
+    vec(function(gg) V.rect(gg, 30, yy, 420, 74, e.kind == 'boss' and 3 or 2) end)
     text(46, y + 10, e.name, 25)
-    text(46, y + 42, table.concat(names, ', '), 18)
+    text(46, y + 42, e.kind == 'boss' and 'Volume I boss' or ((e.kind == 'elite' and 'Elite. ' or '') .. table.concat(names, ', ')), 18)
     local idx = i
     hit(30, y, 420, 74, function() start_fight(idx) end)
     y = y + 84
   end
-  center(0, W, y + 6, 'Your deck: the starter cards plus 6 random cards.', 18)
-  button(90, 720, 300, 50, 'Back', function() S.screen = 'title' end)
+  center(0, W, 676, 'Page ' .. S.encpage .. ' of ' .. pages .. '. Your deck: starter cards plus 6 random.', 18)
+  if S.encpage > 1 then button(30, 710, 130, 50, 'Prev', function() S.encpage = S.encpage - 1 end) end
+  button(170, 710, 140, 50, 'Back', function() S.screen = 'title' end)
+  if S.encpage < pages then button(320, 710, 130, 50, 'Next', function() S.encpage = S.encpage + 1 end) end
 end
 
 ------------------------------------------------------------------ combat pieces
@@ -408,10 +428,12 @@ local function draw_combat()
       local f = F.foes[v.lane]
       if not f then S.view = nil else
         center(0, W, 60, f.name, 32)
-        L.sprite('foe_' .. f.key, 198, 110)
-        center(0, W, 206, f.hp .. ' of ' .. f.max .. ' health', 20)
+        local big = f.boss and L.has_sprite('bossbig_' .. f.key)
+        if big then L.sprite('bossbig_' .. f.key, 130, 100) else L.sprite('foe_' .. f.key, 198, 110) end
+        local ty = big and 326 or 206
+        center(0, W, ty, f.hp .. ' of ' .. f.max .. ' health', 20)
         local _, _, desc = C.intent(f)
-        local y = 250
+        local y = ty + 44
         local lines = { '*Next:* ' .. desc .. '.' }
         if f.block > 0 then lines[#lines + 1] = '*Block ' .. f.block .. ':* the next ' .. f.block .. ' damage to it is blocked. Block ends when its turn starts.' end
         if f.faded > 0 then lines[#lines + 1] = '*Faded:* it deals 25 percent less damage.' end
@@ -444,8 +466,13 @@ local function draw_combat()
     if f then
       local ic, t = C.intent(f)
       badge_row(x0, 38, ic, t, foe_chips(f))
-      L.sprite('foe_' .. f.key, x0 + 38, 70)
-      center(x0, 160, 155, f.name, 20)
+      if f.boss and L.has_sprite('boss_' .. f.key) then
+        L.sprite('boss_' .. f.key, x0 + 32, 62)
+        center(x0, 160, 158, D.FOES[f.key].short or f.name, 20)
+      else
+        L.sprite('foe_' .. f.key, x0 + 38, 70)
+        center(x0, 160, 155, f.name, 20)
+      end
       hp_row(x0, 186, math.max(0, f.hp), f.max, f.block)
       local lane = l
       if tg and tkind == 'foe' and tg[l] then

@@ -69,6 +69,10 @@ def main():
         raise SystemExit('expected %s/app/manifest.json' % proj)
     shutil.rmtree(build, ignore_errors=True)
     shutil.copytree(app, build)
+    # every app can show its manifest version: require('version') returns it as a string
+    mf0 = json.load(open(os.path.join(app, 'manifest.json')))
+    if os.path.isdir(os.path.join(build, 'src')):
+        open(os.path.join(build, 'src', 'version.lua'), 'w').write("return '%s'\n" % mf0.get('version', '?'))
     pre = os.path.join(proj, 'prebuild.py')
     if os.path.exists(pre):
         subprocess.run([sys.executable, pre, build], check=True)

@@ -23,7 +23,7 @@ function on_draw(c, gg)
     pcall(function()
       gg:rect(0, 760, 480, 40, { fill = true, color = 0 })
       gg:rect(0, 760, 480, 40, { line_width = 1 })
-      gg:text(6, 768, 'ERR ' .. ERR:sub(1, 60), { font = ctx.fonts.small })
+      gg:text(6, 768, 'ERR ' .. ERR:sub(1, 200), { font = ctx.fonts.small })
     end)
   end
 end
@@ -79,5 +79,5 @@ function on_leave() end
 
 -- test hook: only the PC harness sets __TEST, never the device
 if rawget(_G, '__TEST') then
-  __TEST.api = { U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer') }
+  __TEST.api = { err = function() return ERR end, U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer') }
 end
