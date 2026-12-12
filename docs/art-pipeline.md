@@ -118,6 +118,10 @@ mockups (Foe pages board, and the Pipe Monkey, Creeping Vine and Inkling lanes o
 four tone: lane size 84 px for commons and 72 by 96 for elites, large portrait 220 px wide.
 `tools/foe_art_clean.py` and `tools/foe_art_prep.py` make them. Not in the game yet. Four tone lanes are
 decided (see above). Open points: the Green Man turns into a dark smudge at lane size, and the fine grass
-and paper texture may turn to noise on the panel. Size warning: a 220 px four tone portrait is about 16 KB
-as base64, so 21 foes would add roughly 340 KB and the code limit is 512 KB (0.1.4 is at 431 KB). Ship the
-large portraits as data files in `data/`, not as Lua modules, or the build will not fit.
+and paper texture may turn to noise on the panel. Size: a 220 px four tone portrait is about 16 KB
+as base64 Lua, so the roster would not fit the 512 KB code limit (0.1.4 is at 431 KB). Decided plan for the
+next build: zlib compress the 2 bit pixels, base64 them into uniform line text files in `app/data/`, and
+decode on demand with `ctx.package`, `ctx.base64` and `ctx.zlib:decompress`. Measured for the 14 foe
+engravings: large portraits 248 KB as code versus about 121 KB compressed in data, lane sprites 32 KB versus
+about 19 KB. Full resolution is kept; 160 px large portraits are the fallback. `ctx.package` and `ctx.zlib`
+are not yet confirmed on the device, so test one portrait first (see the Marginalia README, Next build).

@@ -60,9 +60,23 @@ Lane sprites and large portraits are both four tone (the Blot stays 1 bit).
    portraits and the heroes: 96 px bosses, 84 px commons, 72 by 96 px elites; the Blot stays 1 bit.
    Use the 14 engravings in `art/foes/` for the commons and elites (prep scripts `tools/foe_art_clean.py`
    and `tools/foe_art_prep.py`), replacing the vector placeholders; the Snail Squire has no engraving yet.
-   Budget: lane sprites are pictures, so each takes an image slot (8 decoded at once), and 21 large
-   portraits as base64 Lua would blow the 512 KB code limit, so put them in `data/` files. Check the Green
-   Man at lane size and the panel dithering of the fine texture on the device.
+   Lane sprites are pictures, so each takes an image slot (8 decoded at once). Check the Green Man at
+   lane size and the panel dithering of the fine texture on the device.
+3. **Store picture art in the data section, zlib compressed, at full resolution.** Four tone art as
+   base64 Lua does not fit the 512 KB code limit (the 14 foe portraits alone are 248 KB that way). Plan:
+   * The prebuild packs each picture's 2 bit pixels, compresses them with zlib, base64 encodes the result
+     and writes it to a text file in `app/data/` as uniform lines (for example `art_large.txt` and
+     `art_lane.txt`), with a small index (name, first line, line count, width, height) kept in code.
+   * At draw time the app reads the lines with `ctx.package`, joins them, runs `ctx.base64` then
+     `ctx.zlib:decompress`, builds the BMP and caches it; drop the cache when it leaves the screen, to
+     stay within 8 decoded images.
+   * Measured: 14 large portraits about 121 KB, 14 lane sprites about 19 KB, none of it in code. Also
+     move the hero art (`artdata.lua`) and boss art (`bossart.lua`, `bossdata.lua`) the same way to free
+     code space for milestone 2.
+   * First, prove it with one portrait on the device: that `ctx.package` reads the file, that
+     `ctx.zlib:decompress` works, and how long a decode takes. Then convert the roster.
+   * Fallback if the device path fails or decoding is too slow: large portraits at 160 px (about half
+     the size) and keep the lane sprites at their current sizes.
 2. **Resolve each character in a lane one at a time, with a 1.5 second delay between characters,** so every
    effect can be followed. After each character resolves, redraw to show its effects, then wait 1.5
    seconds. Replaces resolving a whole phase in one redraw. To settle while building: the order within a lane
