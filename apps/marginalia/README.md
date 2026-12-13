@@ -82,3 +82,8 @@ Lane sprites and large portraits are both four tone (the Blot stays 1 bit).
    seconds. Replaces resolving a whole phase in one redraw. To settle while building: the order within a lane
    (ally before foe, and whether the ally and foe phases stay separate), whether taps are ignored during the
    sequence or can skip the wait, and the e-ink refresh cost per step. Also in the design doc, Turn order.
+
+4. **Use the remaining engravings (all in `art/`, prepped in `art/prepped/`):** 24 foes, 14 allies and the five
+   ink icons, made by `tools/art_prep_batch.py`. Ally lane sprites are 62 by 58 four tone; the card pictures
+   are 92 px square, so the card art frame (168 by 92 today) needs a layout decision. Icons replace the vector
+   ink glyphs: 24 px 1 bit for chips, 36 to 96 px four tone for the title medallion and ink pages.

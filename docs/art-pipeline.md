@@ -125,3 +125,20 @@ decode on demand with `ctx.package`, `ctx.base64` and `ctx.zlib:decompress`. Mea
 engravings: large portraits 248 KB as code versus about 121 KB compressed in data, lane sprites 32 KB versus
 about 19 KB. Full resolution is kept; 160 px large portraits are the fallback. `ctx.package` and `ctx.zlib`
 are not yet confirmed on the device, so test one portrait first (see the Marginalia README, Next build).
+
+## Remaining engravings: Volume II and III foes, ally summons, ink icons (Dec 13 2026, mockups only)
+
+Twenty nine more engravings are in `apps/marginalia/art/foes/` (ten more: Sciapod, Manticore Cub, Cloister
+Shade, Leucrota, Drip, Strikethrough, Erratum, Ink Hound, The Unwritten, The Smear), `art/allies/`
+(Squire, Hedgehog, Paladin, Hart, Old Oak, Gilt Lion, Red Imp, Wasp, Grave Moth, Owl Scribe, Copyist, Book
+Worm, Gargoyle, Drake) and `art/icons/` (Sun for Gilt, Flame for Vermilion, Quill for Iron Gall, Leaf for
+Verdigris, Drop for Lampblack). `tools/art_prep_batch.py` makes the four tone files in `art/prepped/`
+(all 24 foes, 14 allies and 5 icons; the first 14 foes were made with `foe_art_prep.py`).
+
+Differences from the first sets: the paper is flattened to white (paper estimate divided out), printed
+frames are painted out by hand placed boxes, and each subject is auto cropped to its ink box so small
+subjects fill their slot. Sizes: foe lane 84 px (Leucrota 72 by 96), foe large 220 px wide (Leucrota 220 by
+296); ally lane 62 by 58 and ally card picture 92 square; icons 24 px 1 bit, 36, 48 and 96 px four tone.
+Not in the game yet. Notes: the Smear is a large black mass and will ghost, keep a white margin; the Unwritten
+is the word Deleatur, wide and small at lane size; card art frames are 168 by 92 in the current design and
+the new card pictures are square, so the card layout needs a decision.
