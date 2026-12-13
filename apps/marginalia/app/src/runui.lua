@@ -31,9 +31,7 @@ local NODE = {
 }
 RU.NODE = NODE
 
--- event pictures: Josh's engravings stand in for the event vignettes
-local EVPIC = { ev_monk = 'big_mad_abbot', ev_duel = 'big_margin_snail', ev_misprint = 'big_erratum',
-  ev_spring = 'icon96_drop', ev_cage = 'cardview_hedgehog', ev_margin = 'icon96_quill' }
+-- Marginal Notes have no pictures yet (Josh: no stand in art); they are text and choices only
 
 ------------------------------------------------------------------ the bar on every run page
 local function head(X)
@@ -355,14 +353,9 @@ local function draw_event(X)
   local E = D.EVENTS[ev.key]
   K.center(0, W, 38, 'Marginal Note', 18)
   K.center(0, W, 58, E.name, 25, true)
-  local y = 96
-  local pn = EVPIC[E.pic]
-  if pn and A.has(pn) and A.ok() then
-    local w, h = A.size(pn)
-    if h > 230 then h = h end
-    K.pic(pn, (W - w) // 2, y)
-    y = y + h + 10
-  end
+  local y = 104
+  L.sprite('rule300', 90, 90)
+  y = y + 18
   if ev.stage == 'choose' then
     y = y + K.rich(24, y, E.text, 18, 432, nil, 21) + 8
     for _, ch in ipairs(E.choices) do

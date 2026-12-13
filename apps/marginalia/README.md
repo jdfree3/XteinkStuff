@@ -10,6 +10,10 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.2.1
+
+* Marginal Notes show no picture (the 0.2.0 stand ins, such as the Mad Abbot for the Drowsy Monk, are gone).
+
 ## 0.2.0: milestone 2, a Volume I run
 
 * **Title:** Begin a Run (or Continue, with the saved run's floor and health), Practice Fight (the
@@ -33,8 +37,7 @@ device test page (grey ramps, font sizes, layer build time).
   each vignette or 60 by 44 engraving, `handpic_*`), so a full hand costs two images. The full card view
   shows the 136 px engraving. Spells keep their 1 bit vector art (no engravings exist for them).
 * The paper layer now frees the old layer before decoding the new one (one fewer image alive).
-* Event pictures reuse engravings for now: the Mad Abbot (monk), Margin Snail (duel), Erratum (misprint),
-  the Drop (spring), Hedgehog (cage), the Quill (margin).
+* Marginal Notes have no pictures yet (0.2.1: Josh asked for no stand in art); they are text and choices.
 * One hero and one second ink (Verdigris) as in milestone 1; hero select, second ink choice, Volumes II
   and III and meta progress are later milestones.
 
