@@ -12,6 +12,9 @@
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
 | Topple Buddies | `topple` | `apps/topple` | domino chain logic puzzle with buddy faces; 700 tables made on the PC; 0.2.2 (Dec 2026) |
 
+Icons: finished icons for every app but LED Probe are in `assets/icons` (see `docs/icon-style.md`); copy
+one into `app/icon.png` the next time an app is built.
+
 Packages Josh has installed are also kept on his laptop in `E:\XTApps`.
 
 When an app gets a repo, give it the project layout from `docs/workflow.md` (app/, scripts, a

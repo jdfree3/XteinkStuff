@@ -99,6 +99,18 @@ def main():
         print('lualint55: warnings only, the Lua 5.5 compile passed')
     else:
         print('lualint55: ok')
+    # icon style check (docs/icon-style.md): a warning, so older apps still build, but fix it when you touch the app
+    chk = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'check_icon.py')
+    mf0 = json.load(open(os.path.join(build, 'manifest.json')))
+    ic = subprocess.run([sys.executable, chk, os.path.join(app, 'icon.png')], capture_output=True, text=True)
+    if ic.returncode != 0:
+        print('WARNING: icon.png does not follow docs/icon-style.md:')
+        print(ic.stdout.strip())
+        ready = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'icons', mf0['app_id'] + '.png')
+        if os.path.exists(ready):
+            print('         a conforming icon exists: cp %s %s' % (os.path.relpath(ready), os.path.join(app, 'icon.png')))
+    else:
+        print('icon style check: ok')
     if a.no_pack:
         return
     mf = json.load(open(os.path.join(build, 'manifest.json')))

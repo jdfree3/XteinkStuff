@@ -138,7 +138,9 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 ## Icons
 
 * `app/icon.png` is packed into the package's icon slot as **1 bit, dark pixels black**, scaled to
-  the grid slot and clipped to rounded corners. Josh wants **no border** around icons.
+  the grid slot and clipped to rounded corners. Josh wants **no border** around icons, drawn in the thin line style of
+  `docs/icon-style.md` (finished icons in `assets/icons`). The launcher draws the rounded tile border
+  and a label cut to about nine characters itself; an app cannot change the drawer layout.
 
 ## Install and update
 

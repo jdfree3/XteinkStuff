@@ -32,7 +32,7 @@ A project folder looks like this:
 myapp/
   app/
     manifest.json       app_id, display_name, version, api, permissions (see below)
-    icon.png            1 bit, dark pixels black, no border (Josh's preference)
+    icon.png            96 x 96, 1 bit, no border, thin line style: see docs/icon-style.md (copy from assets/icons)
     src/main.lua        entry: on_load, on_draw, on_input, on_leave
     src/other.lua       modules, loaded with require('other')
     data/*.txt|tsv|csv  optional bulk data, read on the device through ctx.data
