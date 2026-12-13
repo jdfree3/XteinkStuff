@@ -49,7 +49,9 @@ for l=1,3 do if F.allies[l] then F.allies[l].wet=false end end
 S.sel=1
 ''')
 shot('combat_open_lane')      # Gilt Lion selected: the middle lane prompt splits the ally strips
-h.L.execute('__TEST.api.S.sel=nil; __TEST.api.S.view={kind="card",card={id=1,key="gilt_lion"}}'); shot('cardview_ally')
+h.L.execute('__TEST.api.S.sel=nil'); shot('plan_arrows')
+h.L.execute('local F=__TEST.api.S.fight; __TEST.api.C.play(F,1,2)'); shot('wet_ally')   # Gilt Lion played: waits
+h.L.execute('__TEST.api.S.view={kind="card",card={id=1,key="gilt_lion"}}'); shot('cardview_ally')
 h.L.execute('__TEST.api.S.view={kind="foe",lane=1}'); shot('foe_view')
 h.L.execute('__TEST.api.S.view=nil')
 shot('combat')
@@ -63,12 +65,17 @@ while True:
     print('step %d: %s | %s' % (k, res, h.L.eval('__TEST.api.S.fight.log[#__TEST.api.S.fight.log]')))
     shot('step%02d' % k)
     if res is None or k > 12: break
+    if h.L.eval('__TEST.api.S.fight.res.summary ~= nil'):
+        h.tap(240, 600); continue                 # the summary waits for a tap
     fired = h.run_timers()
     assert fired == 1, fired
 print('turn after the steps:', S.fight.turn, 'hand', len(list(S.fight.hand.values())))
+shot('after_turn')
+h.L.execute('__TEST.api.S.view={kind="lastturn"}'); shot('lastturn')
+h.L.execute('__TEST.api.S.view=nil')
 
 # a tap skips the wait; a stale timer does nothing
-h.tap(400, 432); h.draw()
+h.draw(); h.tap(400, 432); h.draw()
 n0 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')
 h.tap(100, 600); h.draw()
 n1 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')

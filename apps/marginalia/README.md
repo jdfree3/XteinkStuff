@@ -10,6 +10,22 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.1.7: following the end of turn
+
+* **New allies wait:** an ally played this turn shows a "Next turn" chip and first strikes at the end of
+  your next turn (the rule is unchanged; the log line says so too).
+* **Plan arrows:** before End Turn (no card selected) arrows show who will hit whom, worked out by
+  running the end of turn on a copy: ally to foe up the left of the lane, foe to ally down the right,
+  foe to your hero down to the plate (dashed when long).
+* **Each step marks its targets:** a heavy arrow from the acting character to each one it hits, and the
+  target's name row shows the result ("6 damage", "All 4 blocked", "Blotted out", "Falls", "Block +5",
+  "Faded 2" on the hero, and so on).
+* **A large caption:** while the turn resolves, the hand area shows the phase (Your allies strike, Blot
+  on the foes, The foes act), this step's lines in bold and the turn so far.
+* **Turn summary:** when the steps finish, the hand area lists health before and after for everyone the
+  turn changed and waits for a tap. The Log button in the top bar reopens the whole last turn (health
+  changes and every event in order).
+
 ## 0.1.6: engravings everywhere, one character at a time
 
 * **Engravings, four tone, in the lanes:** commons 84 px, elites 72 x 96, bosses 96 px (the Blot
@@ -84,14 +100,13 @@ Leviathan Initial: crop to a wide 3:2 shape that keeps the head and coils, sized
 fills (320 px wide); fallback is the square portrait across both lanes with plain paper either side.
 Lane sprites and large portraits are both four tone (the Blot stays 1 bit).
 
-## To check on the device (0.1.6)
+## To check on the device (0.1.6 and 0.1.7)
 
-1. The Device Test page: "Picture data: ok, seek works" and the read time. If it says read from
-   the top, seeking a record file does not work on the device and late pictures load slowly.
+1. Done (Dec 13): picture data ok, seek works, about 273 ms per picture read, timer present.
 2. The lanes: whether the four tone strips look right next to the 1 bit paper layer, the Green Man
    at lane size, fine texture turning to noise, the Smear and the Lampblack drop ghosting.
-3. End Turn: whether the 1.5 s steps arrive on their own (Timer: ctx:after) and the redraw time of
-   each step.
+3. End Turn: whether the 1.5 s steps arrive on their own (the timer exists: Device Test, Dec 13) and
+   whether the arrows and captions are easy to follow on the panel.
 4. Whether a combat frame with 4 strip pictures and the title with 5 icons stay within the image limit.
 
 ## Open points

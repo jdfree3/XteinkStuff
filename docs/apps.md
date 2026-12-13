@@ -11,7 +11,7 @@
 | Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer |
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
 | Topple Buddies | `topple` | `apps/topple` | domino chain logic puzzle with buddy faces; 700 tables made on the PC; 0.2.2 (Dec 2026) |
-| Marginalia | `marginalia` | `apps/marginalia` | roguelike deckbuilder; design in the Claude Doc "Marginalia: game design document"; IM Fell text via a 1 bit paper layer; book cover title screen; 0.1.6 (Dec 2026): Josh's engravings in four tone for all lanes, foe portraits, ally card pictures and the medallion, read from the package data section (`data/art.txt`); End Turn resolves one character at a time with 1.5 s between them; gallery of all engravings on the Device Test page |
+| Marginalia | `marginalia` | `apps/marginalia` | roguelike deckbuilder; design in the Claude Doc "Marginalia: game design document"; IM Fell text via a 1 bit paper layer; book cover title screen; 0.1.6 (Dec 2026): Josh's engravings in four tone for all lanes, foe portraits, ally card pictures and the medallion, read from the package data section (`data/art.txt`); End Turn resolves one character at a time with 1.5 s between them; gallery of all engravings on the Device Test page; 0.1.7: plan arrows, target results, a large step caption, a turn summary and a Log view of the last turn |
 
 Packages Josh has installed are also kept on his laptop in `E:\XTApps`.
 

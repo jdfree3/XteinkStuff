@@ -148,6 +148,10 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   with it every 200 ms); call `ctx:invalidate()` inside `fn` to redraw.
 * `ctx.package:open_text(name, { max_line_bytes = 512 })` with `read_line()`, `seek(bytes)` and
   `close()` reads a data file; seeking a record file to N * stride works (Topple Buddies).
+* **Confirmed on Marginalia 0.1.6 (Dec 13 2026, Device Test page photo):** a 770 KB record file in the
+  data section reads; seeking to N * 402 works; reading and base64 decoding one 72 px four tone picture
+  took about 273 ms; `ctx:after` is present; the title (5 pictures) and the test page had no refused
+  images. The 480 x 800 paper layer built in about 335 ms.
 
 ## Icons
 

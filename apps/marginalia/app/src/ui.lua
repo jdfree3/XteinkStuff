@@ -154,8 +154,13 @@ U.err = nil
 local function advance()
   local F = S.fight
   if not F or not F.res then return end
-  F.res.n = (F.res.n or 0) + 1
-  if not C.step(F) then C.finish(F) end
+  local r = F.res
+  if r.summary then C.finish(F) return end
+  r.n = (r.n or 0) + 1
+  if not C.step(F) then
+    if F.over then C.finish(F)
+    else r.summary = C.summary(F); r.act = nil; r.fx = {} end     -- wait for a tap on the summary
+  end
 end
 U.advance = advance
 
@@ -169,7 +174,7 @@ end
 -- after a frame that shows a step: ask for the next one RES_MS later (once per step)
 local function arm()
   local F = S.fight
-  if not F or not F.res or U.manual or F.res.armed == F.res.n then return end
+  if not F or not F.res or F.res.summary or U.manual or F.res.armed == F.res.n then return end
   F.res.armed = F.res.n
   local tok = F.res.n
   local ok = pcall(function()
@@ -297,11 +302,12 @@ local function foe_chips(f)
 end
 local function ally_chips(a)
   local out = {}
+  -- an ally played this turn waits: it first strikes at the end of your next turn
+  if a.wet then out[#out + 1] = { { t = 'Next turn' } } end
   if a.guard then out[#out + 1] = { { t = 'Guard' } } end
   if a.barbed > 0 then out[#out + 1] = { { i = 'thorn', t = tostring(a.barbed) } } end
   if a.flourish > 0 then out[#out + 1] = { { i = 'up', t = tostring(a.flourish) } } end
   if a.blot > 0 then out[#out + 1] = { { i = 'drop', t = tostring(a.blot) } } end
-  if a.wet then out[#out + 1] = { { t = 'Wet' } } end
   return out
 end
 
@@ -386,8 +392,10 @@ local function combat_head(F)
   L.sprite('i_deck', 366, 8)
   text(386, 4, tostring(#F.draw + #F.discard + #F.hand), 20)
   L.sprite('i_menu', 449, 8)
-  vec(function(gg) V.rect(gg, 440, 3, 34, 26, 1); V.line(gg, 0, 32, W, 32, 1) end)
+  text(304, 5, 'Log', 18)
+  vec(function(gg) V.rect(gg, 440, 3, 34, 26, 1); V.rect(gg, 298, 3, 42, 26, 1); V.line(gg, 0, 32, W, 32, 1) end)
   hit(430, 0, 50, 32, function() S.view = { kind = 'menu' } end)
+  hit(292, 0, 54, 32, function() S.view = { kind = 'lastturn' } end)
 end
 
 local function draw_menu()
@@ -431,6 +439,152 @@ local function draw_result(F)
   for i = math.max(1, #F.log - 5), #F.log do y = y + 22; center(0, W, y, F.log[i], 18) end
 end
 
+------------------------------------------------------------------ following the end of turn
+-- arrows between lanes: ally to foe go up at x + 66, foe to ally down at x + 94, foe to hero down
+-- at x + 112, so they never share a line; dashed for the plan, heavy while a step resolves
+local function seg(gg, x1, y1, x2, y2, lw, dashed)
+  local len = math.abs(x2 - x1) + math.abs(y2 - y1)
+  if not dashed or len < 30 then V.line(gg, x1, y1, x2, y2, lw) return end
+  local dx, dy = (x2 > x1 and 1 or (x2 < x1 and -1 or 0)), (y2 > y1 and 1 or (y2 < y1 and -1 or 0))
+  local d = 0
+  while d < len do
+    local e = math.min(len, d + 5)
+    V.line(gg, x1 + dx * d, y1 + dy * d, x1 + dx * e, y1 + dy * e, lw)
+    d = e + 4
+  end
+end
+local function head(gg, x, y, up, lw)
+  local t = up and -9 or 9
+  gg:polygon({ x - 6, y - t, x + 6, y - t, x, y }, { line_width = lw })
+end
+local function arrow(gg, fk, fl, tk, tl, heavy)
+  local lw, dashed = heavy and 3 or 2, not heavy
+  if fk == 'ally' and tk == 'foe' then
+    local xa, xt = LANE_X[fl] + 66, LANE_X[tl] + 66
+    if fl == tl then seg(gg, xa, 224, xa, 207, lw, dashed)
+    else seg(gg, xa, 224, xa, 211, lw, dashed); seg(gg, xa, 211, xt, 211, lw, dashed); seg(gg, xt, 211, xt, 207, lw, dashed) end
+    head(gg, xt, 206, true, lw)
+  elseif fk == 'foe' and tk == 'ally' then
+    local xf, xt = LANE_X[fl] + 94, LANE_X[tl] + 94
+    if fl == tl then seg(gg, xf, 206, xf, 223, lw, dashed)
+    else seg(gg, xf, 206, xf, 220, lw, dashed); seg(gg, xf, 220, xt, 220, lw, dashed); seg(gg, xt, 220, xt, 223, lw, dashed) end
+    head(gg, xt, 224, false, lw)
+  elseif fk == 'foe' and tk == 'hero' then
+    local xf = LANE_X[fl] + 112
+    seg(gg, xf, 206, xf, 353, lw, dashed)
+    head(gg, xf, 354, false, lw)
+  end
+end
+
+-- one step's effects, gathered per target: k .. lane -> totals
+local function step_fx(res)
+  local out = {}
+  for _, e in ipairs(res and res.fx or {}) do
+    local key = e.k .. (e.l or 0)
+    local t = out[key]
+    if not t then t = { k = e.k, l = e.l, n = 0, b = 0, w = 0, hits = 0, block = 0, ward = 0, grow = 0 }; out[key] = t end
+    if e.n then t.n = t.n + e.n; t.b = t.b + (e.b or 0); t.w = t.w + (e.w or 0); t.hits = t.hits + 1 end
+    if e.dead then t.dead = true end
+    if e.block then t.block = t.block + e.block end
+    if e.ward then t.ward = t.ward + e.ward end
+    if e.grow then t.grow = t.grow + e.grow end
+    if e.summon then t.summon = true end
+    if e.note then t.note = e.note end
+  end
+  return out
+end
+
+-- the words shown on a target for this step, fitted to maxw
+local function fx_words(t, maxw)
+  local c = {}
+  if t.dead then c = { t.k == 'foe' and 'Blotted out' or 'Falls' }
+  elseif t.summon then c = { 'Joins' }
+  elseif t.hits > 0 then
+    local saved, sw = t.b + t.w, t.k == 'hero' and 'warded' or 'blocked'
+    if t.n == 0 then c = { 'All ' .. saved .. ' ' .. sw, saved .. ' ' .. sw }
+    else
+      local hs = t.hits > 1 and (', ' .. t.hits .. ' hits') or ''
+      if saved > 0 then c = { t.n .. ' damage, ' .. saved .. ' ' .. sw, t.n .. ' damage' .. hs, t.n .. ' damage' }
+      else c = { t.n .. ' damage' .. hs, t.n .. ' damage' } end
+    end
+  elseif t.block > 0 then c = { 'Block +' .. t.block }
+  elseif t.ward > 0 then c = { 'Ward +' .. t.ward }
+  elseif t.grow > 0 then c = { 'Grows +' .. t.grow }
+  elseif t.note then c = { t.note }
+  else return nil end
+  for _, s in ipairs(c) do if L.width(s, 20, true) <= maxw then return s, 20 end end
+  return c[#c], 18
+end
+
+local PHASE = { ally = 'Your allies strike', blot = 'Blot on the foes', foe = 'The foes act' }
+
+-- the lower half while the turn resolves: what just happened, large, then the turn so far
+local function draw_res_panel(F)
+  local res = F.res
+  if res.summary then
+    center(0, W, 514, 'End of turn ' .. (res.turn or F.turn), 25, true)
+    local y = 552
+    if #res.summary == 0 then center(0, W, y, 'No one lost health.', 20); y = y + 26 end
+    for _, c in ipairs(res.summary) do
+      local s
+      if c.new then s = '*' .. c.name .. '* joins with ' .. c.to .. ' health'
+      elseif c.gone then s = '*' .. c.name .. '* ' .. c.gone .. ' (had ' .. c.from .. ')'
+      else s = '*' .. c.name .. ':* ' .. c.from .. ' to ' .. c.to .. ' health' end
+      y = y + rich(30, y, s, 20, 420, 'center', 24) + 2
+      if y > 700 then break end
+    end
+    center(0, W, 730, 'Tap to start your turn.', 20, true)
+    center(0, W, 758, 'Tap Log at the top to read this turn again.', 18)
+    return
+  end
+  local act = res.act
+  local ph = act and (act[1] == 'ally' and PHASE.ally or (res.stage == 2 and PHASE.blot or PHASE.foe)) or PHASE.foe
+  center(0, W, 514, ph, 25, true)
+  local y = 550
+  local lines = res.lines or {}
+  for i = (res.log1 or #lines) + 1, #lines do
+    if y > 660 then break end
+    y = y + rich(20, y, '*' .. lines[i] .. '*', 20, 440, 'center', 24) + 4
+  end
+  local last = res.log1 or #lines
+  if last > 0 and y < 690 then
+    y = y + 10
+    center(0, W, y, 'Earlier this turn', 18); y = y + 24
+    for i = last, 1, -1 do
+      if y > 720 then break end
+      y = y + rich(20, y, lines[i], 18, 440, 'center', 21)
+    end
+  end
+  center(0, W, 760, U.manual and 'Tap for the next one.' or 'Next in 1.5 seconds. Tap to go on now.', 18)
+end
+
+local function draw_lastturn(F)
+  local T = F.lastturn
+  center(0, W, 44, T and ('Turn ' .. T.turn .. ', after End Turn') or 'Turn log', 25, true)
+  local y = 84
+  if not T then
+    center(0, W, y, 'No turn has ended yet.', 20); y = y + 30
+  else
+    text(20, y, 'Health', 20, { bold = true }); y = y + 26
+    if #T.changes == 0 then text(30, y, 'No one lost health.', 18); y = y + 22 end
+    for _, c in ipairs(T.changes) do
+      local s
+      if c.new then s = c.name .. ' joined with ' .. c.to
+      elseif c.gone then s = c.name .. ' ' .. c.gone .. ' (had ' .. c.from .. ')'
+      else s = c.name .. ': ' .. c.from .. ' to ' .. c.to end
+      y = y + rich(30, y, s, 18, 420, nil, 21)
+    end
+    y = y + 12
+    text(20, y, 'What happened, in order', 20, { bold = true }); y = y + 26
+    for i, s in ipairs(T.lines) do
+      if y > 740 then text(30, y, 'and ' .. (#T.lines - i + 1) .. ' more', 18); break end
+      y = y + rich(30, y, i .. '. ' .. s, 18, 420, nil, 21)
+    end
+  end
+  center(0, W, 768, 'Tap to close', 20)
+  hit(0, 32, W, H - 32, function() S.view = nil end, function() S.view = nil end)
+end
+
 local function draw_combat()
   local F = S.fight
   combat_head(F)
@@ -439,6 +593,7 @@ local function draw_combat()
   if F.pending then draw_proofread(F) return end
   if S.view then
     local v = S.view
+    if v.kind == 'lastturn' then draw_lastturn(F) return end
     if v.kind == 'card' then
       local c = v.card
       draw_card_view(D.CARDS[c.key], 'In your hand · ' .. D.CARDS[c.key].name .. ' · tap to close', card_notes(c.key))
@@ -520,7 +675,8 @@ local function draw_combat()
   local pv = C.preview(F)
 
   local res = F.res
-  local act = res and res.act
+  local act = res and not res.summary and res.act
+  local fxs = act and step_fx(res) or {}
   -- foes: their engravings share one picture, a strip 96 px high from y 66
   local fitems, fall = {}, A.ok()
   for l = 1, 3 do
@@ -543,7 +699,11 @@ local function draw_combat()
         if f.boss and L.has_sprite('boss_' .. f.key) then L.sprite('boss_' .. f.key, x0 + 32, 66)
         else L.sprite('foe_' .. f.key, x0 + 38, 72) end
       end
-      center(x0, 160, 163, f.boss and D.FOES[f.key].short or f.name, 20)
+      local t = fxs['foe' .. l]
+      local wd, ws = nil, 20
+      if t then wd, ws = fx_words(t, 156) end
+      if wd then center(x0, 160, 163 + (20 - ws) // 2, wd, ws, true)
+      else center(x0, 160, 163, f.boss and D.FOES[f.key].short or f.name, 20) end
       hp_row(x0, 190, math.max(0, f.hp), f.max, f.block)
       local lane = l
       if tg and tkind == 'foe' and tg[l] then
@@ -552,6 +712,13 @@ local function draw_combat()
       else
         hit(x0, 33, 160, 180, function() S.sel = nil end, function() S.view = { kind = 'foe', lane = lane } end)
       end
+    end
+  end
+  for l = 1, 3 do
+    local t = fxs['foe' .. l]
+    if t and not F.foes[l] then
+      local wd, ws = fx_words(t, 156)
+      if wd then center(LANE_X[l], 160, 163 + (20 - ws) // 2, wd, ws, true) end
     end
   end
   L.sprite('gutter', 0, 212)
@@ -582,10 +749,16 @@ local function draw_combat()
     if a then
       badge_row(x0, 226, 'sword', tostring(a.atk), ally_chips(a), 26)
       if not aok then L.sprite('ally_' .. (D.PORTRAIT[a.key] or 'kit'), x0 + 49, 256) end
-      local nm = a.name
-      local nw = 18 + L.width(nm, 20)
-      L.sprite('i_' .. ({ gilt = 'sun', verd = 'leaf', neu = 'diamond' })[D.CARDS[a.key].ink], x0 + (160 - nw) // 2, 319)
-      text(x0 + (160 - nw) // 2 + 18, 314, nm, 20)
+      local t = fxs['ally' .. l]
+      local wd, ws = nil, 20
+      if t then wd, ws = fx_words(t, 156) end
+      if wd then center(x0, 160, 314 + (20 - ws) // 2, wd, ws, true)
+      else
+        local nm = a.name
+        local nw = 18 + L.width(nm, 20)
+        L.sprite('i_' .. ({ gilt = 'sun', verd = 'leaf', neu = 'diamond' })[D.CARDS[a.key].ink], x0 + (160 - nw) // 2, 319)
+        text(x0 + (160 - nw) // 2 + 18, 314, nm, 20)
+      end
       if pv.falls[l] and not res then
         local w = 84 + 6 + L.width('Falls', 20, true)
         local x = x0 + (160 - w) // 2
@@ -594,6 +767,10 @@ local function draw_combat()
       else
         hp_row(x0, 340, a.hp, a.max)
       end
+    end
+    if not a and fxs['ally' .. l] then
+      local wd, ws = fx_words(fxs['ally' .. l], 156)
+      if wd then center(x0, 160, 314 + (20 - ws) // 2, wd, ws, true) end
     end
     if tg and tg[l] and (tkind == 'lane' or tkind == 'ally') then
       if a then
@@ -612,6 +789,19 @@ local function draw_combat()
     end
   end
 
+  -- who hits whom: heavy arrows for this step, dashed ones for the plan before End Turn
+  if act then
+    for _, t in pairs(fxs) do
+      if (t.hits > 0 or t.dead) and not (t.k == act[1] and t.l == act[2]) then
+        local fk, fl, tk, tl = act[1], act[2], t.k, t.l
+        vec(function(gg) arrow(gg, fk, fl, tk, tl, true) end)
+      end
+    end
+  elseif not res and not S.sel then
+    for _, a in ipairs(pv.arrows or {}) do
+      vec(function(gg) arrow(gg, a[1], a[2], a[3], a[4], false) end)
+    end
+  end
   -- the character resolving now
   if act then
     local x0 = LANE_X[act[2]]
@@ -629,7 +819,10 @@ local function draw_combat()
     local chips = {}
     if h.faded > 0 then chips[#chips + 1] = { { i = 'faded', t = tostring(h.faded) } } end
     if h.blot > 0 then chips[#chips + 1] = { { i = 'drop', t = tostring(h.blot) } } end
-    if #chips == 0 then text(108, 362, D.HERO.name, 25) else
+    local ht = fxs.hero0
+    local hw = ht and fx_words(ht, 200)
+    if hw then text(108, 364, hw, 20, { bold = true })
+    elseif #chips == 0 then text(108, 362, D.HERO.name, 25) else
       text(108, 366, D.HERO.name, 20)
       local cx = 112 + L.width(D.HERO.name, 20)
       for _, c in ipairs(chips) do chip(cx, 365, c); cx = cx + chip_w(c) + 4 end
@@ -660,7 +853,7 @@ local function draw_combat()
   vec(function(gg) V.rect(gg, 334, 366, 134, 40, pok and 2 or 1) end)
   if F.hero.power then vec(function(gg) V.line(gg, 372, 386, 462, 386, 1) end) end
   hit(334, 366, 134, 40, function() C.power(F); S.sel = nil end)
-  center(334, 134, 420, res and 'Next' or 'End Turn', 20, true)
+  center(334, 134, 420, res and (res.summary and 'Your turn' or 'Next') or 'End Turn', 20, true)
   vec(function(gg) V.double(gg, 334, 412, 134, 42) end)
   hit(334, 412, 134, 42, function() S.sel = nil; U.end_turn() end)
   hit(6, 356, 320, 104, function() S.sel = nil end, function() S.view = { kind = 'hero' } end)
@@ -695,7 +888,11 @@ local function draw_combat()
   end
   vec(function(gg) V.line(gg, 0, 506, W, 506, 1) end)
 
-  -- the hand
+  -- the hand, or while the turn resolves, what is happening
+  if res then
+    draw_res_panel(F)
+    return
+  end
   for i, c in ipairs(F.hand) do
     local x, y = CARD_POS[i][1], CARD_POS[i][2]
     local issel = S.sel == i
@@ -707,8 +904,7 @@ local function draw_combat()
       else S.sel = idx end
     end, function() S.view = { kind = 'card', card = F.hand[idx] } end)
   end
-  if res then center(0, W, 760, U.manual and 'Tap anywhere for the next one.' or 'One at a time. Tap to go on now.', 18)
-  elseif #F.hand == 0 then center(0, W, 620, 'No cards in hand. Tap End Turn.', 20) end
+  if #F.hand == 0 then center(0, W, 620, 'No cards in hand. Tap End Turn.', 20) end
   hit(0, 506, W, 294, function() S.sel = nil end)
   -- make the hand cards win over the empty hand area
   for i = #HITS, 1, -1 do

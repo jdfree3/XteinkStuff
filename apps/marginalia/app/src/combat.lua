@@ -14,8 +14,17 @@ local function log(S, s)
   local l = S.log
   l[#l + 1] = s
   if #l > 8 then table.remove(l, 1) end
+  local r = S.res                       -- the end of turn keeps every line of its own
+  if r and r.lines then r.lines[#r.lines + 1] = s end
 end
 C.log = log
+
+-- what happened to whom during one step of the end of turn (S.res.fx), for the screen:
+-- { k = 'foe' | 'ally' | 'hero', l = lane, n = damage, b = blocked, w = warded, dead, block, ward, grow, summon }
+local function fx(S, e)
+  local r = S.res
+  if r and r.fx then r.fx[#r.fx + 1] = e end
+end
 
 function C.def(card) return D.def(card) end
 
@@ -68,11 +77,13 @@ end
 
 local function hurt_hero(S, n, no_ward)
   local h = S.hero
+  local w = 0
   if not no_ward then
-    local w = math.min(h.ward, n)
+    w = math.min(h.ward, n)
     h.ward = h.ward - w
     n = n - w
   end
+  fx(S, { k = 'hero', n = n, w = w })
   if n > 0 then
     h.hp = h.hp - n
     if h.hp <= 0 then
@@ -122,7 +133,9 @@ local function hit_foe(S, l, n)
     f.gilded = f.gilded + f.gild_half
     log(S, f.name .. ' is Gilded: +' .. f.gild_half .. ' damage to each attack.')
   end
-  if f.hp <= 0 then foe_dies(S, l) end
+  local dead = f.hp <= 0
+  fx(S, { k = 'foe', l = l, n = n, b = b, dead = dead })
+  if dead then foe_dies(S, l) end
   return n, b
 end
 
@@ -156,6 +169,7 @@ end
 local function hit_ally(S, l, n)
   local a = S.allies[l]
   a.hp = a.hp - n
+  fx(S, { k = 'ally', l = l, n = n, dead = a.hp <= 0 })
   if a.hp <= 0 then ally_leaves(S, l) end
 end
 
@@ -337,7 +351,7 @@ function C.targets_for(S, target)
   return out, target == 'empty' and 'lane' or target
 end
 
-local function ward(S, n) S.hero.ward = S.hero.ward + n end
+local function ward(S, n) S.hero.ward = S.hero.ward + n; fx(S, { k = 'hero', ward = n }) end
 
 local FX = {}
 function FX.strike(S, l, d)
@@ -402,7 +416,7 @@ function C.play(S, i, l)
   end
   if d.type == 'ally' then
     local a = place(S, l, c.key, c)
-    log(S, d.name .. ' takes the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane.')
+    log(S, d.name .. ' takes the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane. It strikes from next turn.')
     if d.fw == 'ward' then ward(S, d.n) end
     if d.fw == 'pack' then
       local n = 0
@@ -553,34 +567,41 @@ local function foe_act(S, l)
   local it = f.intent
   if it.k == 'defend' then
     f.block = f.block + it.n
+    fx(S, { k = 'foe', l = l, block = it.n })
     log(S, f.name .. (it.molt and ' molts: Defend ' or ' defends ') .. it.n .. '.')
   elseif it.k == 'grow' then
     f.atk = f.atk + it.n
+    fx(S, { k = 'foe', l = l, grow = it.n })
     log(S, f.name .. ' grows.')
   elseif it.k == 'hex' then
     S.discard[#S.discard + 1] = newcard(S, 'stain')
+    fx(S, { k = 'hero', note = 'Stain added' })
     log(S, f.name .. ' adds a Stain to your discard.')
   elseif it.k == 'fade' then
     S.hero.faded = S.hero.faded + it.n
+    fx(S, { k = 'hero', note = 'Faded ' .. it.n })
     log(S, f.name .. ' fades your hero.')
   elseif it.k == 'summon' then
     local n = 0
     for m = 1, 3 do
-      if not S.foes[m] then S.foes[m] = new_foe(S, it.foe, it.hp); roll_intent(S, S.foes[m]); n = n + 1 end
+      if not S.foes[m] then S.foes[m] = new_foe(S, it.foe, it.hp); roll_intent(S, S.foes[m]); n = n + 1; fx(S, { k = 'foe', l = m, summon = true }) end
     end
     log(S, f.name .. ' calls ' .. n .. (n == 1 and ' Vine.' or ' Vines.'))
   elseif it.k == 'steal' then
     S.stolen = S.stolen + it.n
     S.allies[1], S.allies[2], S.allies[3] = S.allies[3], S.allies[1], S.allies[2]
+    fx(S, { k = 'hero', note = 'Leaf stolen' })
     log(S, f.name .. ' steals ' .. it.n .. ' leaf and shuffles your allies.')
   elseif it.k == 'aim' then
     f.aim = R.int(S.rng, 1, 3)
+    fx(S, { k = 'foe', l = l, note = 'Aims ' .. LANE[f.aim] })
     log(S, f.name .. ' lowers its horns at the ' .. LANE[f.aim] .. ' lane.')
   elseif it.k == 'bays' then
     for _ = 1, it.smudge do
       local c = newcard(S, 'smudge')
       table.insert(S.draw, R.int(S.rng, 1, #S.draw + 1), c)
     end
+    fx(S, { k = 'hero', note = it.smudge .. ' Smudges' })
     log(S, f.name .. ' bays: ' .. it.smudge .. ' Smudges in your draw pile.')
   elseif it.k == 'charge' then
     local t = it.lane or 2
@@ -623,14 +644,55 @@ end
 -- character that just acted. end_phase runs all the steps at once (the preview, the bots).
 function C.begin(S, keep_i)
   if S.over or S.pending or S.res then return false end
-  S.res = { stage = 1, l = 0, i = 0, keep = keep_i, act = nil }
+  S.res = { stage = 1, l = 0, i = 0, keep = keep_i, act = nil, fx = {}, lines = {}, log1 = 0, turn = S.turn }
+  -- health before, for the turn summary
+  local b = { hero = S.hero.hp, allies = {}, foes = {} }
+  for l = 1, 3 do
+    local a = S.allies[l]
+    if a then b.allies[#b.allies + 1] = { uid = a.uid, name = a.name, hp = a.hp } end
+    local f = S.foes[l]
+    if f then b.foes[#b.foes + 1] = { f = f, name = f.name, hp = f.hp } end
+  end
+  S.res.before = b
   return true
+end
+
+-- the turn's net result: health before and after for everyone it changed
+function C.summary(S)
+  local r = S.res
+  if not r or not r.before then return {} end
+  local out = {}
+  local h = S.hero
+  if h.hp ~= r.before.hero then out[#out + 1] = { name = D.HERO.name, from = r.before.hero, to = h.hp } end
+  for _, a0 in ipairs(r.before.allies) do
+    local now = nil
+    for l = 1, 3 do local a = S.allies[l]; if a and a.uid == a0.uid then now = a end end
+    if not now then out[#out + 1] = { name = a0.name, from = a0.hp, gone = 'fell' }
+    elseif now.hp ~= a0.hp then out[#out + 1] = { name = a0.name, from = a0.hp, to = now.hp } end
+  end
+  for _, f0 in ipairs(r.before.foes) do
+    local here = false
+    for l = 1, 3 do if S.foes[l] == f0.f then here = true end end
+    if not here then out[#out + 1] = { name = f0.name, from = f0.hp, gone = f0.f.hp <= 0 and 'blotted out' or 'gone' }
+    elseif f0.f.hp ~= f0.hp then out[#out + 1] = { name = f0.name, from = f0.hp, to = f0.f.hp } end
+  end
+  for l = 1, 3 do
+    local f = S.foes[l]
+    if f then
+      local was = false
+      for _, f0 in ipairs(r.before.foes) do if f0.f == f then was = true end end
+      if not was then out[#out + 1] = { name = f.name, to = f.hp, new = true } end
+    end
+  end
+  return out
 end
 
 function C.step(S)
   local r = S.res
   if not r then return false end
   r.act = nil
+  r.fx = {}
+  r.log1 = #r.lines          -- this step's lines follow this index in r.lines
   if S.over then r.stage = 9 end
   if r.stage == 1 then                                   -- allies strike, left to right
     for l = r.l + 1, 3 do
@@ -697,7 +759,7 @@ function C.step(S)
           foe_act(S, l)
           local at = l
           for m = 1, 3 do if S.foes[m] == f then at = m end end   -- a Dash moves it
-          r.act = { 'foe', at }
+          r.act = { 'foe', at, l }
           return true
         end
       end
@@ -719,6 +781,11 @@ end
 
 -- finish a stepped end of turn: clear it and start the next turn
 function C.finish(S)
+  local r = S.res
+  if r then
+    local lines = r.lines or {}
+    S.lastturn = { turn = r.turn or S.turn, lines = lines, changes = r.summary or C.summary(S) }
+  end
   S.res = nil
   if not S.over then C.start_turn(S) end
 end
@@ -739,18 +806,38 @@ end
 
 -- what the end of this turn would do, run on a copy: health the hero loses and which allies fall
 function C.preview(S, keep_i)
-  if S.over or S.pending or S.res then return { loss = 0, falls = {} } end
+  if S.over or S.pending or S.res then return { loss = 0, falls = {}, arrows = {} } end
   local T = deepcopy(S)
   T.log = {}
   local uids = {}
   for l = 1, 3 do if T.allies[l] then uids[l] = T.allies[l].uid end end
   local hp, ward0 = T.hero.hp, T.hero.ward
-  end_phase(T, keep_i)
+  -- run the steps on the copy, noting who would hit whom (the planning arrows)
+  local arrows = {}
+  if C.begin(T, keep_i) then
+    local guard = 0
+    while C.step(T) and guard < 50 do
+      guard = guard + 1
+      local a = T.res.act
+      if a then
+        local seen = {}
+        for _, e in ipairs(T.res.fx) do
+          local hitlike = (e.n and (e.n > 0 or (e.b or 0) > 0 or (e.w or 0) > 0)) or e.dead
+          local key = e.k .. (e.l or 0)
+          if hitlike and not seen[key] and not (e.k == a[1] and e.l == a[2]) then
+            seen[key] = true
+            arrows[#arrows + 1] = { a[1], a[3] or a[2], e.k, e.l }
+          end
+        end
+      end
+    end
+    T.res = nil
+  end
   local alive = {}
   for l = 1, 3 do local a = T.allies[l]; if a then alive[a.uid] = true end end
   local falls = {}
   for l, u in pairs(uids) do if not alive[u] then falls[l] = true end end
-  return { loss = hp - T.hero.hp, ward_used = ward0 - T.hero.ward, falls = falls, win = T.over == 'win', lose = T.over == 'lose' }
+  return { loss = hp - T.hero.hp, ward_used = ward0 - T.hero.ward, falls = falls, win = T.over == 'win', lose = T.over == 'lose', arrows = arrows }
 end
 
 ------------------------------------------------------------------ text for the screen
