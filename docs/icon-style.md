@@ -23,7 +23,7 @@ cp assets/icons/<app_id>.png PROJECT/app/icon.png
 | `gridchess` | knight facing left on a stepped base |
 | `recipebook` | open book with a fork on the left page and a spoon on the right |
 | `topple` | standing domino with a face, a leaning one, a fallen one, on a ground line |
-| `rimrunner` | side view ship with a solid belly, engine stub and three stars |
+| `rimrunner` | solid sheriff star with a white cutout ship pointing up and a round topped flame that splits the star's lower legs |
 | `nytgames` | 2 x 2 tiles: solid, empty, four dots, diagonal strokes |
 | `marginalia` | serif M with a plain rule well below it |
 
@@ -36,7 +36,7 @@ Apps still carrying an older icon are flagged by the build until they are switch
 2. **96 x 96 pixels, 1 bit.** Draw on a 64 x 64 SVG viewBox (scale 1.5 to 96).
 3. **One stroke weight: 2.4 units** (about 3.6 px), round caps and round joins, no hairlines. Thin
    lines vanish when the screen dithers; a 1 px detail is never worth keeping.
-4. **Solid areas are allowed and welcome as a second weight** (a filled belly, a filled tile, a dot).
+4. **Solid areas are allowed and welcome as a second weight** (a filled belly, a filled tile, a dot), and so are white cutouts from a solid shape (Rim Runner's ship). Keep at least 2.4 units of black around a cutout.
    No grey, no gradients, no dithering in the artwork; shading is solid black or angled strokes.
 5. **Keep the art inside units 6 to 58** (pixels 9 to 87) and centred. Nothing touches the edge:
    the launcher clips the corners and draws its own border there.
