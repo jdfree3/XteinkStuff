@@ -7,6 +7,7 @@ local A = require('art')
 local C = require('combat')
 local D = require('data')
 local R = require('rng')
+local RU = require('runui')
 
 local U = {}
 local VERSION = (function() local ok, v = pcall(require, 'version'); return ok and v or '?' end)()
@@ -174,20 +175,31 @@ local function advance()
   local F = S.fight
   if not F or not F.res then return end
   local r = F.res
-  if r.summary then C.finish(F) return end
+  if r.summary then C.finish(F); U.save() return end
   r.n = (r.n or 0) + 1
   if not C.step(F) then
-    if F.over then C.finish(F)
+    if F.over then C.finish(F); U.save()
     else r.summary = C.summary(F); r.act = nil; r.fx = {} end     -- wait for a tap on the summary
   end
 end
 U.advance = advance
+-- the run is saved after every input and every finished turn (never in the middle of the steps)
+function U.save() if S.screen == 'run' and S.run then RU.save() end end
 
-function U.end_turn()
+function U.end_turn(keep)
   local F = S.fight
   if not F then return end
   if F.res then advance() return end
-  if C.begin(F) then advance() end
+  if C.begin(F, keep) then advance() end
+end
+
+-- play the selected card, or use the selected Vial, at a lane (nil for no target)
+function U.act(F, lane)
+  if S.vsel then
+    if C.use_vial(F, S.vsel, lane) then S.vsel = nil end
+  elseif S.sel then
+    if C.play(F, S.sel, lane) then S.sel = nil end
+  end
 end
 
 -- after a frame that shows a step: ask for the next one RES_MS later (once per step)
@@ -220,10 +232,17 @@ local function draw_title()
   L.sprite('wordmark_cover', 67, 66)
   center(66, 382, 372, 'Three Unfinished Volumes', 20)
   -- plaques are drawn in the cover sprite; labels and tap areas go on top
-  center(106, 300, 419, 'Practice Fight', 25, true)
-  center(106, 300, 447, 'Sir Escargot, Volume I', 18)
-  hit(106, 410, 300, 70, function() start_fight(nil) end)
-  center(106, 300, 496 + (50 - L.lh(25)) // 2, 'Choose Encounter', 25)
+  local pk = RU.peek()
+  if pk then
+    center(106, 300, 419, 'Continue', 25, true)
+    center(106, 300, 447, 'Volume ' .. pk.where .. ', ' .. pk.hp .. ' of ' .. pk.max .. ' health', 18)
+    hit(106, 410, 300, 70, function() if not RU.resume() then RU.new_run() end end)
+  else
+    center(106, 300, 419, 'Begin a Run', 25, true)
+    center(106, 300, 447, 'Sir Escargot, Volume I', 18)
+    hit(106, 410, 300, 70, function() RU.new_run() end)
+  end
+  center(106, 300, 496 + (50 - L.lh(25)) // 2, 'Practice Fight', 25)
   hit(106, 496, 300, 50, function() S.screen = 'encounters' end)
   center(106, 145, 558 + (50 - L.lh(20)) // 2, 'Settings', 20)
   hit(106, 558, 145, 50, function() S.screen = 'settings'; S.from = 'title' end)
@@ -268,15 +287,23 @@ for i = 1, 8 do
   CARD_POS[i] = { 4 + c * 120, 510 + r * 148 }
 end
 
--- a hand size card (112 x 140) at x, y
+-- hand size cards drawn this frame; U.draw turns each row of them into one four tone picture of
+-- their middle band (frames and vignettes, ally engravings), so the engravings cost one image a row
+local CARDROWS = {}
+
+-- a hand size card (112 x 140) at x, y; a Revised card shows its revised numbers and a +
 local function hand_card(x, y, card, opts)
-  local d = D.CARDS[card.key]
+  local d = D.def(card)
   local v = (card.id or 1) % 2 + 1
-  L.sprite('hand_' .. d.ink .. '_' .. v, x - 4, y - 4)
+  local frame = 'hand_' .. d.ink .. '_' .. v
+  L.sprite(frame, x - 4, y - 4)
   center(x - 4, 30, y + 1, tostring(d.cost), 20, true)
-  local nsize = L.width(d.name, 18) > 94 and 16 or 18
-  center(x + 4, 106, y + 24 + (nsize == 16 and 1 or 0), d.name, nsize)
+  local nm = D.card_name(card)
+  local nsize = L.width(nm, 18) > 94 and 16 or 18
+  center(x + 4, 106, y + 24 + (nsize == 16 and 1 or 0), nm, nsize)
   L.sprite('vig_' .. d.pic, x + 12, y + 50)
+  local hp = d.type == 'ally' and ('handpic_' .. (ART_KEY[d.pic] or d.pic)) or nil
+  CARDROWS[#CARDROWS + 1] = { x = x, y = y, frame = frame, vig = 'vig_' .. d.pic, pic = hp and A.has(hp) and hp or nil }
   local ally = d.type == 'ally'
   local kw = icon_text_w(d.key, 20, true)
   icon_text(x + 4 + (106 - kw) // 2, ally and y + 92 or y + 108, d.key, 20, true)
@@ -367,13 +394,14 @@ end
 local function sel_card(F) return S.sel and F.hand[S.sel] end
 
 ------------------------------------------------------------------ the full card view
-local function draw_card_view(def, title, notes, ally)
+local function draw_card_view(def, title, notes, ally, shown_name)
   center(0, W, 38, title, 20)
   local cx, cy = 90, 66
   L.sprite('full_' .. def.ink, cx - 8, cy - 8)
   center(cx - 7, 56, cy + 4, tostring(def.cost), 32, true)
-  local ns = L.width(def.name, 32) > 200 and 25 or 32
-  center(cx + 46, 236, cy + 22 + (ns == 25 and 4 or 0), def.name, ns)
+  local dn = shown_name or def.name
+  local ns = L.width(dn, 32) > 200 and 25 or 32
+  center(cx + 46, 236, cy + 22 + (ns == 25 and 4 or 0), dn, ns)
   if def.type == 'ally' and art_ok(card_art(def.pic)) then pic(card_art(def.pic), cx + 82, cy + 66)
   else L.sprite('art_' .. def.pic, cx + 66, cy + 88) end
   local typ = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[def.type]
@@ -408,14 +436,33 @@ end
 
 ------------------------------------------------------------------ combat
 local function combat_head(F)
-  text(10, 4, F.enc and 'Practice' or '', 20)
+  local X = S.run
+  if X and X.fight == F then
+    local wh = RU.where(X)
+    text(10, 4, wh, 20)
+    -- Vial slots: tap one to use it
+    local vx = 22 + L.width(wh, 20)
+    for i = 1, D.VIAL_SLOTS do
+      local v = F.vials[i]
+      local x = vx + (i - 1) * 26
+      L.sprite(v and 'i_vial' or 'i_vial_empty', x, 8)
+      if v then
+        local slot = i
+        if S.vsel == i then vec(function(gg) V.rect(gg, x - 4, 3, 24, 26, 2) end) end
+        hit(x - 5, 0, 26, 32, function() S.sel = nil; S.vsel = (S.vsel ~= slot) and slot or nil end,
+          function() S.sel = nil; S.vsel = slot end)
+      end
+    end
+  else
+    text(10, 4, 'Practice', 20)
+  end
   center(0, W, 4, 'Turn ' .. F.turn, 20)
   L.sprite('i_deck', 366, 8)
   text(386, 4, tostring(#F.draw + #F.discard + #F.hand), 20)
   L.sprite('i_menu', 449, 8)
   text(304, 5, 'Log', 18)
   vec(function(gg) V.rect(gg, 440, 3, 34, 26, 1); V.rect(gg, 298, 3, 42, 26, 1); V.line(gg, 0, 32, W, 32, 1) end)
-  hit(430, 0, 50, 32, function() S.view = { kind = 'menu' } end)
+  hit(430, 0, 50, 32, function() if X and X.fight == F then S.rv = { kind = 'menu' } else S.view = { kind = 'menu' } end end)
   hit(292, 0, 54, 32, function() S.view = { kind = 'lastturn' } end)
 end
 
@@ -618,7 +665,7 @@ local function draw_combat()
     if v.kind == 'lastturn' then draw_lastturn(F) return end
     if v.kind == 'card' then
       local c = v.card
-      draw_card_view(D.CARDS[c.key], 'In your hand · ' .. D.CARDS[c.key].name .. ' · tap to close', card_notes(c.key))
+      draw_card_view(D.def(c), 'In your hand · ' .. D.card_name(c) .. ' · tap to close', card_notes(c.key), nil, D.card_name(c))
     elseif v.kind == 'ally' then
       local a = F.allies[v.lane]
       if not a then S.view = nil else
@@ -693,7 +740,11 @@ local function draw_combat()
   local card = sel_card(F)
   local cdef = card and D.CARDS[card.key]
   local tg, tkind = nil, nil
-  if card and C.playable(F, S.sel) then tg, tkind = C.targets(F, S.sel) end
+  local vkey = S.vsel and F.vials[S.vsel]
+  if not vkey then S.vsel = nil end
+  local vdef = vkey and D.VIALS[vkey]
+  if card and C.playable(F, S.sel) then tg, tkind = C.targets(F, S.sel)
+  elseif vdef and C.vial_ok(F, S.vsel) then tg, tkind = C.targets_for(F, vdef.target) end
   local pv = C.preview(F)
 
   local res = F.res
@@ -730,7 +781,7 @@ local function draw_combat()
       local lane = l
       if tg and tkind == 'foe' and tg[l] then
         vec(function(gg) V.double(gg, x0 + 4, 35, 152, 174) end)
-        hit(x0, 33, 160, 180, function() local ok = C.play(F, S.sel, lane); if ok then S.sel = nil end end, function() S.view = { kind = 'foe', lane = lane } end)
+        hit(x0, 33, 160, 180, function() U.act(F, lane) end, function() S.view = { kind = 'foe', lane = lane } end)
       else
         hit(x0, 33, 160, 180, function() S.sel = nil end, function() S.view = { kind = 'foe', lane = lane } end)
       end
@@ -802,9 +853,9 @@ local function draw_combat()
         L.sprite('i_plus', x0 + 69, 244)
         center(x0, 160, 268, 'Open lane', 20, true)
         center(x0, 160, 292, 'Tap to play', 18)
-        center(x0, 160, 312, cdef.name, 18)
+        center(x0, 160, 312, (cdef or vdef).name, 18)
       end
-      hit(x0, 220, 160, 136, function() local ok = C.play(F, S.sel, lane); if ok then S.sel = nil end end,
+      hit(x0, 220, 160, 136, function() U.act(F, lane) end,
         a and function() S.view = { kind = 'ally', lane = lane } end or nil)
     elseif a then
       hit(x0, 220, 160, 136, function() S.sel = nil end, function() S.view = { kind = 'ally', lane = lane } end)
@@ -877,14 +928,23 @@ local function draw_combat()
   hit(334, 366, 134, 40, function() C.power(F); S.sel = nil end)
   center(334, 134, 420, res and (res.summary and 'Your turn' or 'Next') or 'End Turn', 20, true)
   vec(function(gg) V.double(gg, 334, 412, 134, 42) end)
-  hit(334, 412, 134, 42, function() S.sel = nil; U.end_turn() end)
+  hit(334, 412, 134, 42, function() local keep = S.sel; S.sel = nil; S.vsel = nil; U.end_turn(keep) end)
   hit(6, 356, 320, 104, function() S.sel = nil end, function() S.view = { kind = 'hero' } end)
 
   -- the readout
   local l1, l2 = '', ''
   local playbtn = false
-  if card then
+  local erasebtn = false
+  if vdef then
+    l1 = '*' .. vdef.name .. ':* ' .. vdef.text
+    local ok, why = C.vial_ok(F, S.vsel)
+    if not ok then l2 = why
+    elseif vdef.target == 'foe' then l2 = 'Tap a foe to use it. Tap the Vial again to put it back.'
+    elseif vdef.target == 'empty' then l2 = 'Tap an empty lane to use it.'
+    else l2 = 'Tap Use, or tap the Vial again to put it back.'; playbtn = true end
+  elseif card then
     l1 = '*' .. cdef.name .. ':* ' .. cdef.text
+    erasebtn = C.pumice_ok(F, S.sel)
     local ok, why = C.playable(F, S.sel)
     if not ok then l2 = why
     elseif cdef.target == 'none' then l2 = 'Tap Play, or tap the card again to read it.'; playbtn = true
@@ -898,12 +958,14 @@ local function draw_combat()
     l1 = F.log[n - 1] or ''
     l2 = F.log[n] or 'Tap a card to select it. Hold to read it.'
   end
-  local maxw = playbtn and 368 or 400
+  local maxw = (playbtn or erasebtn) and 368 or 400
   local lines = {}
   local h1 = rich(10, 462, l1, 18, maxw, nil, 21)
   if h1 <= 21 then rich(10, 483, l2, 18, maxw, nil, 21) end
   if playbtn then
-    button(388, 464, 84, 38, 'Play', function() local ok = C.play(F, S.sel, nil); if ok then S.sel = nil end end, true, 20)
+    button(388, 464, 84, 38, vdef and 'Use' or 'Play', function() U.act(F, nil) end, true, 20)
+  elseif erasebtn then
+    button(388, 464, 84, 38, 'Erase', function() if C.pumice(F, S.sel) then S.sel = nil end end, false, 20)
   else
     L.sprite('i_deck', 404, 476); text(422, 471, tostring(#F.draw), 20)
     L.sprite('i_discard', 440, 476); text(458, 471, tostring(#F.discard), 20)
@@ -918,16 +980,16 @@ local function draw_combat()
   for i, c in ipairs(F.hand) do
     local x, y = CARD_POS[i][1], CARD_POS[i][2]
     local issel = S.sel == i
-    if issel then y = y - 5 end
     hand_card(x, y, c, { sel = issel })
     local idx = i
     hit(x, y, 112, 140, function()
+      S.vsel = nil
       if S.sel == idx then S.view = { kind = 'card', card = F.hand[idx] }
       else S.sel = idx end
     end, function() S.view = { kind = 'card', card = F.hand[idx] } end)
   end
   if #F.hand == 0 then center(0, W, 620, 'No cards in hand. Tap End Turn.', 20) end
-  hit(0, 506, W, 294, function() S.sel = nil end)
+  hit(0, 506, W, 294, function() S.sel = nil; S.vsel = nil end)
   -- make the hand cards win over the empty hand area
   for i = #HITS, 1, -1 do
     if HITS[i].y == 506 and HITS[i].h == 294 then table.insert(HITS, 1, table.remove(HITS, i)); break end
@@ -998,8 +1060,8 @@ local function draw_settings()
   y = y + rich(30, y, 'Now: ' .. (auto and ('each step stays ' .. secs(U.cfg.delay) .. ', then the next one comes.') or 'each step waits for a tap.'), 18, 420, nil, 21)
   y = y + rich(30, y + 6, 'A tap always moves on at once. Choosing a time also turns Automatic on.', 18, 420, nil, 21)
   if U.no_timer then rich(30, y + 18, 'This reader gave the game no timer, so steps wait for a tap.', 18, 420, nil, 21) end
-  button(90, 720, 300, 50, S.from == 'combat' and 'Back to the fight' or 'Back', function()
-    S.screen = (S.from == 'combat' and S.fight) and 'combat' or 'title'
+  button(90, 720, 300, 50, (S.from == 'combat' or S.from == 'run') and 'Back' or 'Back', function()
+    S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title')
   end, true)
 end
 
@@ -1075,8 +1137,35 @@ local function draw_gallery()
 end
 
 ------------------------------------------------------------------ frame
+-- one picture per row of hand size cards that holds an engraving: card frame rows y + 47 .. y + 90
+-- (between the name and the keywords) with each card's vignette or engraving laid on top
+local function card_strips()
+  if #CARDROWS == 0 or not A.ok() then return end
+  local rows, order = {}, {}
+  for _, c in ipairs(CARDROWS) do
+    local r = rows[c.y]
+    if not r then r = {}; rows[c.y] = r; order[#order + 1] = c.y end
+    r[#r + 1] = c
+  end
+  for _, y in ipairs(order) do
+    local any = false
+    for _, c in ipairs(rows[y]) do if c.pic then any = true end end
+    if any then
+      -- the picture spans only the cards of the row, so nothing beside them is covered
+      local x0, x1 = 9999, 0
+      for _, c in ipairs(rows[y]) do x0 = math.min(x0, c.x - 4); x1 = math.max(x1, c.x + 112) end
+      local items = {}
+      for _, c in ipairs(rows[y]) do
+        local over = c.pic and { { c.pic, 31, 0 } } or { { '1:' .. c.vig, 16, 3 } }
+        items[#items + 1] = { '1:' .. c.frame, c.x - 4 - x0, 0, 51, 44, over }
+      end
+      pic(A.strip_name(x1 - x0, 44, items), x0, y + 47)
+    end
+  end
+end
+
 function U.draw(gg)
-  HITS, VEC, PICS = {}, {}, {}
+  HITS, VEC, PICS, CARDROWS = {}, {}, {}, {}
   L.begin()
   if S.screen == 'title' then draw_title()
   elseif S.screen == 'encounters' then draw_encounters()
@@ -1084,7 +1173,9 @@ function U.draw(gg)
   elseif S.screen == 'test' then draw_test()
   elseif S.screen == 'gallery' then draw_gallery()
   elseif S.screen == 'settings' then draw_settings()
+  elseif S.screen == 'run' then if not RU.draw() then draw_combat() end
   else S.screen = 'title'; draw_title() end
+  card_strips()
   local names = {}
   for _, p in ipairs(PICS) do names[#names + 1] = p[1] end
   A.keep(names)
@@ -1096,11 +1187,14 @@ function U.draw(gg)
     end
   end
   for _, f in ipairs(VEC) do f(gg) end
-  if S.screen == 'combat' then arm() end
+  if S.screen == 'combat' or S.screen == 'run' then arm() end
   return #VEC
 end
 
-local function resolving() return S.screen == 'combat' and S.fight and S.fight.res and not S.view end
+local function in_fight()
+  return S.screen == 'combat' or (S.screen == 'run' and S.run and S.run.phase == 'combat' and not S.rv)
+end
+local function resolving() return in_fight() and S.fight and S.fight.res and not S.view end
 
 function U.tap(x, y)
   if resolving() then advance() return true end
@@ -1119,7 +1213,14 @@ end
 function U.back()
   if resolving() then advance() return true end
   if S.screen == 'gallery' then S.screen = 'test' return true end
-  if S.screen == 'settings' then S.screen = (S.from == 'combat' and S.fight) and 'combat' or 'title' return true end
+  if S.screen == 'settings' then S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title') return true end
+  if S.screen == 'run' and not in_fight() then return RU.back() end
+  if S.screen == 'run' then
+    if S.view then S.view = nil return true end
+    if S.sel or S.vsel then S.sel = nil; S.vsel = nil return true end
+    if S.fight and S.fight.pending then return true end
+    S.rv = { kind = 'menu' } return true
+  end
   if S.screen == 'combat' then
     if S.view then S.view = nil return true end
     if S.sel then S.sel = nil return true end
@@ -1131,4 +1232,7 @@ function U.back()
 end
 
 U.HITS = function() return HITS end
+RU.init({ S = S, L = L, V = V, A = A, text = text, center = center, rich = rich, button = button, hit = hit, pic = pic,
+  vec = vec, hand_card = hand_card, draw_card_view = draw_card_view, card_notes = card_notes, clock = U.clock })
+U.RU = RU
 return U

@@ -10,6 +10,34 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.2.0: milestone 2, a Volume I run
+
+* **Title:** Begin a Run (or Continue, with the saved run's floor and health), Practice Fight (the
+  encounter list), Settings, Device Test.
+* **Volume map** (`src/runui.lua`, rules in `src/run.lua`): 8 floors and the boss, drawn as node glyphs
+  (Skirmish, Elite, Marginal Note, Candle, Pedlar, Reliquary) with the boss engraving at the top. Tap a
+  page with a dashed ring, then Go; hold a page to read it. The walked path is drawn heavy.
+* **Fights in a run** use the Volume, floor and the three Vial slots in the top bar (tap a Vial, then a foe,
+  an empty lane or Use), the Pumice Stone (select a card, then Erase) and the Ribbon Bookmark (the card
+  selected when you end the turn stays). The run menu replaces the practice pause menu.
+* **Reward:** leaf, a Vial and an elite's relic to take, then 1 card from 3 or Skip; bosses add 1 boss relic
+  from 3. **Reliquary:** a free relic. **Candle:** Rest (30 percent) or Revise, with the card's current
+  and revised text. **Pedlar:** 5 cards (one on sale), 3 relics, 3 Vials, card removal. **Marginal Notes:**
+  the six events, with deck picks where an event asks for one. **Deck view** from the top bar.
+* **The end:** Volume I complete, or a death, with the run's summary; the save is removed.
+* **Saving:** the whole run (map, deck, relics, Vials and the fight in progress) is written to storage as
+  `run` after every input and every finished turn (never mid step), and on leaving the app; a save is
+  about 2 to 5 KB.
+* **Card art everywhere:** every hand size card (hand, Proofread, reward, Pedlar, deck) shows the ally
+  engravings: each row of cards becomes one four tone picture of the cards' middle band (frame rows with
+  each vignette or 60 by 44 engraving, `handpic_*`), so a full hand costs two images. The full card view
+  shows the 136 px engraving. Spells keep their 1 bit vector art (no engravings exist for them).
+* The paper layer now frees the old layer before decoding the new one (one fewer image alive).
+* Event pictures reuse engravings for now: the Mad Abbot (monk), Margin Snail (duel), Erratum (misprint),
+  the Drop (spring), Hedgehog (cage), the Quill (margin).
+* One hero and one second ink (Verdigris) as in milestone 1; hero select, second ink choice, Volumes II
+  and III and meta progress are later milestones.
+
 ## 0.1.8: settings
 
 * **Settings** (a plaque beside Device Test on the title, and a button in the pause menu): combat steps
@@ -73,7 +101,9 @@ commands. If the device refuses the image, the layer falls back to the firmware 
 | path | what |
 |---|---|
 | `app/src/main.lua` | entry points, input (tap, hold, back) |
-| `app/src/ui.lua` | screens and tap areas |
+| `app/src/ui.lua` | screens and tap areas (title, combat, settings, gallery) |
+| `app/src/runui.lua` | the run pages: map, reward, Reliquary, Candle, Pedlar, events, deck, menu, end; saving |
+| `app/src/run.lua`, `ser.lua` | run rules (map generation, rewards, shop, events) and the save format |
 | `app/src/combat.lua` | the rules engine (plain data state, deep copied for the end of turn preview) |
 | `app/src/data.lua` | hero, cards, foes, encounters, glossary |
 | `app/src/layer.lua`, `b64.lua` | the paper layer compositor |
@@ -86,7 +116,7 @@ commands. If the device refuses the image, the layer falls back to the firmware 
 | `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg`: 1 bit sprites in `bossdata.lua` (fallback only since 0.1.6) and `make4`, the four tone reduction `pack_art.py` uses |
 | `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) |
 | `art/heroes_src` | Josh's hero engravings |
-| `tests/` | `steps.py` 0.1.6 art, stepped End Turn and fallbacks, `shots.py` screens, `bosses.py`, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |
+| `tests/` | `runwalk.py` every run page, `runfuzz.py` whole runs with saves, `runbot.py` run balance, `steps.py` 0.1.6 art, stepped End Turn and fallbacks, `shots.py` screens, `bosses.py`, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |
 
 ## Build and test
 

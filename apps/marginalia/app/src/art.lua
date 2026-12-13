@@ -150,18 +150,62 @@ function A.four_tone_bmp(name)
   return bmp(w, h, 8, palette(), rows)
 end
 
--- several pictures on one white strip w x h; items { name, x, y } inside the strip
+-- several pictures on one white strip w x h. An item is { src, x, y [, r0, h] [, over] }: src is a
+-- picture name, or '1:' .. a 1 bit sprite of the paper layer; r0 and h crop it to rows r0 .. r0 + h - 1;
+-- over is a list of { src, dx, dy } laid on top of it (a card frame with its vignette).
 local WHITE = {}
 local function white(n)
   local s = WHITE[n]
   if not s then s = string.rep('\3', n); WHITE[n] = s end
   return s
 end
+local BIT8 = nil
+local function bit8()
+  if BIT8 then return BIT8 end
+  BIT8 = {}
+  for b = 0, 255 do
+    local t = {}
+    for i = 7, 0, -1 do t[#t + 1] = ((b >> i) & 1) == 1 and '\0' or '\3' end
+    BIT8[b] = table.concat(t)
+  end
+  return BIT8
+end
+-- any source -> w, h, rows (palette index strings, top first); nil if it cannot be read
+local function src_rows(src, r0, hh)
+  if src:sub(1, 2) == '1:' then
+    local ok, w, h, bw, bits = pcall(function() return require('layer').bits(src:sub(3)) end)
+    if not ok then return nil end
+    r0 = r0 or 0; hh = math.min(hh or h, h - r0)
+    local T = bit8()
+    local out = {}
+    for y = r0, r0 + hh - 1 do
+      local parts = {}
+      for i = 1, bw do parts[i] = T[bits:byte(y * bw + i)] end
+      out[#out + 1] = table.concat(parts):sub(1, w)
+    end
+    return w, hh, out
+  end
+  local w, h, raw = A.raw(src)
+  if not raw then return nil end
+  local R = rows8(w, h, raw)
+  if r0 or hh then
+    r0 = r0 or 0; hh = math.min(hh or h, h - r0)
+    local out = {}
+    for y = r0 + 1, r0 + hh do out[#out + 1] = R[y] end
+    return w, hh, out
+  end
+  return w, h, R
+end
+
 local STRIPS = {}
+local function key_of(v)
+  if type(v) ~= 'table' then return tostring(v) end
+  local t = {}
+  for i, x in ipairs(v) do t[i] = key_of(x) end
+  return '(' .. table.concat(t, ',') .. ')'
+end
 function A.strip_name(w, h, items)
-  local k = { 'S', w, h }
-  for _, it in ipairs(items) do k[#k + 1] = it[1] .. '@' .. it[2] .. ',' .. it[3] end
-  local name = table.concat(k, '|')
+  local name = 'S|' .. w .. '|' .. h .. '|' .. key_of(items)
   STRIPS[name] = { w = w, h = h, items = items }
   return name
 end
@@ -172,9 +216,20 @@ local function strip_bmp(name)
   local w, h = sp.w, sp.h
   local items = {}
   for _, it in ipairs(sp.items) do
-    local iw, ih, raw = A.raw(it[1])
-    if not raw then return nil end
-    items[#items + 1] = { x = it[2], y = it[3], w = iw, h = ih, rows = rows8(iw, ih, raw) }
+    local iw, ih, R = src_rows(it[1], it[4], it[5])
+    if not R then return nil end
+    for _, o in ipairs(it[6] or {}) do
+      local ow, oh, OR = src_rows(o[1])
+      if not OR then return nil end
+      for y = 1, oh do
+        local ry = o[3] + y
+        local row = R[ry]
+        if row and o[2] >= 0 and o[2] + ow <= iw then
+          R[ry] = row:sub(1, o[2]) .. OR[y] .. row:sub(o[2] + ow + 1)
+        end
+      end
+    end
+    items[#items + 1] = { x = it[2], y = it[3], w = iw, h = ih, rows = R }
   end
   table.sort(items, function(a, b) return a.x < b.x end)
   local pad = string.rep('\0', (4 - w % 4) % 4)

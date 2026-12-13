@@ -1,0 +1,117 @@
+"""Milestone 2 walkthrough: every run page through the real UI, with outcomes forced in Lua so it
+stays quick. python3 apps/marginalia/tests/runwalk.py OUTDIR
+Renders the map, combat in a run (Vials), the reward, Reliquary, Candle and Revise, Pedlar and
+removal, each event, the duel, the boss and its relics, the Volume I page, a death, the menu, and a
+save written, read back and resumed in a fresh harness. Fails on any error drawn on screen."""
+import sys, os
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'tools'))
+from harness import Harness
+out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/runwalk'
+os.makedirs(out, exist_ok=True)
+BUILD = os.path.join(HERE, '..', 'build')
+h = Harness(BUILD)
+bad = []
+
+
+def shot(name, hh=None):
+    hh = hh or h
+    n = hh.render(os.path.join(out, name + '.png'))
+    err = hh.L.eval('tostring(__TEST.api.err())')
+    pics = sum(1 for op in hh.ops if op[0] == 'image')
+    print('%-18s %4d draw commands, %d pictures, phase %s%s' % (name, n, pics, hh.L.eval('__TEST.api.S.run and __TEST.api.S.run.phase'),
+                                                              '' if err == 'nil' else '  ERROR ' + err))
+    if err != 'nil': bad.append(name)
+    if n > 900: bad.append(name + ' draw count')
+    if pics > 6: bad.append(name + ' pictures')
+    return n
+
+
+def lua(s): return h.L.execute(s)
+def ev(s): return h.L.eval(s)
+
+
+lua('X = nil; function RX() return __TEST.api.S.run end')
+shot('title')
+h.tap(256, 445); shot('map')                       # Begin a Run
+assert ev('__TEST.api.S.screen') == 'run'
+
+
+def go_type(t, extra=''):
+    """Turn the next reachable node into type t, select it and press Go."""
+    lua('''local X = RX(); local Run = __TEST.api.Run
+      local ids = {} for id in pairs(Run.reachable(X)) do ids[#ids+1] = id end
+      table.sort(ids, function(a,b) return tostring(a) < tostring(b) end)
+      NEXT = ids[1]
+      if NEXT ~= 'boss' then X.map.nodes[NEXT].t = '%s' end''' % t + extra)
+    x, y = (240, 110) if ev('NEXT') == 'boss' else (ev('RX().map.nodes[NEXT].x'), ev('RX().map.nodes[NEXT].y'))
+    h.draw(); h.tap(x, y); h.draw(); h.tap(x, y)
+
+
+def win():
+    lua('local F = RX().fight; for l=1,3 do F.foes[l] = false end; F.over = "win"')
+
+
+# a skirmish with Vials
+go_type('S')
+lua('RX().fight.vials = { "vermilion", "gall", "green" }')
+shot('combat')
+h.tap(67, 16); shot('vial_selected')               # Vermilion: tap a foe
+fl = ev('(function() local F = RX().fight; for l=1,3 do if F.foes[l] then return l end end end)()')
+h.tap([80, 240, 400][fl - 1], 120); shot('vial_used')
+lua('local F = RX().fight; F.hero.ink = 9')
+win(); shot('reward')
+h.tap(240, 220); shot('reward_card_sel')            # middle card
+h.tap(300, 757); shot('reward_taken')
+h.tap(240, 757); shot('map2')
+
+go_type('T'); shot('chest'); h.tap(400, 195); shot('chest_taken'); h.tap(240, 757)
+go_type('C'); shot('candle')
+h.tap(400, 362); shot('revise_deck')               # Revise
+h.tap(60, 110); shot('revise_sel'); h.tap(397, 757); shot('candle_done'); h.tap(240, 757)
+go_type('P'); lua('RX().leaf = 600'); shot('pedlar')
+h.tap(60, 140); shot('pedlar_sel'); h.tap(355, 715); shot('pedlar_bought')
+h.tap(240, 512); h.tap(355, 715); shot('remove_deck'); h.tap(60, 110); h.tap(397, 757); shot('pedlar_removed')
+h.tap(125, 715)                                       # Leave
+for key in ['monk', 'misprint', 'spring', 'cage', 'margin']:
+    go_type('N', '\n RX().seen = {} ; for _, k in ipairs(__TEST.api.D.EVENT_POOL) do if k ~= "%s" then RX().seen[k] = true end end' % key)
+    shot('event_' + key)
+    lua('X0 = RX().event.key')
+    h.tap(240, ev('''(function() return 0 end)()''') or 0)
+    # choose the first available choice through Run.choose, then follow its stage in the UI
+    lua('''local X = RX(); local E = __TEST.api.D.EVENTS[X.event.key]
+      for _, ch in ipairs(E.choices) do if __TEST.api.Run.choice_ok(X, ch[3]) and ch[3] ~= 'leave' then __TEST.api.Run.choose(X, ch[3]); break end end''')
+    if ev('RX().event and RX().event.stage') == 'pick':
+        shot('event_%s_pick' % key); h.tap(240, 757); shot('event_%s_deck' % key)
+        h.tap(60, 110)
+        if ev('RX().event.pick.count') == 2: h.tap(180, 110)
+        h.tap(397, 757)
+    shot('event_%s_result' % key); h.tap(240, 757)
+# the duel
+go_type('N', '\n RX().seen = {} ; for _, k in ipairs(__TEST.api.D.EVENT_POOL) do if k ~= "duel" then RX().seen[k] = true end end')
+lua('__TEST.api.Run.choose(RX(), "duel"); __TEST.api.S.fight = RX().fight')
+shot('duel'); win(); shot('duel_reward'); h.tap(95, 757)
+# the run menu, deck and relics
+h.draw(); h.tap(460, 16); shot('menu'); h.tap(240, 281); shot('deck'); h.back(); h.tap(460, 16); h.tap(240, 343); shot('relics'); h.tap(240, 757)
+# save, read back in a fresh harness, resume
+lua('__TEST.api.RU.save()')
+saved = ev('store.run')
+print('save size', len(saved), 'bytes')
+h2 = Harness(BUILD)
+h2.L.execute('store.run = ...', saved) if False else h2.L.globals().store.__setitem__('run', saved)
+shot('title_continue', h2)
+h2.tap(256, 445); shot('resumed', h2)
+if h2.L.eval('__TEST.api.S.run.floor') != ev('RX().floor'): bad.append('resume floor')
+# the boss
+lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == 8 then X.at = id end end; X.floor = 8')
+go_type('B'); shot('boss_intro'); lua('__TEST.api.S.view = nil'); shot('boss')
+win(); shot('boss_reward'); h.tap(400, 200); shot('boss_relic_taken')
+h.tap(95, 757); h.draw()                              # Skip the card
+shot('cleared')
+if ev('RX().phase') != 'cleared': bad.append('not cleared')
+if ev('store.run') is not None: bad.append('save not removed at the end')
+# a death
+h.tap(240, 668); shot('new_run_map')
+go_type('S'); lua('local F = RX().fight; F.hero.hp = 0; F.over = "lose"'); shot('dead')
+print('FAILED: ' + ', '.join(bad) if bad else 'all ok')
+sys.exit(1 if bad else 0)

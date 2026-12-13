@@ -1,0 +1,630 @@
+-- Milestone 2 screens: a Volume I run. The Volume map, the reward page, the Reliquary, the Candle,
+-- the Pedlar, Marginal Notes, the deck (view and picks), the run menu and the end of the run.
+-- The rules are in run.lua; this file only draws S.run (X) and calls Run.* on taps. ui.lua passes
+-- its drawing helpers in K (RU.init) and routes the 'run' screen here.
+local D = require('data')
+local Run = require('run')
+local C = require('combat')
+local RU = {}
+local K, S, L, V, A
+local W = 480
+
+function RU.init(k)
+  K = k; S = k.S; L = k.L; V = k.V; A = k.A
+end
+
+local ROMAN = { 'I', 'II', 'III' }
+function RU.where(X)
+  local f = X.floor or 0
+  if f == 0 then return ROMAN[X.volume or 1] end
+  if f > Run.FLOORS then return ROMAN[X.volume or 1] .. ' · B' end
+  return ROMAN[X.volume or 1] .. ' · ' .. f
+end
+
+local NODE = {
+  S = { 'Skirmish', '1 to 3 common foes. Leaf, a card from 3, sometimes a Vial.' },
+  E = { 'Elite', 'A hard fight. A relic, more leaf and better cards.' },
+  N = { 'Marginal Note', 'An event page with 2 or 3 choices.' },
+  C = { 'Candle', 'Rest to heal 30 percent of your health, or Revise a card.' },
+  P = { 'Pedlar', 'Buy cards, relics and Vials, or pay to remove a card.' },
+  T = { 'Reliquary', 'A free relic.' },
+}
+RU.NODE = NODE
+
+-- event pictures: Josh's engravings stand in for the event vignettes
+local EVPIC = { ev_monk = 'big_mad_abbot', ev_duel = 'big_margin_snail', ev_misprint = 'big_erratum',
+  ev_spring = 'icon96_drop', ev_cage = 'cardview_hedgehog', ev_margin = 'icon96_quill' }
+
+------------------------------------------------------------------ the bar on every run page
+local function head(X)
+  local wh = RU.where(X)
+  local hx = math.max(74, 22 + L.width(wh, 20))
+  K.text(10, 4, wh, 20)
+  L.sprite('i_heart', hx, 8); K.text(hx + 19, 4, X.hp .. '/' .. X.max, 20)
+  L.sprite('i_leaf', 168 + hx - 74, 8); K.text(187 + hx - 74, 4, tostring(X.leaf), 20)
+  for i = 1, D.VIAL_SLOTS do L.sprite(X.vials[i] and 'i_vial' or 'i_vial_empty', 236 + (i - 1) * 20, 8) end
+  L.sprite('i_relic', 304, 8); K.text(322, 4, tostring(#X.relics), 20)
+  L.sprite('i_deck', 366, 8); K.text(386, 4, tostring(#X.deck), 20)
+  L.sprite('i_menu', 449, 8)
+  K.vec(function(gg) V.rect(gg, 440, 3, 34, 26, 1); V.line(gg, 0, 32, W, 32, 1) end)
+  K.hit(296, 0, 60, 32, function() S.rv = { kind = 'relics' } end)
+  K.hit(356, 0, 70, 32, function() S.rv = { kind = 'deck', mode = 'view', page = 1 } end)
+  K.hit(430, 0, 50, 32, function() S.rv = { kind = 'menu' } end)
+end
+RU.head = head
+
+-- a framed row of text with an optional button on the right
+-- a framed row of text with an optional button on the right; grows to fit; returns its height
+local function row(y, h, s, btn, fn, strong, size)
+  local bw = btn and (L.width(btn, 20, true) + 28) or 0
+  local th = K.rich(32, y + 8, s, size or 18, 410 - bw, nil, 21)
+  h = math.max(h, th + 16)
+  K.vec(function(gg) V.rect(gg, 20, y, 440, h, 1) end)
+  if btn then K.button(452 - bw, y + (h - 36) // 2, bw, 36, btn, fn, strong, 20) end
+  return h
+end
+
+------------------------------------------------------------------ the map
+local function node_pos(X, id)
+  if id == 'boss' then return 240, 110 end
+  local n = X.map.nodes[id]
+  return n.x, n.y
+end
+
+local function line_between(gg, x1, y1, r1, x2, y2, r2, lw)
+  local dx, dy = x2 - x1, y2 - y1
+  local d = math.sqrt(dx * dx + dy * dy)
+  if d < r1 + r2 + 2 then return end
+  V.line(gg, x1 + dx * r1 / d, y1 + dy * r1 / d, x2 - dx * r2 / d, y2 - dy * r2 / d, lw)
+end
+
+local function draw_map(X)
+  head(X)
+  K.center(0, W, 38, 'Volume I · The Illuminated Wilds', 20)
+  local reach = Run.reachable(X)
+  local path = X.path or {}
+  local onpath = {}
+  for i, id in ipairs(path) do onpath[id] = i end
+  -- the boss at the top, from the start
+  local boss = D.FOES[X.boss]
+  if A.has('lane_' .. X.boss) and A.ok() then K.pic('lane_' .. X.boss, 192, 62)
+  elseif L.has_sprite('boss_' .. X.boss) then L.sprite('boss_' .. X.boss, 192, 62) end
+  K.rich(300, 92, '*' .. boss.name .. '*, ' .. boss.hp .. ' health', 18, 170, nil, 21)
+  -- paths, then nodes
+  local edges = {}
+  for _, id in ipairs(X.map.order) do
+    local n = X.map.nodes[id]
+    for _, nx in ipairs(n.next) do edges[#edges + 1] = { id, nx } end
+    if n.f == Run.FLOORS then edges[#edges + 1] = { id, 'boss' } end
+  end
+  K.vec(function(gg)
+    for _, e in ipairs(edges) do
+      local x1, y1 = node_pos(X, e[1])
+      local x2, y2 = node_pos(X, e[2])
+      local walked = onpath[e[1]] and onpath[e[2]] and onpath[e[2]] == onpath[e[1]] + 1
+      line_between(gg, x1, y1, 20, x2, y2, e[2] == 'boss' and 50 or 20, walked and 3 or 1)
+    end
+  end)
+  for f = 1, Run.FLOORS do K.text(8, 668 - (f - 1) * 68 - 10, tostring(f), 18) end
+  for _, id in ipairs(X.map.order) do
+    local n = X.map.nodes[id]
+    if reach[id] then L.sprite('node_ring', n.x - 27, n.y - 27) end
+    L.sprite('node_' .. n.t, n.x - 20, n.y - 20)
+    local nid = id
+    local x, y = n.x, n.y
+    if onpath[id] then K.vec(function(gg) gg:circle(x, y, 21, { line_width = 3 }) end) end
+    if S.msel == id then K.vec(function(gg) gg:circle(x, y, 26, { line_width = 3 }); gg:circle(x, y, 30, { line_width = 1 }) end) end
+    K.hit(x - 30, y - 30, 60, 60, function()
+      if reach[nid] and S.msel == nid then S.msel = nil; RU.enter(X, nid) else S.msel = nid end
+    end, function() S.msel = nid end)
+  end
+  if reach.boss then
+    K.vec(function(gg) gg:circle(240, 110, 56, { line_width = 2 }) end)
+  end
+  K.hit(180, 50, 120, 120, function()
+    if reach.boss and S.msel == 'boss' then S.msel = nil; RU.enter(X, 'boss') else S.msel = 'boss' end
+  end, function() S.msel = 'boss' end)
+  if S.msel == 'boss' then K.vec(function(gg) gg:circle(240, 110, 60, { line_width = 3 }) end) end
+  -- what the chosen page holds
+  K.vec(function(gg) V.line(gg, 0, 704, W, 704, 1) end)
+  local sel = S.msel
+  if sel then
+    local name, desc
+    if sel == 'boss' then name, desc = 'Boss', boss.name .. ', ' .. boss.hp .. ' health. Beat it to finish Volume I.'
+    else
+      local n = X.map.nodes[sel]
+      if n then name, desc = NODE[n.t][1], NODE[n.t][2] end
+    end
+    if name then
+      local can = reach[sel]
+      K.rich(10, 712, '*' .. name .. ':* ' .. desc, 18, can and 330 or 460, nil, 21)
+      if can then K.button(350, 716, 120, 50, 'Go', function() S.msel = nil; RU.enter(X, sel) end, true)
+      else K.text(10, 760, 'Not on your path from here.', 18) end
+    end
+  else
+    K.text(10, 712, 'Choose your next page.', 20, { bold = true })
+    K.rich(10, 738, 'Tap a page with a dashed ring, then Go. Hold a page to read it.', 18, 460, nil, 21)
+  end
+end
+
+function RU.enter(X, id)
+  if Run.enter(X, id) then
+    X.path = X.path or {}
+    X.path[#X.path + 1] = id
+    S.rsel = nil
+    if X.phase == 'combat' then
+      S.fight = X.fight
+      S.sel, S.view, S.vsel = nil, nil, nil
+      if X.fight.kind == 'boss' then S.view = { kind = 'foe', lane = 2 } end
+    end
+  end
+end
+
+------------------------------------------------------------------ cards in a row (reward, Pedlar, deck)
+local function cards_at(list, y, x0, gap)
+  local out = {}
+  for i, c in ipairs(list) do out[i] = { x = x0 + (i - 1) * gap, y = y, card = c } end
+  return out
+end
+
+------------------------------------------------------------------ the reward
+local function draw_reward(X)
+  head(X)
+  local rw = X.reward
+  K.center(0, W, 44, rw.title or 'Victory', 32)
+  local y = 88
+  for _, s in ipairs(rw.lines) do K.center(0, W, y, s, 18); y = y + 22 end
+  y = y + 6
+  if rw.leaf then y = y + row(y, 40, rw.leaf .. ' gold leaf, taken.') + 8 end
+  if rw.vial then
+    local vd = D.VIALS[rw.vial]
+    local full = #X.vials >= D.VIAL_SLOTS
+    y = y + row(y, 52, '*' .. vd.name .. ':* ' .. vd.text, full and 'Full' or 'Take', function() Run.take_vial(X) end, not full) + 8
+  end
+  if rw.relic then
+    local rd = D.RELICS[rw.relic]
+    y = y + row(y, 52, '*' .. rd.name .. ':* ' .. rd.text, 'Take', function() Run.take_relic(X) end, true) + 8
+  end
+  if rw.boss_relics and not rw.boss_taken then
+    K.text(20, y, 'Choose a boss relic', 20, { bold = true }); y = y + 26
+    for i, k in ipairs(rw.boss_relics) do
+      local rd = D.RELICS[k]
+      local ii = i
+      y = y + row(y, 52, '*' .. rd.name .. ':* ' .. rd.text, 'Take', function() Run.take_boss_relic(X, ii) end) + 6
+    end
+  elseif rw.boss_taken then
+    y = y + row(y, 40, 'Boss relic taken.') + 8
+  end
+  -- the cards
+  if rw.cards and not rw.card_taken then
+    K.text(20, y + 4, #rw.cards > 1 and 'Choose a card' or 'A card', 20, { bold = true })
+    y = y + 34
+    local n = #rw.cards
+    local gap = 150
+    local x0 = (W - (n - 1) * gap - 112) // 2
+    for i, key in ipairs(rw.cards) do
+      local x = x0 + (i - 1) * gap
+      local c = { key = key, id = i }
+      K.hand_card(x, y, c, { sel = S.rsel == i })
+      local ii = i
+      K.hit(x, y, 112, 140, function()
+        if S.rsel == ii then S.rv = { kind = 'card', card = c } else S.rsel = ii end
+      end, function() S.rv = { kind = 'card', card = c } end)
+    end
+    y = y + 150
+    local sel = S.rsel and rw.cards[S.rsel]
+    if sel then K.rich(20, y, '*' .. D.CARDS[sel].name .. ':* ' .. D.CARDS[sel].text, 18, 440, nil, 21) end
+    K.button(20, 730, 150, 54, 'Skip', function() S.rsel = nil; Run.finish_reward(X) end)
+    if sel then
+      K.button(184, 730, 276, 54, 'Take ' .. D.CARDS[sel].name, function()
+        Run.take_card(X, S.rsel); S.rsel = nil
+      end, true, L.width('Take ' .. D.CARDS[sel].name, 25) > 250 and 20 or 25)
+    end
+  else
+    if rw.card_taken then y = y + row(y, 40, 'Card taken.') + 8 end
+    K.button(90, 730, 300, 54, 'Continue', function() S.rsel = nil; Run.finish_reward(X) end, true)
+  end
+end
+
+------------------------------------------------------------------ the Reliquary
+local function draw_chest(X)
+  head(X)
+  local ch = X.chest
+  K.center(0, W, 60, 'Reliquary', 32)
+  K.center(0, W, 104, 'A chest in the margin, its clasp already open.', 18)
+  if ch.relic then
+    local rd = D.RELICS[ch.relic]
+    row(160, 70, '*' .. rd.name .. ':* ' .. rd.text, not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
+  else
+    row(160, 50, ch.leaf .. ' gold leaf: you hold every relic the chest could give.', not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
+  end
+  if ch.taken then K.center(0, W, 250, 'Taken.', 20) end
+  K.button(90, 730, 300, 54, ch.taken and 'Continue' or 'Leave it', function() Run.leave(X) end, ch.taken)
+end
+
+------------------------------------------------------------------ the Candle
+local function draw_candle(X)
+  head(X)
+  local cd = X.candle
+  K.center(0, W, 50, 'Candle', 32)
+  L.sprite('art_candle', 156, 100)
+  K.rich(30, 204, 'A candle burns low in the gutter of the page. Rest, or Revise one card.', 18, 420, 'center', 21)
+  if cd.done then
+    K.center(0, W, 260, cd.what or 'Done.', 20)
+    K.button(90, 730, 300, 54, 'Continue', function() Run.leave(X) end, true)
+    return
+  end
+  local heal = math.min(X.max - X.hp, X.max * 3 // 10)
+  if X.no_rest then row(260, 60, '*Rest:* the Black Candle will not let you heal.')
+  else
+    row(260, 60, '*Rest:* heal ' .. heal .. ' (30 percent of your maximum health).', 'Rest', function()
+      local h = Run.rest(X)
+      cd.what = 'You rest and heal ' .. h .. '.'
+    end, true)
+  end
+  local n = #Run.revisable(X)
+  row(332, 60, '*Revise:* rewrite one card as its better version. ' .. n .. (n == 1 and ' card can' or ' cards can') .. ' be Revised.',
+    n > 0 and 'Revise' or nil, function() S.rv = { kind = 'deck', mode = 'revise', page = 1 } end, true)
+  K.button(90, 730, 300, 54, 'Leave', function() Run.leave(X) end)
+end
+
+------------------------------------------------------------------ the Pedlar
+local function draw_pedlar(X)
+  head(X)
+  local sh = X.shop
+  K.text(20, 38, 'The Pedlar', 25, { bold = true })
+  K.text(196, 44, 'Tap a ware, then Buy.', 16)
+  -- cards: 4 on the first shelf, the fifth below
+  for i, it in ipairs(sh.cards) do
+    local x = (i <= 4) and (4 + (i - 1) * 120) or 4
+    local y = (i <= 4) and 74 or 254
+    local c = { key = it.key, id = i }
+    if it.sold then
+      K.vec(function(gg) V.rect(gg, x, y, 112, 140, 1) end)
+      K.center(x, 112, y + 60, 'Sold', 20)
+    else
+      K.hand_card(x, y, c, { sel = S.psel == ('c' .. i) })
+      local ii = i
+      K.hit(x, y, 112, 160, function() S.psel = 'c' .. ii end, function() S.rv = { kind = 'card', card = c } end)
+    end
+    K.center(x, 112, y + 144, it.sold and '' or (it.price .. ' leaf' .. (it.sale and ', sale' or '')), 18, it.sale)
+  end
+  -- relics and Vials
+  local y = 254
+  for i, it in ipairs(sh.relics) do
+    local rd = D.RELICS[it.key]
+    local ii = i
+    local on = S.psel == ('r' .. i)
+    local yy = y
+    K.vec(function(gg) V.rect(gg, 128, yy, 336, 34, on and 3 or 1) end)
+    L.sprite('i_relic', 136, y + 9)
+    K.text(158, y + 6, rd.name, 18)
+    K.text(456 - L.width(it.sold and 'Sold' or (it.price .. ''), 18), y + 6, it.sold and 'Sold' or tostring(it.price), 18)
+    if not it.sold then K.hit(128, y, 336, 34, function() S.psel = 'r' .. ii end) end
+    y = y + 40
+  end
+  y = 380
+  for i, it in ipairs(sh.vials) do
+    local vd = D.VIALS[it.key]
+    local ii = i
+    local on = S.psel == ('v' .. i)
+    local x = 20 + (i - 1) * 148
+    K.vec(function(gg) V.rect(gg, x, 430, 140, 50, on and 3 or 1) end)
+    L.sprite('i_vial', x + 8, 438)
+    K.text(x + 28, 434, vd.name:gsub(' Vial', ''), 18)
+    K.text(x + 28, 456, it.sold and 'Sold' or (it.price .. ' leaf'), 16)
+    if not it.sold then K.hit(x, 430, 140, 50, function() S.psel = 'v' .. ii end) end
+  end
+  -- removal
+  local rm = sh.removed and 'The Pedlar has removed a card this visit.' or ('Remove a card from your deck: ' .. sh.removal .. ' leaf.')
+  K.vec(function(gg) V.rect(gg, 20, 490, 440, 44, S.psel == 'remove' and 3 or 1) end)
+  K.text(32, 500, rm, 18)
+  if not sh.removed then K.hit(20, 490, 440, 44, function() S.psel = 'remove' end) end
+  -- the chosen ware
+  local p = S.psel
+  local desc, price, buy = nil, nil, nil
+  if p then
+    local kind, i = p:sub(1, 1), tonumber(p:sub(2))
+    if p == 'remove' then kind = 'x' end
+    if kind == 'c' then local it = sh.cards[i]; local d = D.CARDS[it.key]; desc = '*' .. d.name .. ':* ' .. d.text; price = it.price; buy = function() return Run.buy(X, 'cards', i) end
+    elseif kind == 'r' then local it = sh.relics[i]; local d = D.RELICS[it.key]; desc = '*' .. d.name .. ':* ' .. d.text; price = it.price; buy = function() return Run.buy(X, 'relics', i) end
+    elseif kind == 'v' then local it = sh.vials[i]; local d = D.VIALS[it.key]; desc = '*' .. d.name .. ':* ' .. d.text; price = it.price; buy = function() return Run.buy(X, 'vials', i) end
+    elseif p == 'remove' then desc = '*Removal:* pick a card from your deck; the Pedlar takes it away for good.'; price = sh.removal
+      buy = function() S.rv = { kind = 'deck', mode = 'remove', page = 1 }; return true end end
+  end
+  K.vec(function(gg) V.line(gg, 0, 546, W, 546, 1) end)
+  if desc then
+    K.rich(20, 556, desc, 18, 440, nil, 21)
+    if S.pmsg then K.text(20, 664, S.pmsg, 18, { bold = true }) end
+    local afford = X.leaf >= price
+    K.button(250, 690, 210, 50, (p == 'remove' and 'Choose, ' or 'Buy, ') .. price, function()
+      local ok, why = buy()
+      S.pmsg = (not ok) and why or nil
+      if ok and p ~= 'remove' then S.psel = nil end
+    end, afford, 20)
+  else
+    K.text(20, 560, 'You have ' .. X.leaf .. ' leaf.', 20)
+  end
+  K.button(20, 690, 210, 50, 'Leave', function() S.psel = nil; S.pmsg = nil; Run.leave(X) end, false, 20)
+end
+
+------------------------------------------------------------------ Marginal Notes
+local function draw_event(X)
+  head(X)
+  local ev = X.event
+  local E = D.EVENTS[ev.key]
+  K.center(0, W, 38, 'Marginal Note', 18)
+  K.center(0, W, 58, E.name, 25, true)
+  local y = 96
+  local pn = EVPIC[E.pic]
+  if pn and A.has(pn) and A.ok() then
+    local w, h = A.size(pn)
+    if h > 230 then h = h end
+    K.pic(pn, (W - w) // 2, y)
+    y = y + h + 10
+  end
+  if ev.stage == 'choose' then
+    y = y + K.rich(24, y, E.text, 18, 432, nil, 21) + 8
+    for _, ch in ipairs(E.choices) do
+      local ok, why = Run.choice_ok(X, ch[3])
+      local act = ch[3]
+      local h, yy = 56, y
+      K.vec(function(gg) V.rect(gg, 20, yy, 440, h, 2) end)
+      K.text(32, y + 6, ch[1], 20, { bold = true })
+      K.rich(32, y + 30, ok and ch[2] or (ch[2] .. ' ' .. why), 16, 416, nil, 19)
+      if ok then K.hit(20, y, 440, h, function()
+        Run.choose(X, act)
+        if X.phase == 'combat' then S.fight = X.fight; S.sel, S.view, S.vsel = nil, nil, nil end
+      end) end
+      y = y + h + 8
+    end
+  elseif ev.stage == 'pick' then
+    K.rich(24, y, 'Choose ' .. ev.pick.count .. (ev.pick.count == 1 and ' card' or ' cards') .. ' from your deck.', 20, 432, nil, 24)
+    K.button(90, 730, 300, 54, 'Choose', function() S.rv = { kind = 'deck', mode = 'event', page = 1 } end, true)
+  else
+    K.rich(24, y, ev.result or '', 20, 432, nil, 24)
+    K.button(90, 730, 300, 54, 'Continue', function() Run.leave(X) end, true)
+  end
+end
+
+------------------------------------------------------------------ the deck: view, Revise, remove, event picks
+local PER = 16
+local function deck_list(X, mode)
+  local out = {}
+  for i, c in ipairs(X.deck) do
+    local ok = true
+    if mode == 'revise' then ok = D.can_revise(c)
+    elseif mode == 'event' then ok = Run.pick_ok(X, X.event.pick.why, i) end
+    if ok then out[#out + 1] = i end
+  end
+  return out
+end
+
+local function draw_deck(X, rv)
+  local list = deck_list(X, rv.mode)
+  local pages = math.max(1, (#list + PER - 1) // PER)
+  rv.page = math.max(1, math.min(rv.page or 1, pages))
+  rv.chosen = rv.chosen or {}
+  local title = ({ view = 'Your deck', revise = 'Revise a card', remove = 'Remove a card', event = 'Choose from your deck' })[rv.mode]
+  K.text(14, 6, title, 25, { bold = true })
+  K.text(470 - L.width(#X.deck .. ' cards', 18), 12, #X.deck .. ' cards', 18)
+  for k = (rv.page - 1) * PER + 1, math.min(#list, rv.page * PER) do
+    local j = k - (rv.page - 1) * PER - 1
+    local x, y = 4 + (j % 4) * 120, 44 + (j // 4) * 150
+    local di = list[k]
+    local c = X.deck[di]
+    K.hand_card(x, y, c, { sel = rv.chosen[di] })
+    K.hit(x, y, 112, 146, function()
+      if rv.mode == 'view' then S.rv = { kind = 'card', card = c, back = rv }
+      elseif rv.mode == 'event' then
+        local need = X.event.pick.count
+        if rv.chosen[di] then rv.chosen[di] = nil
+        else
+          local n = 0
+          for _ in pairs(rv.chosen) do n = n + 1 end
+          if need == 1 then rv.chosen = {} ; n = 0 end
+          if n < need then rv.chosen[di] = true end
+        end
+      else rv.chosen = { [di] = true } end
+    end, function() S.rv = { kind = 'card', card = c, back = rv } end)
+  end
+  if #list == 0 then K.center(0, W, 300, 'No card fits.', 20) end
+  -- what the choice does
+  local sel = nil
+  for di in pairs(rv.chosen) do sel = di end
+  local y = 648
+  K.vec(function(gg) V.line(gg, 0, y - 4, W, y - 4, 1) end)
+  if rv.mode == 'revise' and sel then
+    local c = X.deck[sel]
+    local up = D.def({ key = c.key, up = true })
+    K.rich(10, y, '*Now:* ' .. D.CARDS[c.key].text, 16, 460, nil, 19)
+    K.rich(10, y + 38, '*Revised:* ' .. up.text, 16, 460, nil, 19)
+  elseif rv.mode == 'remove' and sel then
+    K.rich(10, y, 'The Pedlar takes *' .. D.card_name(X.deck[sel]) .. '* out of your deck for ' .. X.shop.removal .. ' leaf.', 18, 460, nil, 21)
+  elseif rv.mode == 'event' then
+    local n = 0
+    for _ in pairs(rv.chosen) do n = n + 1 end
+    K.text(10, y, n .. ' of ' .. X.event.pick.count .. ' chosen.', 18)
+  else
+    K.text(10, y, rv.mode == 'view' and 'Hold or tap a card to read it.' or 'Tap a card to choose it. Hold to read it.', 18)
+  end
+  -- buttons
+  if pages > 1 then
+    if rv.page > 1 then K.button(10, 730, 90, 54, 'Prev', function() rv.page = rv.page - 1 end, false, 20) end
+    if rv.page < pages then K.button(108, 730, 90, 54, 'Next', function() rv.page = rv.page + 1 end, false, 20) end
+  end
+  local back = rv.mode == 'view' and 'Close' or 'Cancel'
+  K.button(206, 730, 110, 54, back, function() S.rv = nil end, false, 20)
+  local ready = sel ~= nil
+  if rv.mode == 'event' then
+    local n = 0
+    for _ in pairs(rv.chosen) do n = n + 1 end
+    ready = n == X.event.pick.count
+  end
+  if rv.mode ~= 'view' and ready then
+    local label = ({ revise = 'Revise', remove = 'Remove', event = 'Choose' })[rv.mode]
+    K.button(324, 730, 146, 54, label, function()
+      if rv.mode == 'revise' then
+        local name = D.CARDS[X.deck[sel].key].name
+        if Run.revise(X, sel) then X.candle.done = true; X.candle.what = name .. ' is Revised.' end
+      elseif rv.mode == 'remove' then
+        local name = D.card_name(X.deck[sel])
+        local ok, why = Run.buy_removal(X, sel)
+        S.pmsg = ok and (name .. ' is removed.') or why
+        S.psel = nil
+      else
+        X.event.pick.chosen = rv.chosen
+        Run.finish_pick(X)
+      end
+      S.rv = nil
+    end, true, 20)
+  end
+end
+
+------------------------------------------------------------------ relics, menu, the end
+local function draw_relics(X)
+  K.text(14, 6, 'Your relics', 25, { bold = true })
+  local y = 50
+  if #X.relics == 0 then K.text(20, y, 'None yet. Elites and the Reliquary give relics.', 18); y = y + 30 end
+  for _, k in ipairs(X.relics) do
+    local rd = D.RELICS[k]
+    y = y + K.rich(20, y, '*' .. rd.name .. ':* ' .. rd.text, 18, 440, nil, 21) + 10
+  end
+  y = y + 10
+  K.text(14, y, 'Your Vials', 25, { bold = true }); y = y + 36
+  if #X.vials == 0 then K.text(20, y, 'None. Use Vials in a fight from the top bar.', 18) end
+  for _, k in ipairs(X.vials) do
+    local vd = D.VIALS[k]
+    y = y + K.rich(20, y, '*' .. vd.name .. ':* ' .. vd.text, 18, 440, nil, 21) + 10
+  end
+  K.button(90, 730, 300, 54, 'Close', function() S.rv = nil end, true)
+end
+
+local function draw_runmenu(X)
+  K.center(0, W, 100, 'Paused', 32)
+  K.center(0, W, 146, RU.where(X) .. ', ' .. X.hp .. ' of ' .. X.max .. ' health, ' .. X.leaf .. ' leaf', 18)
+  K.button(90, 190, 300, 54, 'Back', function() S.rv = nil end, true)
+  K.button(90, 256, 300, 50, 'Your deck', function() S.rv = { kind = 'deck', mode = 'view', page = 1 } end)
+  K.button(90, 318, 300, 50, 'Relics and Vials', function() S.rv = { kind = 'relics' } end)
+  K.button(90, 380, 300, 50, 'Settings', function() S.rv = nil; S.screen = 'settings'; S.from = 'run' end)
+  K.button(90, 442, 300, 50, 'Save and leave', function() S.rv = nil; RU.save(); S.screen = 'title' end)
+  local sure = S.abandon
+  K.button(90, 540, 300, 50, sure and 'Tap again to abandon' or 'Abandon this run', function()
+    if S.abandon then S.abandon = nil; S.rv = nil; RU.forget(); S.run = nil; S.fight = nil; S.screen = 'title'
+    else S.abandon = true end
+  end, sure, 20)
+  K.rich(40, 610, 'The run is saved after every page and every move in a fight. Leaving keeps it; Continue on the title picks it up.', 18, 400, 'center', 21)
+end
+
+local function draw_end(X)
+  local won = X.phase == 'cleared'
+  K.center(0, W, 70, won and 'Volume I is complete' or 'Sir Escargot falls', 32)
+  L.sprite('rule300', 90, 116)
+  K.center(0, W, 140, won and 'The Gutter is quiet. Volume II waits for milestone 3.' or 'The Blot spreads a little further.', 18)
+  local y = 190
+  for _, s in ipairs(Run.summary(X)) do K.center(0, W, y, s, 20); y = y + 28 end
+  if #X.relics > 0 then
+    local names = {}
+    for _, k in ipairs(X.relics) do names[#names + 1] = D.RELICS[k].name end
+    y = y + 10
+    y = y + K.rich(40, y, '*Relics:* ' .. table.concat(names, ', ') .. '.', 18, 400, 'center', 21)
+  end
+  K.button(90, 640, 300, 56, 'Begin a new run', function() RU.new_run() end, true)
+  K.button(90, 710, 300, 50, 'Title', function() S.run = nil; S.screen = 'title' end)
+end
+
+------------------------------------------------------------------ saving
+function RU.save()
+  local X = S.run
+  if not X then return end
+  if X.fight and X.fight.res then return end            -- never mid step; the turn's start is saved
+  if X.phase == 'dead' or X.phase == 'cleared' then RU.forget() return end
+  local ok, s = pcall(function() return require('ser').encode(X) end)
+  if ok and s then pcall(function() ctx.storage:write('run', s) end); RU.peeked = { where = RU.where(X), hp = X.hp, max = X.max } end
+end
+-- what the title shows of the saved run (read once)
+RU.peeked = nil
+function RU.peek()
+  if RU.peeked == nil then
+    local X = RU.saved()
+    RU.peeked = X and { where = RU.where(X), hp = X.hp, max = X.max } or false
+  end
+  return RU.peeked or nil
+end
+function RU.forget() pcall(function() ctx.storage:remove('run') end); RU.peeked = false end
+function RU.saved()
+  local ok, d = pcall(function() return ctx.storage:read('run') end)
+  if not ok or type(d) ~= 'string' or d == '' then return nil end
+  local ok2, X = pcall(function() return require('ser').decode(d) end)
+  if ok2 and type(X) == 'table' and X.map then return X end
+  return nil
+end
+
+function RU.new_run()
+  local seed = (S.seed * 48271 + (K.clock() % 9973)) % 2147483647
+  if seed <= 0 then seed = 17 end
+  S.seed = seed
+  S.run = Run.new(seed % 16777213 + 1)
+  S.run.path = {}
+  S.fight, S.view, S.rv, S.msel, S.rsel, S.psel, S.pmsg = nil, nil, nil, nil, nil, nil, nil
+  S.screen = 'run'
+  RU.save()
+end
+
+function RU.resume()
+  local X = RU.saved()
+  if not X then return false end
+  S.run = X
+  S.fight = X.phase == 'combat' and X.fight or nil
+  S.view, S.rv, S.msel, S.rsel, S.psel, S.sel, S.vsel = nil, nil, nil, nil, nil, nil, nil
+  S.screen = 'run'
+  return true
+end
+
+------------------------------------------------------------------ the router
+-- returns true when it drew the page; false when the combat screen should be drawn instead
+function RU.draw()
+  local X = S.run
+  if not X then S.screen = 'title' return true end
+  if X.phase == 'combat' then
+    local F = X.fight
+    if F and F.over and not F.res then
+      Run.after_fight(X)
+      S.fight, S.view, S.sel, S.vsel = nil, nil, nil, nil
+      RU.save()
+    else
+      S.fight = F
+    end
+  end
+  local rv = S.rv
+  if rv then
+    if rv.kind == 'card' then
+      local c = rv.card
+      K.draw_card_view(D.def(c), D.card_name(c) .. ' · tap to close', K.card_notes(c.key), nil, D.card_name(c))
+      local back = rv.back
+      K.hit(0, 0, W, 800, function() S.rv = back end, function() S.rv = back end)
+      return true
+    elseif rv.kind == 'deck' then draw_deck(X, rv) return true
+    elseif rv.kind == 'relics' then draw_relics(X) return true
+    elseif rv.kind == 'menu' then draw_runmenu(X) return true end
+  end
+  if X.phase == 'combat' then return false end
+  local ph = X.phase
+  if ph == 'map' then draw_map(X)
+  elseif ph == 'reward' then draw_reward(X)
+  elseif ph == 'chest' then draw_chest(X)
+  elseif ph == 'candle' then draw_candle(X)
+  elseif ph == 'pedlar' then draw_pedlar(X)
+  elseif ph == 'event' then draw_event(X)
+  else draw_end(X) end
+  return true
+end
+
+function RU.back()
+  local X = S.run
+  if S.rv then S.rv = (S.rv.back) or nil return true end
+  if X and X.phase ~= 'combat' then S.rv = { kind = 'menu' } return true end
+  return false
+end
+
+return RU

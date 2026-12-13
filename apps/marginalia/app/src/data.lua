@@ -182,7 +182,7 @@ D.RELICS = {
   silver_stylus = { name = 'Silver Stylus', rar = 'c', text = 'The first card you play each fight costs 0.' },
   ribbon_bookmark = { name = 'Ribbon Bookmark', rar = 'u', text = 'Each turn, the card you have selected when you end your turn stays in your hand.' },
   brass_clasp = { name = 'Brass Clasp', rar = 'u', text = 'Allies enter with +0/+2.' },
-  pumice_stone = { name = 'Pumice Stone', rar = 'u', text = 'Once each fight, *Erase* a card from your hand and draw 1. Hold the card to use it.' },
+  pumice_stone = { name = 'Pumice Stone', rar = 'u', text = 'Once each fight, *Erase* a card from your hand and draw 1: select the card, then tap Erase.' },
   wax_seal = { name = 'Wax Seal', rar = 'r', text = 'The first time each fight you would drop below 1 health, stay at 1.' },
   -- boss relics
   iron_gall_inkhorn = { name = 'Iron Gall Inkhorn', rar = 'b', text = '+1 ink each turn. Card rewards show 2 cards instead of 3.' },

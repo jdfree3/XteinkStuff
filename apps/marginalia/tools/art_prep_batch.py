@@ -5,7 +5,7 @@ Reads art/foes, art/allies, art/icons (only the names listed below), writes art/
 Subjects are auto cropped to their ink bounding box (frame lines painted out first) with a small margin,
 so small subjects such as the Drip and the icons fill their slot.
 Sizes: foe lane 84 square (Leucrota 72 x 96), foe large 220 wide (Leucrota 220 x 296); ally lane 62 x 58,
-ally card 92 square and 136 square for the full card view; icons 24 px 1 bit, 36, 48 and 96 px four tone (36 is the title medallion size)."""
+ally card 92 square, 136 square for the full card view and 60 by 44 for hand size cards; icons 24 px 1 bit, 36, 48 and 96 px four tone (36 is the title medallion size)."""
 import os, sys, numpy as np
 from PIL import Image, ImageOps, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -89,6 +89,7 @@ def main():
         four(crop_fit(im, 62 / 58.), 62, 58, 2).save(f'{OUT}/ally_{n}.png')
         four(crop_fit(im, 1.0), 92, 92, 2).save(f'{OUT}/card_{n}.png')
         four(crop_fit(im, 1.0), 136, 136, 2).save(f'{OUT}/cardview_{n}.png')   # the full card view (0.1.6)
+        four(crop_fit(im, 60 / 44.), 60, 44, 1).save(f'{OUT}/handpic_{n}.png')   # hand size cards (0.2.0)
     for n in ICONS:
         im = clean(Image.open(os.path.join(ROOT, 'icons', n + '.jpg')), n); c = crop_fit(im, 1.0, 0.04)
         one(c, 24).save(f'{OUT}/icon24_{n}.png'); four(c, 48, 48, 1).save(f'{OUT}/icon48_{n}.png'); four(c, 36, 36, 1).save(f'{OUT}/icon36_{n}.png'); four(c, 96, 96, 2).save(f'{OUT}/icon96_{n}.png')

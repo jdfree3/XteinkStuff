@@ -79,6 +79,8 @@ local function sprite(name)
   return s
 end
 function L.sprite_size(name) local d = SD[name]; return d[1], d[2] end
+-- a 1 bit sprite's pixels (rows MSB left, bw bytes a row), for pictures that composite it
+function L.bits(name) local sp = sprite(name); return sp.w, sp.h, sp.bw, sp.bits end
 function L.has_sprite(name) return SD[name] ~= nil end
 function L.forget_sprite(name) sprites[name] = nil end
 
@@ -285,6 +287,9 @@ function L.flush(gg)
   for i = #old, 1, -1 do pcall(function() old[i]:release() end); old[i] = nil end
   local k = table.concat(K, '\1')
   if L.mode == 'image' and (k ~= img_key or not img) then
+    -- the frame that drew the old layer has finished: free it before decoding the new one, so a
+    -- screen with several pictures stays inside the 8 decoded images
+    if img then pcall(function() img:release() end); img = nil end
     pcall(function() ctx.budget:extend() end)
     local t0 = now()
     local bytes = L.compose()
@@ -294,7 +299,6 @@ function L.flush(gg)
     L.last_ms = now() - t0
     L.builds = L.builds + 1
     if ok and im then
-      if img then old[#old + 1] = img end
       img, img_key = im, k
     else
       L.mode = 'native'

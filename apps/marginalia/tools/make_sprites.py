@@ -87,6 +87,25 @@ _icon20('aim', '<circle cx="10" cy="10" r="5.5"></circle><path d="M10 1V6M10 14V
 _icon20('charge', '<path d="M3 4L9 10L3 16M10 4L16 10L10 16"></path>')
 add('i_up', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M10 18V6M5 10L10 4L15 10" fill="none" stroke="#000" stroke-width="2.4"></path></svg>')
 add('i_plus', 22, 22, '<svg width="22" height="22" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M10 3V17M3 10H17" stroke="#000" stroke-width="2.2"></path></svg>')
+# ---------------------------------------------------------------- the Volume map (0.2.0)
+def _node(inner, heavy=False):
+    return ('<svg width="40" height="40" viewBox="-20 -20 40 40" style="position:absolute;left:0;top:0">'
+            '<g fill="#fff" stroke="#000" stroke-width="2">' + ('<circle r="17" stroke-width="%s"></circle>' % (3.5 if heavy else 2)) + inner + '</g></svg>')
+NODE = {
+    'S': _node('<path d="M-8 8L7 -7M8 8L-7 -7" fill="none" stroke-width="2"></path><path d="M7 -7Q11 -11 9 -3ZM-7 -7Q-11 -11 -9 -3Z" fill="#000"></path>'),
+    'E': _node('<path d="M-7 3Q-7 -6 0 -6Q7 -6 7 3L4 5V9H-4V5Z"></path><circle cx="-3" cy="1" r="1.6" fill="#000" stroke="none"></circle><circle cx="3" cy="1" r="1.6" fill="#000" stroke="none"></circle><path d="M-7 -7L-7 -12L-3.5 -9L0 -13L3.5 -9L7 -12L7 -7Z" fill="url(#hatch)"></path>', True),
+    'N': ('<svg width="40" height="40" viewBox="-20 -20 40 40" style="position:absolute;left:0;top:0"><g fill="#fff" stroke="#000" stroke-width="2">'
+          '<rect x="-17" y="-14" width="34" height="28" rx="10"></rect><path d="M-4 -5Q-4 -9 0 -9Q5 -9 5 -5Q5 -2 1 0V3M1 6V8" fill="none" stroke-width="2.4"></path></g></svg>'),
+    'C': _node('<rect x="-4" y="-3" width="8" height="11"></rect><path d="M0 -13Q4 -8 0 -5Q-4 -8 0 -13Z" fill="url(#hatch)"></path><path d="M-8 9H8" fill="none"></path>'),
+    'P': _node('<path d="M-8 2Q-8 10 0 10Q8 10 8 2Q8 -4 3 -6L5 -10H-5L-3 -6Q-8 -4 -8 2Z" fill="url(#hatch)"></path><path d="M-4 -6H4" fill="none"></path>'),
+    'T': _node('<rect x="-9" y="-2" width="18" height="11"></rect><path d="M-9 -2Q-9 -10 0 -10Q9 -10 9 -2Z" fill="url(#hatch)"></path><rect x="-2" y="-1" width="4" height="5" fill="#000" stroke="none"></rect>'),
+}
+for k, v in NODE.items():
+    add('node_' + k, 40, 40, v)
+add('node_ring', 54, 54, '<svg width="54" height="54" viewBox="-27 -27 54 54" style="position:absolute;left:0;top:0"><circle r="24" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="4 3"></circle></svg>')
+add('i_vial', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M8 2H12M8.5 2V7Q4 9 4 13.5Q4 18 10 18Q16 18 16 13.5Q16 9 11.5 7V2" fill="none" stroke="#000" stroke-width="1.8"></path><path d="M5.5 12.5H14.5Q14.5 16.5 10 16.5Q5.5 16.5 5.5 12.5Z" fill="url(#xhatch)" stroke="none"></path></svg>')
+add('i_vial_empty', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M8 2H12M8.5 2V7Q4 9 4 13.5Q4 18 10 18Q16 18 16 13.5Q16 9 11.5 7V2" fill="none" stroke="#000" stroke-width="1.4" stroke-dasharray="2.5 2"></path></svg>')
+add('i_relic', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M10 2L17 7L14.5 17H5.5L3 7Z" fill="none" stroke="#000" stroke-width="1.8"></path><circle cx="10" cy="10" r="2.6" fill="#000"></circle></svg>')
 add('pip_on', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6.5" fill="#000"></circle></svg>')
 add('pip_off', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6" fill="none" stroke="#000" stroke-width="1.5"></circle></svg>')
 add('pip_cap', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6" fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="2 2"></circle></svg>')
@@ -193,7 +212,11 @@ def render(only=None):
     if only:
         old = open(out).read().split('\n')
         new = {l.split("'")[1]: l for l in lines if l.startswith("S['")}
+        have = {l.split("'")[1] for l in old if l.startswith("S['")}
         old = [new.get(l.split("'")[1], l) if l.startswith("S['") else l for l in old]
+        extra = [l for k, l in new.items() if k not in have]          # new sprites go before return
+        at = max(i for i, l in enumerate(old) if l.startswith('return S'))
+        old = old[:at] + extra + old[at:]
         open(out, 'w').write('\n'.join(old))
         print('patched', ', '.join(new), 'in', out)
         return
