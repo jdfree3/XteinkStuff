@@ -1,4 +1,4 @@
--- Marginalia, milestone 1: one hero, twenty cards, six Volume I foes, practice fights.
+-- Marginalia, milestone 1: one hero, twenty cards, the Volume I foes, practice fights.
 -- Entry points for the host: on_load, on_draw, on_input, on_leave. All drawing goes through
 -- src/ui.lua; errors are drawn at the bottom of the screen so a photo of the device shows them.
 local U = require('ui')
@@ -19,6 +19,7 @@ function on_draw(c, gg)
     U.draw(gg)
   end)
   if not ok then ERR = tostring(e) end
+  if U.err then ERR = U.err; U.err = nil end
   if ERR then
     pcall(function()
       gg:rect(0, 760, 480, 40, { fill = true, color = 0 })
@@ -79,5 +80,5 @@ function on_leave() end
 
 -- test hook: only the PC harness sets __TEST, never the device
 if rawget(_G, '__TEST') then
-  __TEST.api = { err = function() return ERR end, U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer') }
+  __TEST.api = { err = function() return ERR end, U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer'), A = require('art') }
 end

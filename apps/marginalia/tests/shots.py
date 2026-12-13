@@ -12,7 +12,7 @@ def shot(name):
     print('%-14s %4d draw commands' % (name, n))
     return n
 shot('title')
-h.tap(240, 576); shot('encounters')
+h.tap(240, 520); shot("encounters")
 h.tap(240, 120)                                   # encounter 1
 F = S.fight
 shot('combat')

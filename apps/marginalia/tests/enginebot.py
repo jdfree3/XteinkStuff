@@ -16,14 +16,14 @@ for n=1,N do
   local pool={} for _,k in ipairs(D.POOL) do pool[#pool+1]=k end
   R.shuffle(g,pool) for i=1,6 do deck[#deck+1]=pool[i] end
   local enc=(n-1)%#D.ENCOUNTERS+1
-  local S=C.new(deck,enc,n*31+7)
+  local S=C.new({deck=deck,foes=D.ENCOUNTERS[enc].foes,seed=n*31+7,kind="skirmish"})
   local guard=0
   while not S.over and guard<60 do
     guard=guard+1
     local acted=true
     while acted and not S.over do
       acted=false
-      if S.pending then for k=1,#S.pending.cards do S.pending.marked[k]=(D.CARDS[S.pending.cards[k].key].type=='curse') end C.resolve(S) end
+      if S.pending and S.pending.kind=='redraft' then C.resolve(S,nil) elseif S.pending then for k=1,#S.pending.cards do S.pending.marked[k]=(D.CARDS[S.pending.cards[k].key].type=='curse') end C.resolve(S) end
       -- 1 allies into empty lanes facing foes, 2 strikes at the weakest foe, 3 ward if damage is coming
       local best,bi,bl=-1,nil,nil
       local pv=C.preview(S)

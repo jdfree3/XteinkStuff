@@ -616,64 +616,130 @@ local function foe_act(S, l)
   end
 end
 
-local function foe_turn(S)
-  for l = 1, 3 do
-    local f = S.foes[l]
-    if f then
-      f.block = 0
-      if f.blot > 0 then local b = f.blot; f.blot = b - 1; hit_foe(S, l, b) end
+-- The end of the turn resolves one character at a time, so each effect can be followed on the
+-- screen: your allies strike left to right, then each foe's Blot, then each foe acts left to
+-- right. C.begin starts it, C.step resolves the next character (true) or finishes the phase
+-- (false; the caller then starts the next turn). S.res.act = { 'ally' | 'foe', lane } marks the
+-- character that just acted. end_phase runs all the steps at once (the preview, the bots).
+function C.begin(S, keep_i)
+  if S.over or S.pending or S.res then return false end
+  S.res = { stage = 1, l = 0, i = 0, keep = keep_i, act = nil }
+  return true
+end
+
+function C.step(S)
+  local r = S.res
+  if not r then return false end
+  r.act = nil
+  if S.over then r.stage = 9 end
+  if r.stage == 1 then                                   -- allies strike, left to right
+    for l = r.l + 1, 3 do
+      local a = S.allies[l]
+      if a and not a.wet then
+        r.l = l
+        strike(S, l)
+        r.act = { 'ally', l }
+        return true
+      end
     end
-  end
-  if S.over then return end
-  -- Reynard runs at a quarter of his health unless he is beaten that turn
-  for l = 1, 3 do
-    local f = S.foes[l]
-    if f and f.escape and f.hp * 4 <= f.max then
-      log(S, f.name .. ' escapes with ' .. S.stolen .. ' of your leaf.')
-      S.foes[l] = false
-      S.over = 'escape'
-      return
+    -- the turn's end: allies dry, the hand goes to the discard, Faded wears off
+    for l = 1, 3 do if S.allies[l] then S.allies[l].wet = false end end
+    local keep = {}
+    local marked = r.keep and has(S, 'ribbon_bookmark') and S.hand[r.keep] or nil
+    for _, c in ipairs(S.hand) do
+      if D.def(c).retain or c == marked then keep[#keep + 1] = c else S.discard[#S.discard + 1] = c end
     end
+    S.hand = keep
+    if S.hero.faded > 0 then S.hero.faded = S.hero.faded - 1 end
+    if S.over then r.stage = 9 return false end
+    for l = 1, 3 do local f = S.foes[l]; if f then f.block = 0 end end   -- block ends as their turn starts
+    r.stage, r.l = 2, 0
   end
-  local order = {}
-  for l = 1, 3 do if S.foes[l] then order[#order + 1] = S.foes[l] end end
-  for _, f in ipairs(order) do
-    if S.over then return end
-    for l = 1, 3 do if S.foes[l] == f then foe_act(S, l); break end end
-  end
-  for l = 1, 3 do
-    local f = S.foes[l]
-    if f then
-      roll_intent(S, f)
-      if f.faded > 0 then f.faded = f.faded - 1 end
-      if f.torn > 0 then f.torn = f.torn - 1 end
+  if r.stage == 2 then                                   -- Blot on foes
+    for l = r.l + 1, 3 do
+      local f = S.foes[l]
+      if f and f.blot > 0 then
+        r.l = l
+        local b = f.blot
+        f.blot = b - 1
+        local dealt = hit_foe(S, l, b)
+        log(S, f.name .. ' loses ' .. dealt .. ' to Blot.')
+        r.act = { 'foe', l }
+        return true
+      end
     end
+    r.stage = 3
   end
+  if r.stage == 3 then                                   -- Reynard runs at a quarter of his health
+    r.stage = 4
+    for l = 1, 3 do
+      local f = S.foes[l]
+      if f and f.escape and f.hp * 4 <= f.max then
+        log(S, f.name .. ' escapes with ' .. S.stolen .. ' of your leaf.')
+        S.foes[l] = false
+        S.over = 'escape'
+        r.stage = 9
+        r.act = { 'foe', l }
+        return true
+      end
+    end
+    r.order = {}
+    for l = 1, 3 do if S.foes[l] then r.order[#r.order + 1] = S.foes[l] end end
+    r.i = 0
+  end
+  if r.stage == 4 then                                   -- each foe acts, left to right
+    for i = r.i + 1, #r.order do
+      local f = r.order[i]
+      r.i = i
+      if S.over then break end
+      for l = 1, 3 do
+        if S.foes[l] == f then
+          foe_act(S, l)
+          local at = l
+          for m = 1, 3 do if S.foes[m] == f then at = m end end   -- a Dash moves it
+          r.act = { 'foe', at }
+          return true
+        end
+      end
+    end
+    if not S.over then
+      for l = 1, 3 do
+        local f = S.foes[l]
+        if f then
+          roll_intent(S, f)
+          if f.faded > 0 then f.faded = f.faded - 1 end
+          if f.torn > 0 then f.torn = f.torn - 1 end
+        end
+      end
+    end
+    r.stage = 9
+  end
+  return false
+end
+
+-- finish a stepped end of turn: clear it and start the next turn
+function C.finish(S)
+  S.res = nil
+  if not S.over then C.start_turn(S) end
 end
 
 -- keep: a hand index to retain (the Ribbon Bookmark), or nil
 local function end_phase(S, keep_i)
-  allies_strike(S, false)
-  for l = 1, 3 do if S.allies[l] then S.allies[l].wet = false end end
-  local keep = {}
-  local marked = keep_i and has(S, 'ribbon_bookmark') and S.hand[keep_i] or nil
-  for _, c in ipairs(S.hand) do
-    if D.def(c).retain or c == marked then keep[#keep + 1] = c else S.discard[#S.discard + 1] = c end
-  end
-  S.hand = keep
-  if S.hero.faded > 0 then S.hero.faded = S.hero.faded - 1 end
-  if not S.over then foe_turn(S) end
+  if not C.begin(S, keep_i) then return end
+  local guard = 0
+  while C.step(S) and guard < 50 do guard = guard + 1 end
+  S.res = nil
 end
 
 function C.end_turn(S, keep_i)
-  if S.over or S.pending then return end
+  if S.over or S.pending or S.res then return end
   end_phase(S, keep_i)
   if not S.over then C.start_turn(S) end
 end
 
 -- what the end of this turn would do, run on a copy: health the hero loses and which allies fall
 function C.preview(S, keep_i)
-  if S.over or S.pending then return { loss = 0, falls = {} } end
+  if S.over or S.pending or S.res then return { loss = 0, falls = {} } end
   local T = deepcopy(S)
   T.log = {}
   local uids = {}

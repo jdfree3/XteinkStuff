@@ -19,7 +19,13 @@ h.back()                          # the back key
 h.api.S                           # whatever the app exported in __TEST.api
 h.L.execute('...')                # run Lua inside the app's state
 Harness('myapp/build', fail_images='all')   # images fail to decode: test the fallbacks
+h.run_timers()                    # fire pending ctx:after callbacks (and ones they schedule)
+h.data = {}                       # no package data section: test the fallbacks
+h.no_seek = True                  # ctx.package readers ignore seek
 ```
+
+`ctx.package:open_text(name)` reads the build's `data/` files as xtpack packs them (record files
+normalised), with `read_line`, `seek` (bytes) and `close`.
 
 The fake host: fonts measure each character as about half the line height (the device fonts are
 a little different, so leave slack in tight layouts), storage is a table (`store` in Lua), the

@@ -12,7 +12,7 @@ def shot(name):
     err = h.L.eval('tostring(__TEST.api.err())')
     print('%-20s %4d draw commands%s' % (name, n, '' if err == 'nil' else '  ERROR ' + err)); return n
 shot('title')
-h.tap(240, 576); shot('encounters')
+h.tap(240, 520); shot("encounters")
 for i, k in enumerate(['gryphon', 'reynard', 'questing_beast']):
     h.L.execute('__TEST.api.U.start_fight(%d)' % (i + 1))
     shot('bossview_' + k)   # the portrait opens the fight

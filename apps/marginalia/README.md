@@ -10,12 +10,39 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.1.6: engravings everywhere, one character at a time
+
+* **Engravings, four tone, in the lanes:** commons 84 px, elites 72 x 96, bosses 96 px (the Blot
+  1 bit), allies 62 x 58. The Snail Squire, Kit and Sapling have no engraving yet and use their 1 bit
+  sprites inside the same strips. Large portraits (220 px wide) in the foe view for every foe with
+  an engraving; ally card pictures (136 px square, centred in the card's picture box) in the full
+  card view; the five ink engravings (36 px) in the title medallion, whose roundels are now empty
+  rings. Hand vignettes stay 1 bit vector art (a hand of up to 8 pictures would pass the image limit).
+* **Picture data in the package data section:** `tools/pack_art.py` packs every four tone picture
+  (114) into `app/data/art.txt` (about 770 KB) with an index in `src/artindex.lua`; the game reads
+  one picture at a time with `ctx.package`, seeking to its first record. Code fell from 431 KB to
+  332 KB (63 percent of the limit). Plain base64, not zlib: the data section has no tight limit,
+  zlib only saved about 30 percent and `ctx.zlib` is unconfirmed on the device.
+* **Image count:** all foe lane sprites are drawn as one composited strip, allies as one strip per
+  run of lanes (an open lane prompt splits a run), so a combat frame decodes at most 4 pictures
+  besides the paper layer (title 5).
+* **End Turn resolves one character at a time:** your allies strike left to right, then each foe's
+  Blot, then each foe acts left to right. After each one the screen shows it (the acting lane has a
+  heavy frame, the log line says what happened), then the next follows 1.5 s later (`ctx:after`).
+  A tap or the back key goes on at once; the End Turn button reads Next meanwhile. The fight result
+  shows 1.5 s after the deciding blow. Without a working `ctx:after` each tap steps instead.
+* **Fallbacks:** if the data cannot be read, every lane and portrait uses the old 1 bit sprites and
+  the medallion its small glyphs. If seeking does not work, pictures are read from the top of the file.
+* **Device Test page:** shows whether the picture data reads, whether seeking works, the time of
+  the last picture read and the timer mode; its Gallery button pages through every engraving (24
+  foes, 7 bosses, 14 allies, the ink icons) at device size.
+
 ## How it draws
 
 The firmware cannot load fonts, so the app sets IM Fell English SC (SIL OFL, `assets/OFL.txt`)
 itself: `src/layer.lua` ORs pre-rendered 1 bit glyphs and sprites into one 480 x 800 1 bit BMP,
 drawn with a single image call and rebuilt only when the screen changes. Four tone pictures
-(`src/art.lua`) and a few vector frames are drawn on top. A typical frame is 20 to 35 draw
+(`src/art.lua`, pixels read from `data/art.txt`) and a few vector frames are drawn on top. A typical frame is 20 to 35 draw
 commands. If the device refuses the image, the layer falls back to the firmware font.
 
 ## Files
@@ -27,19 +54,22 @@ commands. If the device refuses the image, the layer falls back to the firmware 
 | `app/src/combat.lua` | the rules engine (plain data state, deep copied for the end of turn preview) |
 | `app/src/data.lua` | hero, cards, foes, encounters, glossary |
 | `app/src/layer.lua`, `b64.lua` | the paper layer compositor |
-| `app/src/art.lua` | four tone BMPs, grey ramp test pictures |
-| `app/src/fontdata.lua`, `spritedata.lua`, `artdata.lua` | generated: do not edit |
+| `app/src/art.lua` | reads pictures from the data section, four tone BMPs, lane strips, grey ramp test pictures |
+| `app/src/fontdata.lua`, `spritedata.lua`, `artdata.lua`, `bossdata.lua`, `artindex.lua`, `app/data/art.txt` | generated: do not edit |
+| `tools/pack_art.py` | every four tone picture to `app/data/art.txt` and `src/artindex.lua` (format in the script) |
+| `tools/art_prep_batch.py`, `foe_art_clean.py`, `foe_art_prep.py` | Josh's foe, ally and icon engravings to `art/prepped` |
 | `tools/make_font.py` | IM Fell glyphs to `fontdata.lua` |
-| `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json` | art to `spritedata.lua` and `artdata.lua` (needs playwright with chromium) |
-| `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg` to `bossdata.lua` (0.1.4: 96 px lane sprites 1 bit Atkinson dots; 220 px view portraits four tone, the Blot 1 bit. Decided: lane sprites become four tone in the next build, the Blot stays 1 bit) |
+| `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json`, `cover.py` | art to `spritedata.lua` and `artdata.lua` (needs playwright with chromium); `--only cover` re-renders one sprite |
+| `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg`: 1 bit sprites in `bossdata.lua` (fallback only since 0.1.6) and `make4`, the four tone reduction `pack_art.py` uses |
 | `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) |
 | `art/heroes_src` | Josh's hero engravings |
-| `tests/` | `shots.py` screens, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |
+| `tests/` | `steps.py` 0.1.6 art, stepped End Turn and fallbacks, `shots.py` screens, `bosses.py`, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |
 
 ## Build and test
 
 ```bash
 python3 tools/build_app.py apps/marginalia
+python3 apps/marginalia/tests/steps.py /tmp/steps
 python3 apps/marginalia/tests/shots.py /tmp/mshots
 python3 apps/marginalia/tests/fuzz.py 4000
 python3 apps/marginalia/tests/enginebot.py 600
@@ -54,36 +84,20 @@ Leviathan Initial: crop to a wide 3:2 shape that keeps the head and coils, sized
 fills (320 px wide); fallback is the square portrait across both lanes with plain paper either side.
 Lane sprites and large portraits are both four tone (the Blot stays 1 bit).
 
-## Next build (decided, not built)
+## To check on the device (0.1.6)
 
-1. **Four tone lane sprites for every foe.** Josh settled on four tone in the lane, as for the large
-   portraits and the heroes: 96 px bosses, 84 px commons, 72 by 96 px elites; the Blot stays 1 bit.
-   Use the 14 engravings in `art/foes/` for the commons and elites (prep scripts `tools/foe_art_clean.py`
-   and `tools/foe_art_prep.py`), replacing the vector placeholders; the Snail Squire has no engraving yet.
-   Lane sprites are pictures, so each takes an image slot (8 decoded at once). Check the Green Man at
-   lane size and the panel dithering of the fine texture on the device.
-3. **Store picture art in the data section, zlib compressed, at full resolution.** Four tone art as
-   base64 Lua does not fit the 512 KB code limit (the 14 foe portraits alone are 248 KB that way). Plan:
-   * The prebuild packs each picture's 2 bit pixels, compresses them with zlib, base64 encodes the result
-     and writes it to a text file in `app/data/` as uniform lines (for example `art_large.txt` and
-     `art_lane.txt`), with a small index (name, first line, line count, width, height) kept in code.
-   * At draw time the app reads the lines with `ctx.package`, joins them, runs `ctx.base64` then
-     `ctx.zlib:decompress`, builds the BMP and caches it; drop the cache when it leaves the screen, to
-     stay within 8 decoded images.
-   * Measured: 14 large portraits about 121 KB, 14 lane sprites about 19 KB, none of it in code. Also
-     move the hero art (`artdata.lua`) and boss art (`bossart.lua`, `bossdata.lua`) the same way to free
-     code space for milestone 2.
-   * First, prove it with one portrait on the device: that `ctx.package` reads the file, that
-     `ctx.zlib:decompress` works, and how long a decode takes. Then convert the roster.
-   * Fallback if the device path fails or decoding is too slow: large portraits at 160 px (about half
-     the size) and keep the lane sprites at their current sizes.
-2. **Resolve each character in a lane one at a time, with a 1.5 second delay between characters,** so every
-   effect can be followed. After each character resolves, redraw to show its effects, then wait 1.5
-   seconds. Replaces resolving a whole phase in one redraw. To settle while building: the order within a lane
-   (ally before foe, and whether the ally and foe phases stay separate), whether taps are ignored during the
-   sequence or can skip the wait, and the e-ink refresh cost per step. Also in the design doc, Turn order.
+1. The Device Test page: "Picture data: ok, seek works" and the read time. If it says read from
+   the top, seeking a record file does not work on the device and late pictures load slowly.
+2. The lanes: whether the four tone strips look right next to the 1 bit paper layer, the Green Man
+   at lane size, fine texture turning to noise, the Smear and the Lampblack drop ghosting.
+3. End Turn: whether the 1.5 s steps arrive on their own (Timer: ctx:after) and the redraw time of
+   each step.
+4. Whether a combat frame with 4 strip pictures and the title with 5 icons stay within the image limit.
 
-4. **Use the remaining engravings (all in `art/`, prepped in `art/prepped/`):** 24 foes, 14 allies and the five
-   ink icons, made by `tools/art_prep_batch.py`. Ally lane sprites are 62 by 58 four tone; the card pictures
-   are 92 px square, so the card art frame (168 by 92 today) needs a layout decision. Icons replace the vector
-   ink glyphs: 24 px 1 bit for chips, 36 to 96 px four tone for the title medallion and ink pages.
+## Open points
+
+* Hand vignettes are still the 1 bit vector art; the 92 px card pictures (`art/prepped/card_*.png`)
+  are prepped but not packed.
+* Volume II and III foes, the other four bosses and five allies (Red Imp, Wasp, Grave Moth, Owl
+  Scribe, Copyist) are in the gallery only; they enter the game with their milestones.
+

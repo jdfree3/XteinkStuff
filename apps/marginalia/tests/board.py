@@ -9,7 +9,7 @@ h.L.execute('''
 local S=__TEST.api.S; local C=__TEST.api.C
 S.seed=4242
 S.deck={'strike','strike','parry','squire','hedgehog','paladin','gild','lantern','warren','hart'}
-S.fight=C.new(S.deck,1,4242); S.screen='combat'
+S.fight=C.new({deck=S.deck,foes=__TEST.api.D.ENCOUNTERS[1].foes,seed=4242}); S.screen='combat'
 local F=S.fight
 F.hero.ink=5
 F.hand={{id=901,key='squire'},{id=902,key='hedgehog'},{id=903,key='paladin'},{id=904,key='lantern'},{id=905,key='strike'},{id=906,key='gild'}}

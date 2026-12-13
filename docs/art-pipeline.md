@@ -104,12 +104,11 @@ black areas (the Blot) ghost on the panel; keep a white margin around them.
 
 **Decision (Dec 11 2026): lane sprites are four tone too.** Josh settled on four tone for every foe in the
 combat lane (96 px bosses, 84 px commons, 72 by 96 px elites), the same as the large portraits and the
-hero art. The Blot stays 1 bit at both sizes. Version 0.1.4 still ships the 1 bit lane sprites; the change
-is for the next build (see the Marginalia README, "Next build"). Four tone lane sprites are pictures, so
+hero art. The Blot stays 1 bit at both sizes. Built in 0.1.6 (see the section on picture data below). Four tone lane sprites are pictures, so
 each one uses an image slot (8 decoded at once) and the greys rely on the panel dithering; the fallback is
 the 1 bit sprites already in `bossdata.lua`.
 
-## Foe engravings (Dec 2026, mockups only)
+## Foe engravings (Dec 2026; in the game since 0.1.6)
 
 Fourteen foe engravings are in `apps/marginalia/art/foes/`: Margin Snail, Pipe Monkey, Hooded Hare,
 Creeping Vine, Paper Wasp, Inkling, Basilisk Chick, Blemmye, Bonnacon, Hedge Knight, The Green Man,
@@ -126,7 +125,7 @@ engravings: large portraits 248 KB as code versus about 121 KB compressed in dat
 about 19 KB. Full resolution is kept; 160 px large portraits are the fallback. `ctx.package` and `ctx.zlib`
 are not yet confirmed on the device, so test one portrait first (see the Marginalia README, Next build).
 
-## Remaining engravings: Volume II and III foes, ally summons, ink icons (Dec 13 2026, mockups only)
+## Remaining engravings: Volume II and III foes, ally summons, ink icons (Dec 13 2026; in 0.1.6)
 
 Twenty nine more engravings are in `apps/marginalia/art/foes/` (ten more: Sciapod, Manticore Cub, Cloister
 Shade, Leucrota, Drip, Strikethrough, Erratum, Ink Hound, The Unwritten, The Smear), `art/allies/`
@@ -142,3 +141,25 @@ subjects fill their slot. Sizes: foe lane 84 px (Leucrota 72 by 96), foe large 2
 Not in the game yet. Notes: the Smear is a large black mass and will ghost, keep a white margin; the Unwritten
 is the word Deleatur, wide and small at lane size; card art frames are 168 by 92 in the current design and
 the new card pictures are square, so the card layout needs a decision.
+
+## Picture data in the package (Marginalia 0.1.6, Dec 13 2026)
+
+Built in 0.1.6: every four tone picture (heroes, bosses, all 24 foes, 14 allies, the ink icons; 114
+pictures) is packed by `apps/marginalia/tools/pack_art.py` into `app/data/art.txt`, about 770 KB, and
+read on demand with `ctx.package`. The plan above changed in one point: plain base64 instead of zlib,
+because the data section has no tight limit, zlib only saved about 30 percent, and `ctx.zlib` is not
+confirmed on the device.
+
+* Format: 2 bits a pixel (3 is white), rows padded to whole bytes, base64. Every line is `|`, a three
+  character record number in non base64 marker characters, then 397 base64 characters, so all lines
+  are 401 characters and xtpack packs the file as fixed records (stride 402). A picture's last line is
+  padded with `.`. The decoder skips markers and padding. `src/artindex.lua` gives each picture's size,
+  first record and record count.
+* Reading: seek to first record times 402, read the lines and check each marker. If the markers do
+  not match (seek not working), the game rereads from the top of the file.
+* Image limit: lane sprites are composited into strips in Lua (one 480 by 96 picture for the three
+  foes, one per run of allies), so a combat frame needs at most 4 pictures besides the paper layer.
+* Card pictures: the full card view shows a 136 px square engraving (`cardview_NAME.png`, also made by
+  `art_prep_batch.py`) centred in the card's 252 by 140 picture box. The hand keeps the 1 bit vignettes.
+* Title medallion: `cover.py` now leaves the five roundels empty (rings at 26 and 29 px) and the game
+  draws the 36 px ink icons in them.

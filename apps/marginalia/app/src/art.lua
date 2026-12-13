@@ -1,12 +1,10 @@
--- Four tone pictures (black, two greys, white) built into 8 bit paletted BMPs on the device, and
--- the test pictures of the device test screen. At most 8 decoded images may be alive: the
--- paper layer, the hero portrait and the test pictures stay well under that.
+-- Four tone pictures (black, two greys, white) built into 8 bit paletted BMPs on the device.
+-- The pixels live in the package data section (data/art.txt, packed by tools/pack_art.py) and are
+-- read with ctx.package when a picture is first needed. At most 8 decoded images may be alive, so
+-- lane sprites are composited into strips (one image for all the foes, one per run of allies).
 local B = require('b64')
 local AD = require('artdata')
-do   -- boss portraits (four tone) live in their own generated module
-  local BA = require('bossart')
-  for k, v in pairs(BA) do AD[k] = v end
-end
+local IDX = require('artindex')
 local A = {}
 
 local function le32(v) return string.pack('<I4', v) end
@@ -21,6 +19,14 @@ end
 A.bmp = bmp
 
 local TONES = { 0, 85, 170, 255 }
+local PAL = nil
+local function palette()
+  if PAL then return PAL end
+  local p = {}
+  for i = 1, 4 do local t = TONES[i]; p[i] = string.char(t, t, t, 0) end
+  PAL = table.concat(p)
+  return PAL
+end
 local QUAD = nil   -- byte of 4 two bit pixels -> 4 palette index bytes
 local function quad()
   if QUAD then return QUAD end
@@ -31,22 +37,164 @@ local function quad()
   return QUAD
 end
 
-function A.four_tone_bmp(name)
-  local d = AD[name]
-  local w, h = d[1], d[2]
-  local raw = B.decode(d[3])
+------------------------------------------------------------------ reading the data section
+local function now() local ok, t = pcall(function() return ctx.clock:millis() end); return ok and tonumber(t) or 0 end
+
+A.status = 'not tried'     -- shown on the device test screen
+A.seek = nil               -- true when seeking to a record works, false when the game reads from the top
+A.last_ms = 0              -- time the last picture read took
+
+local function marker(n)
+  local M = IDX._mark
+  local a, b, c = n // 400, n // 20 % 20, n % 20
+  return M:sub(a + 1, a + 1) .. M:sub(b + 1, b + 1) .. M:sub(c + 1, c + 1)
+end
+
+local function open_art()
+  local P = ctx and ctx.package
+  if not P then return nil, 'no ctx.package' end
+  local ok, r = pcall(function() return P:open_text(IDX._file, { max_line_bytes = 512 }) end)
+  if ok and r ~= nil and type(r) ~= 'string' then return r end
+  return nil, 'open failed: ' .. tostring(r)
+end
+
+local function close(r) pcall(function() r:close() end) end
+
+-- n lines that must carry the markers of records first .. first + n - 1
+local function read_records(r, first, n)
+  local parts = {}
+  for i = 0, n - 1 do
+    local ok, l = pcall(function() return r:read_line() end)
+    if not ok or type(l) ~= 'string' or l:sub(2, 4) ~= marker(first + i) then return nil end
+    parts[i + 1] = l
+  end
+  return table.concat(parts)
+end
+
+local raw_cache, raw_order = {}, {}   -- small pictures (lane sprites) stay decoded as raw pixels
+local RAW_KEEP = 24
+
+-- name -> w, h, raw (2 bits a pixel, rows padded to whole bytes); nil when it cannot be read
+function A.raw(name)
+  local d = IDX[name]
+  if not d then return nil end
+  local c = raw_cache[name]
+  if c then return d[1], d[2], c end
+  if A.status ~= 'not tried' and A.status ~= 'ok' then return nil end
+  local t0 = now()
+  local r, why = open_art()
+  if not r then A.status = why; return nil end
+  local s
+  if A.seek ~= false then
+    if pcall(function() r:seek(d[3] * IDX._stride) end) then s = read_records(r, d[3], d[4]) end
+    if s then A.seek = true
+    else
+      A.seek = false
+      close(r)
+      r = open_art()
+      if not r then A.status = 'reopen failed'; return nil end
+    end
+  end
+  if not s then
+    -- no seeking: read from the top (slow for late pictures, but it works)
+    for _ = 1, d[3] do
+      local ok, l = pcall(function() return r:read_line() end)
+      if not ok or l == nil then break end
+    end
+    s = read_records(r, d[3], d[4])
+  end
+  close(r)
+  if not s then A.status = 'bad records at ' .. name; return nil end
+  local raw = B.decode(s)
+  s = nil
+  A.status = 'ok'
+  A.last_ms = now() - t0
+  if d[1] * d[2] <= 9216 then        -- lane sized: keep for the strips
+    raw_cache[name] = raw
+    raw_order[#raw_order + 1] = name
+    if #raw_order > RAW_KEEP then raw_cache[table.remove(raw_order, 1)] = nil end
+  end
+  return d[1], d[2], raw
+end
+
+-- true when the picture data can be read (tried once with the hero portrait)
+function A.ok()
+  if A.status == 'not tried' then A.raw('escargot_head72') end
+  return A.status == 'ok'
+end
+
+function A.has(name) return IDX[name] ~= nil end
+function A.size(name) local d = IDX[name]; if d then return d[1], d[2] end end
+
+------------------------------------------------------------------ building BMPs
+-- the rows of a picture as palette index strings, top first
+local function rows8(w, h, raw)
   local bpr = (w + 3) // 4
-  local pad = string.rep('\0', (4 - w % 4) % 4)
   local Qd = quad()
-  local rows = {}
-  for y = h - 1, 0, -1 do
+  local out = {}
+  for y = 0, h - 1 do
     local parts = {}
     for i = 1, bpr do parts[i] = Qd[raw:byte(y * bpr + i)] end
-    rows[#rows + 1] = table.concat(parts):sub(1, w) .. pad
+    out[y + 1] = table.concat(parts):sub(1, w)
   end
-  local pal = {}
-  for i = 1, 4 do local t = TONES[i]; pal[i] = string.char(t, t, t, 0) end
-  return bmp(w, h, 8, table.concat(pal), rows)
+  return out
+end
+
+function A.four_tone_bmp(name)
+  local w, h, raw = A.raw(name)
+  if not raw then return nil end
+  local R = rows8(w, h, raw)
+  local pad = string.rep('\0', (4 - w % 4) % 4)
+  local rows = {}
+  for y = h, 1, -1 do rows[#rows + 1] = R[y] .. pad end
+  return bmp(w, h, 8, palette(), rows)
+end
+
+-- several pictures on one white strip w x h; items { name, x, y } inside the strip
+local WHITE = {}
+local function white(n)
+  local s = WHITE[n]
+  if not s then s = string.rep('\3', n); WHITE[n] = s end
+  return s
+end
+local STRIPS = {}
+function A.strip_name(w, h, items)
+  local k = { 'S', w, h }
+  for _, it in ipairs(items) do k[#k + 1] = it[1] .. '@' .. it[2] .. ',' .. it[3] end
+  local name = table.concat(k, '|')
+  STRIPS[name] = { w = w, h = h, items = items }
+  return name
+end
+
+local function strip_bmp(name)
+  local sp = STRIPS[name]
+  if not sp then return nil end
+  local w, h = sp.w, sp.h
+  local items = {}
+  for _, it in ipairs(sp.items) do
+    local iw, ih, raw = A.raw(it[1])
+    if not raw then return nil end
+    items[#items + 1] = { x = it[2], y = it[3], w = iw, h = ih, rows = rows8(iw, ih, raw) }
+  end
+  table.sort(items, function(a, b) return a.x < b.x end)
+  local pad = string.rep('\0', (4 - w % 4) % 4)
+  local rows = {}
+  for y = h - 1, 0, -1 do
+    local parts, x = {}, 0
+    for _, it in ipairs(items) do
+      local ry = y - it.y
+      if ry >= 0 and ry < it.h and it.x >= x then
+        if it.x > x then parts[#parts + 1] = white(it.x - x) end
+        local row = it.rows[ry + 1]
+        local cut = math.min(it.w, w - it.x)
+        parts[#parts + 1] = cut < it.w and row:sub(1, cut) or row
+        x = it.x + cut
+      end
+    end
+    if x < w then parts[#parts + 1] = white(w - x) end
+    rows[#rows + 1] = table.concat(parts) .. pad
+  end
+  return bmp(w, h, 8, palette(), rows)
 end
 
 -- a 16 step grey ramp, 448 x 40, as an 8 bit or a 4 bit BMP
@@ -77,7 +225,7 @@ local function decode(bytes)
   return nil
 end
 
--- name -> image, built once; nil when the device refused it
+-- name -> image, built once; nil when the device refused it or the data could not be read
 function A.get(name)
   if cache[name] then return cache[name] end
   if failed[name] then return nil end
@@ -86,15 +234,14 @@ function A.get(name)
   if name == 'ramp8' then bytes = A.ramp_bmp(8)
   elseif name == 'ramp4' then bytes = A.ramp_bmp(4)
   elseif name == 'ramp_jpg' then bytes = B.decode(AD.ramp_jpg)
+  elseif name:sub(1, 2) == 'S|' then bytes = strip_bmp(name)
   else bytes = A.four_tone_bmp(name) end
-  local im = decode(bytes)
+  local im = bytes and decode(bytes)
   bytes = nil
   pcall(function() require('layer').gc() end)
   if im then cache[name] = im else failed[name] = true end
   return im
 end
-
-function A.has(name) return AD[name] ~= nil end
 
 function A.failed(name) return failed[name] end
 
@@ -106,6 +253,13 @@ function A.keep(list)
   for n, im in pairs(cache) do
     if not keep_set[n] then pcall(function() im:release() end); cache[n] = nil end
   end
+  for n in pairs(STRIPS) do if not keep_set[n] then STRIPS[n] = nil end end
+end
+
+function A.alive()
+  local n = 0
+  for _ in pairs(cache) do n = n + 1 end
+  return n
 end
 
 function A.draw(gg, name, x, y)

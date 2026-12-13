@@ -87,13 +87,13 @@ ICON = {
  'leaf': '<path d="M3 17Q3 4 17 3Q16 17 3 17ZM3 17L12 8" fill="none" stroke="#000" stroke-width="1.8"></path>',
  'drop': '<path d="M10 2Q16 10 16 13Q16 18 10 18Q4 18 4 13Q4 10 10 2Z" fill="url(#xhatch)" stroke="#000" stroke-width="1.6"></path>'}
 order = ['sun', 'flame', 'quill', 'leaf', 'drop']      # Gilt, Vermilion, Gall, Verdigris, Lampblack
-rr, ro = 52, 25
+rr, ro = 52, 29          # roundel radius 29: the game draws each ink's 36 px engraving inside it
 cs = [(rr * math.cos(-math.pi / 2 + i * 2 * math.pi / 5), rr * math.sin(-math.pi / 2 + i * 2 * math.pi / 5)) for i in range(5)]
 star = 'M' + 'L'.join('%.1f %.1f' % cs[(i * 2) % 5] for i in range(5)) + 'Z'
 g.append('<path d="%s" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="round"></path>' % star)
 for (x, y), nm in zip(cs, order):
-    g.append('<circle cx="%.1f" cy="%.1f" r="%d" fill="#fff" stroke="#000" stroke-width="1.8"></circle><circle cx="%.1f" cy="%.1f" r="%d" fill="none" stroke="#000" stroke-width="0.9"></circle>' % (x, y, ro, x, y, ro - 4))
-    g.append('<g transform="translate(%.1f %.1f) scale(1.75) translate(-10 -10)">%s</g>' % (x, y, ICON[nm]))
+    # rings only: the picture (36 x 36, corners 25.5 from the centre) sits inside the inner ring
+    g.append('<circle cx="%.1f" cy="%.1f" r="%d" fill="#fff" stroke="#000" stroke-width="1.8"></circle><circle cx="%.1f" cy="%.1f" r="%d" fill="none" stroke="#000" stroke-width="0.9"></circle>' % (x, y, ro, x, y, ro - 3))
 g.append('<path d="M0 -9L7 0L0 9L-7 0Z" fill="#fff" stroke="#000" stroke-width="1.3"></path>')
 g.append('</g>')
 # plaques: double frame with rivets

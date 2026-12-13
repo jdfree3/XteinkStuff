@@ -1,0 +1,101 @@
+"""0.1.6 checks: engravings in every place they are drawn, and the stepped end of turn.
+
+    python3 apps/marginalia/tests/steps.py OUTDIR
+
+Renders the title, combat (skirmish, elite, boss), foe and card views, the device test page and
+gallery pages; then plays End Turn one step at a time (firing the ctx:after timers by hand) and
+renders each step. Prints draw commands and decoded pictures per frame and fails on any error.
+Also checks the fallbacks: a package without seek, and no picture data at all.
+"""
+import sys, os
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'tools'))
+from harness import Harness
+out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/steps'
+os.makedirs(out, exist_ok=True)
+BUILD = os.path.join(HERE, '..', 'build')
+h = Harness(BUILD)
+S = h.api.S
+bad = []
+
+
+def shot(name, hh=None):
+    hh = hh or h
+    n = hh.render(os.path.join(out, name + '.png'))
+    err = hh.L.eval('tostring(__TEST.api.err())')
+    alive = hh.L.eval('require and 0 or 0')
+    pics = sum(1 for op in hh.ops if op[0] == 'image')
+    print('%-22s %4d draw commands, %d pictures%s' % (name, n, pics, '' if err == 'nil' else '  ERROR ' + err))
+    if err != 'nil': bad.append(name)
+    if pics > 6: bad.append(name + ' pictures')
+    return n
+
+
+shot('title')
+h.L.execute('__TEST.api.U.start_fight(%d)' % 4)            # first elite (Hedge Knight with the Snail Squire)
+shot('elite')
+h.L.execute('__TEST.api.S.view = { kind = "foe", lane = 2 }'); shot('elite_view')
+h.L.execute('__TEST.api.S.view = nil')
+h.L.execute('__TEST.api.U.start_fight(1)')                 # Gryphon
+h.L.execute('__TEST.api.S.view = nil'); shot('boss')
+h.L.execute('__TEST.api.U.start_fight(6)')                 # skirmish: Monkey, Vine and Inkling
+F = S.fight
+h.L.execute('''
+local S=__TEST.api.S; local C=__TEST.api.C; local F=S.fight
+F.hero.ink=9
+F.hand={{id=901,key='squire'},{id=902,key='bookworm'},{id=903,key='gilt_lion'},{id=904,key='strike'},{id=905,key='parry'}}
+C.play(F,1,1); C.play(F,1,3)
+for l=1,3 do if F.allies[l] then F.allies[l].wet=false end end
+S.sel=1
+''')
+shot('combat_open_lane')      # Gilt Lion selected: the middle lane prompt splits the ally strips
+h.L.execute('__TEST.api.S.sel=nil; __TEST.api.S.view={kind="card",card={id=1,key="gilt_lion"}}'); shot('cardview_ally')
+h.L.execute('__TEST.api.S.view={kind="foe",lane=1}'); shot('foe_view')
+h.L.execute('__TEST.api.S.view=nil')
+shot('combat')
+
+# the stepped end of turn
+h.tap(400, 432)               # End Turn
+k = 0
+while True:
+    k += 1
+    res = h.L.eval('__TEST.api.S.fight.res and (__TEST.api.S.fight.res.act and (__TEST.api.S.fight.res.act[1] .. " " .. __TEST.api.S.fight.res.act[2]) or "-") or nil')
+    print('step %d: %s | %s' % (k, res, h.L.eval('__TEST.api.S.fight.log[#__TEST.api.S.fight.log]')))
+    shot('step%02d' % k)
+    if res is None or k > 12: break
+    fired = h.run_timers()
+    assert fired == 1, fired
+print('turn after the steps:', S.fight.turn, 'hand', len(list(S.fight.hand.values())))
+
+# a tap skips the wait; a stale timer does nothing
+h.tap(400, 432); h.draw()
+n0 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')
+h.tap(100, 600); h.draw()
+n1 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')
+h.run_timers(1)               # the timer armed before the tap: stale
+n2 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')
+print('tap skip: n', n0, n1, n2)
+if n1 is not None and n1 != n0 + 1: bad.append('tap skip')
+if n2 != n1: bad.append('stale timer advanced')
+
+# device test and gallery
+h.L.execute('__TEST.api.S.screen="test"'); shot('test')
+for p in (1, 7, 12, 25, 31, 32, 40, 46):
+    h.L.execute('__TEST.api.S.screen="gallery"; __TEST.api.S.gpage=%d' % p); shot('gallery%02d' % p)
+
+# fallback 1: the package cannot seek
+h2 = Harness(BUILD); h2.no_seek = True
+h2.L.execute('__TEST.api.U.start_fight(6)'); shot('noseek_combat', h2)
+print('no seek: status', h2.L.eval("__TEST.api.A.status"), 'seek', h2.L.eval("tostring(__TEST.api.A.seek)"))
+# fallback 2: no picture data at all
+h3 = Harness(BUILD); h3.data = {}
+shot('nodata_title', h3)
+h3.L.execute('__TEST.api.U.start_fight(6)'); shot('nodata_combat', h3)
+# fallback 3: no ctx:after (taps step the turn)
+h4 = Harness(BUILD)
+h4.L.execute('ctx.after = nil; __TEST.api.U.start_fight(6)'); h4.draw()
+h4.tap(400, 432); h4.draw(); shot('notimer_step1', h4)
+h4.tap(240, 600); shot('notimer_step2', h4)
+print('manual mode', h4.L.eval('__TEST.api.U.manual'))
+print('FAILED: ' + ', '.join(bad) if bad else 'all ok')
+sys.exit(1 if bad else 0)

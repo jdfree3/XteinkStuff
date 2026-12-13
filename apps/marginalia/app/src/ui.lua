@@ -38,6 +38,12 @@ local function pic(name, x, y) PICS[#PICS + 1] = { name, x, y } end
 local function text(x, y, s, size, opts) return L.text(x, y, s, size or 20, opts) end
 local function center(x, w, y, s, size, bold) return L.text(x, y, s, size or 20, { align = 'center', w = w, bold = bold }) end
 
+-- engravings in the picture data: lane sprites, large portraits, card pictures
+local ART_KEY = { bookworm = 'book_worm' }
+local function ally_art(key) return 'ally_' .. (ART_KEY[key] or key) end
+local function card_art(key) return 'cardview_' .. (ART_KEY[key] or key) end
+local function art_ok(name) return A.has(name) and A.ok() end
+
 -- rich text: *bold* segments, wrapped to maxw; returns the height used
 local function rich(x, y, s, size, maxw, align, lh)
   size = size or 20
@@ -139,9 +145,53 @@ function U.clock()
   return (ok and tonumber(t)) or 12345
 end
 
+------------------------------------------------------------------ the stepped end of turn
+-- End Turn resolves one character at a time with RES_MS between them (ctx:after). A tap goes on at
+-- once. Without a working ctx:after the game waits for taps instead (U.manual).
+local RES_MS = 1500
+U.manual = false
+U.err = nil
+local function advance()
+  local F = S.fight
+  if not F or not F.res then return end
+  F.res.n = (F.res.n or 0) + 1
+  if not C.step(F) then C.finish(F) end
+end
+U.advance = advance
+
+function U.end_turn()
+  local F = S.fight
+  if not F then return end
+  if F.res then advance() return end
+  if C.begin(F) then advance() end
+end
+
+-- after a frame that shows a step: ask for the next one RES_MS later (once per step)
+local function arm()
+  local F = S.fight
+  if not F or not F.res or U.manual or F.res.armed == F.res.n then return end
+  F.res.armed = F.res.n
+  local tok = F.res.n
+  local ok = pcall(function()
+    ctx:after(RES_MS, function()
+      local ok2, e = pcall(function()
+        local G = S.fight
+        if G and G.res and G.res.n == tok then advance() end
+      end)
+      if not ok2 then U.err = tostring(e) end
+      pcall(function() ctx:invalidate() end)
+    end)
+  end)
+  if not ok then U.manual = true end
+end
+
 ------------------------------------------------------------------ title
 local function draw_title()
   L.sprite('cover', 0, 0)
+  -- the five ink engravings in the medallion's roundels (the cover leaves them empty)
+  for _, ic in ipairs({ { 'sun', 238, 198 }, { 'flame', 287, 234 }, { 'quill', 269, 292 }, { 'leaf', 207, 292 }, { 'drop', 189, 234 } }) do
+    if A.ok() then pic('icon36_' .. ic[1], ic[2], ic[3]) else L.sprite('i_' .. ic[1], ic[2] + 10, ic[3] + 10) end
+  end
   center(66, 382, 46, 'The Great Codex', 20)
   L.sprite('wordmark_cover', 67, 66)
   center(66, 382, 372, 'Three Unfinished Volumes', 20)
@@ -297,7 +347,8 @@ local function draw_card_view(def, title, notes, ally)
   center(cx - 7, 56, cy + 4, tostring(def.cost), 32, true)
   local ns = L.width(def.name, 32) > 200 and 25 or 32
   center(cx + 46, 236, cy + 22 + (ns == 25 and 4 or 0), def.name, ns)
-  L.sprite('art_' .. def.pic, cx + 66, cy + 88)
+  if def.type == 'ally' and art_ok(card_art(def.pic)) then pic(card_art(def.pic), cx + 82, cy + 66)
+  else L.sprite('art_' .. def.pic, cx + 66, cy + 88) end
   local typ = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[def.type]
   center(cx, 300, cy + 210, typ, 20)
   local atk, hp = def.atk, def.hp
@@ -384,7 +435,7 @@ local function draw_combat()
   local F = S.fight
   combat_head(F)
   if S.view and S.view.kind == 'menu' then draw_menu() return end
-  if F.over then draw_result(F) return end
+  if F.over and not F.res then draw_result(F) return end
   if F.pending then draw_proofread(F) return end
   if S.view then
     local v = S.view
@@ -430,11 +481,14 @@ local function draw_combat()
       local f = F.foes[v.lane]
       if not f then S.view = nil else
         center(0, W, 60, f.name, 32)
-        local big = f.boss and (A.has('bossbig_' .. f.key) or L.has_sprite('bossbig_' .. f.key))
-        if big then
-          if A.has('bossbig_' .. f.key) then pic('bossbig_' .. f.key, 130, 100) else L.sprite('bossbig_' .. f.key, 130, 100) end
+        local ty = 206
+        if art_ok('big_' .. f.key) then
+          local w, h = A.size('big_' .. f.key)
+          pic('big_' .. f.key, (W - w) // 2, 100)
+          ty = 100 + h + 6
+        elseif f.boss and L.has_sprite('bossbig_' .. f.key) then
+          L.sprite('bossbig_' .. f.key, 130, 100); ty = 326
         else L.sprite('foe_' .. f.key, 198, 110) end
-        local ty = big and 326 or 206
         center(0, W, ty, f.hp .. ' of ' .. f.max .. ' health', 20)
         local _, _, desc = C.intent(f)
         local y = ty + 44
@@ -447,11 +501,12 @@ local function draw_combat()
         if f.dash then lines[#lines + 1] = '*Dash:* when an ally blocks it, it moves to an open lane before it attacks.' end
         if f.key == 'creeping_vine' then lines[#lines + 1] = '*Grows:* its attack rises each time it Flourishes. Attack now ' .. f.atk .. '.' end
         for _, s in ipairs(lines) do
+          if y + 76 > 768 then break end
           L.sprite('slip', 20, y)
           rich(40, y + 10, s, 18, 400, nil, 20)
           y = y + 82
         end
-        center(0, W, y + 10, 'Tap to close', 20)
+        if y + 30 <= 800 then center(0, W, y + 10, 'Tap to close', 20) end
         hit(0, 32, W, H - 32, function() S.view = nil end, function() S.view = nil end)
       end
     end
@@ -464,20 +519,32 @@ local function draw_combat()
   if card and C.playable(F, S.sel) then tg, tkind = C.targets(F, S.sel) end
   local pv = C.preview(F)
 
-  -- foes
+  local res = F.res
+  local act = res and res.act
+  -- foes: their engravings share one picture, a strip 96 px high from y 66
+  local fitems, fall = {}, A.ok()
+  for l = 1, 3 do
+    local f = F.foes[l]
+    if f then
+      local n = 'lane_' .. f.key
+      if A.has(n) then
+        local w, h = A.size(n)
+        fitems[#fitems + 1] = { n, LANE_X[l] + (160 - w) // 2, h >= 96 and 0 or 6 }
+      else fall = false end
+    end
+  end
+  if fall and #fitems > 0 then pic(A.strip_name(W, 96, fitems), 0, 66) end
   for l = 1, 3 do
     local f, x0 = F.foes[l], LANE_X[l]
     if f then
       local ic, t = C.intent(f)
       badge_row(x0, 38, ic, t, foe_chips(f))
-      if f.boss and L.has_sprite('boss_' .. f.key) then
-        L.sprite('boss_' .. f.key, x0 + 32, 62)
-        center(x0, 160, 158, D.FOES[f.key].short or f.name, 20)
-      else
-        L.sprite('foe_' .. f.key, x0 + 38, 70)
-        center(x0, 160, 155, f.name, 20)
+      if not fall then
+        if f.boss and L.has_sprite('boss_' .. f.key) then L.sprite('boss_' .. f.key, x0 + 32, 66)
+        else L.sprite('foe_' .. f.key, x0 + 38, 72) end
       end
-      hp_row(x0, 186, math.max(0, f.hp), f.max, f.block)
+      center(x0, 160, 163, f.boss and D.FOES[f.key].short or f.name, 20)
+      hp_row(x0, 190, math.max(0, f.hp), f.max, f.block)
       local lane = l
       if tg and tkind == 'foe' and tg[l] then
         vec(function(gg) V.double(gg, x0 + 4, 35, 152, 174) end)
@@ -489,18 +556,37 @@ local function draw_combat()
   end
   L.sprite('gutter', 0, 212)
 
-  -- allies
+  -- allies: engravings in strips 58 px high from y 256, one per run of lanes not split by an
+  -- open lane that shows the play prompt
+  local aok = A.ok()
+  for l = 1, 3 do local a = F.allies[l]; if a and not A.has(ally_art(a.key)) then aok = false end end
+  if aok then
+    local run = nil
+    local function close_run()
+      if run then pic(A.strip_name(160 * (run.b - run.a + 1), 58, run.items), LANE_X[run.a], 256) end
+      run = nil
+    end
+    for l = 1, 3 do
+      local a = F.allies[l]
+      if a then
+        if not run then run = { a = l, items = {} } end
+        run.b = l
+        run.items[#run.items + 1] = { ally_art(a.key), LANE_X[l] - LANE_X[run.a] + 49, 0 }
+      elseif tg and tg[l] and (tkind == 'lane' or tkind == 'ally') then close_run() end
+    end
+    close_run()
+  end
   for l = 1, 3 do
     local a, x0 = F.allies[l], LANE_X[l]
     local lane = l
     if a then
       badge_row(x0, 226, 'sword', tostring(a.atk), ally_chips(a), 26)
-      L.sprite('ally_' .. (D.PORTRAIT[a.key] or 'kit'), x0 + 49, 256)
+      if not aok then L.sprite('ally_' .. (D.PORTRAIT[a.key] or 'kit'), x0 + 49, 256) end
       local nm = a.name
       local nw = 18 + L.width(nm, 20)
       L.sprite('i_' .. ({ gilt = 'sun', verd = 'leaf', neu = 'diamond' })[D.CARDS[a.key].ink], x0 + (160 - nw) // 2, 319)
       text(x0 + (160 - nw) // 2 + 18, 314, nm, 20)
-      if pv.falls[l] then
+      if pv.falls[l] and not res then
         local w = 84 + 6 + L.width('Falls', 20, true)
         local x = x0 + (160 - w) // 2
         L.sprite('falls_bar', x, 340)
@@ -524,6 +610,13 @@ local function draw_combat()
     elseif a then
       hit(x0, 220, 160, 136, function() S.sel = nil end, function() S.view = { kind = 'ally', lane = lane } end)
     end
+  end
+
+  -- the character resolving now
+  if act then
+    local x0 = LANE_X[act[2]]
+    if act[1] == 'foe' then vec(function(gg) V.double(gg, x0 + 4, 35, 152, 174); V.rect(gg, x0 + 1, 34, 158, 176, 2) end)
+    else vec(function(gg) V.double(gg, x0 + 4, 222, 152, 134); V.rect(gg, x0 + 1, 221, 158, 136, 2) end) end
   end
 
   -- the hero plate
@@ -553,10 +646,12 @@ local function draw_combat()
     L.sprite(nm, px + (i - 1) * 17, 426)
   end
   px = px + h.inkmax * 17 + 4
-  local tk = pv.loss > 0 and ('Takes ' .. pv.loss) or 'Safe'
-  local tw = L.width(tk, 18) + 12
-  text(px + 6, 422, tk, 18)
-  vec(function(gg) V.rect(gg, px, 421, tw, 24, pv.loss > 0 and 3 or 1) end)
+  if not res then
+    local tk = pv.loss > 0 and ('Takes ' .. pv.loss) or 'Safe'
+    local tw = L.width(tk, 18) + 12
+    text(px + 6, 422, tk, 18)
+    vec(function(gg) V.rect(gg, px, 421, tw, 24, pv.loss > 0 and 3 or 1) end)
+  end
   -- hero power and end turn
   local pok = C.power_ok(F)
   L.sprite('seal28', 340, 371)
@@ -565,9 +660,9 @@ local function draw_combat()
   vec(function(gg) V.rect(gg, 334, 366, 134, 40, pok and 2 or 1) end)
   if F.hero.power then vec(function(gg) V.line(gg, 372, 386, 462, 386, 1) end) end
   hit(334, 366, 134, 40, function() C.power(F); S.sel = nil end)
-  center(334, 134, 420, 'End Turn', 20, true)
+  center(334, 134, 420, res and 'Next' or 'End Turn', 20, true)
   vec(function(gg) V.double(gg, 334, 412, 134, 42) end)
-  hit(334, 412, 134, 42, function() S.sel = nil; C.end_turn(F) end)
+  hit(334, 412, 134, 42, function() S.sel = nil; U.end_turn() end)
   hit(6, 356, 320, 104, function() S.sel = nil end, function() S.view = { kind = 'hero' } end)
 
   -- the readout
@@ -612,7 +707,8 @@ local function draw_combat()
       else S.sel = idx end
     end, function() S.view = { kind = 'card', card = F.hand[idx] } end)
   end
-  if #F.hand == 0 then center(0, W, 620, 'No cards in hand. Tap End Turn.', 20) end
+  if res then center(0, W, 760, U.manual and 'Tap anywhere for the next one.' or 'One at a time. Tap to go on now.', 18)
+  elseif #F.hand == 0 then center(0, W, 620, 'No cards in hand. Tap End Turn.', 20) end
   hit(0, 506, W, 294, function() S.sel = nil end)
   -- make the hand cards win over the empty hand area
   for i = #HITS, 1, -1 do
@@ -645,8 +741,84 @@ local function draw_test()
   local fails = {}
   for _, n in ipairs({ 'ramp8', 'ramp_jpg', 'ramp4', 'escargot_head72' }) do if A.failed(n) then fails[#fails + 1] = n end end
   text(16, y, 'Last paper layer: ' .. L.last_ms .. ' ms, ' .. L.builds .. ' builds, mode ' .. L.mode, 18); y = y + 22
-  text(16, y, 'Refused pictures: ' .. (#fails > 0 and table.concat(fails, ', ') or 'none'), 18)
-  button(90, 742, 300, 48, 'Back', function() S.screen = 'title' end)
+  text(16, y, 'Refused pictures: ' .. (#fails > 0 and table.concat(fails, ', ') or 'none'), 18); y = y + 22
+  A.ok()
+  local sk = A.seek == true and 'seek works' or (A.seek == false and 'read from the top' or 'seek not tried')
+  text(16, y, 'Picture data: ' .. A.status .. ', ' .. sk .. ', last read ' .. A.last_ms .. ' ms', 18); y = y + 22
+  text(16, y, 'Timer: ' .. (U.manual and 'none, taps step the turn' or 'ctx:after'), 18)
+  button(30, 742, 200, 48, 'Gallery', function() S.screen = 'gallery'; S.gpage = S.gpage or 1 end)
+  button(250, 742, 200, 48, 'Back', function() S.screen = 'title' end)
+end
+
+------------------------------------------------------------------ gallery: every engraving at device size
+local GAL = nil
+local function gallery()
+  if GAL then return GAL end
+  GAL = {}
+  local NAMES = { basilisk_chick = 'Basilisk Chick', blemmye = 'Blemmye', bonnacon = 'Bonnacon', cloister_shade = 'Cloister Shade',
+    corrector = 'The Corrector', drip = 'Drip', erratum = 'Erratum', index = 'The Index', ink_hound = 'Ink Hound',
+    leucrota = 'Leucrota', mad_abbot = 'The Mad Abbot', manticore_cub = 'Manticore Cub', sciapod = 'Sciapod',
+    strikethrough = 'Strikethrough', the_smear = 'The Smear', the_unwritten = 'The Unwritten',
+    bestiarist = 'The Bestiarist', leviathan = 'The Leviathan', wyvern_twins = 'The Wyvern Twins', blot = 'The Blot',
+    book_worm = 'Bookworm', red_imp = 'Red Imp', wasp = 'Wasp', grave_moth = 'Grave Moth', owl_scribe = 'Owl Scribe', copyist = 'Copyist' }
+  local function name(k) return (D.FOES[k] and D.FOES[k].name) or (D.CARDS[k] and D.CARDS[k].name) or NAMES[k] or k end
+  for _, k in ipairs({ 'margin_snail', 'pipe_monkey', 'hooded_hare', 'creeping_vine', 'paper_wasp', 'inkling', 'hedge_knight', 'green_man',
+      'basilisk_chick', 'blemmye', 'bonnacon', 'cloister_shade', 'corrector', 'drip', 'erratum', 'index', 'ink_hound', 'leucrota',
+      'mad_abbot', 'manticore_cub', 'sciapod', 'strikethrough', 'the_smear', 'the_unwritten' }) do
+    GAL[#GAL + 1] = { kind = 'foe', key = k, name = name(k), game = D.FOES[k] ~= nil }
+  end
+  for _, k in ipairs({ 'gryphon', 'reynard', 'questing_beast', 'bestiarist', 'leviathan', 'wyvern_twins', 'blot' }) do
+    GAL[#GAL + 1] = { kind = 'boss', key = k, name = name(k), game = D.FOES[k] ~= nil }
+  end
+  for _, k in ipairs({ 'squire', 'hedgehog', 'paladin', 'gilt_lion', 'hart', 'old_oak', 'book_worm', 'gargoyle', 'drake',
+      'red_imp', 'wasp', 'grave_moth', 'owl_scribe', 'copyist' }) do
+    local ck = k == 'book_worm' and 'bookworm' or k
+    GAL[#GAL + 1] = { kind = 'ally', key = k, name = name(ck), game = D.CARDS[ck] ~= nil }
+  end
+  GAL[#GAL + 1] = { kind = 'icons', name = 'The five inks' }
+  return GAL
+end
+
+local function draw_gallery()
+  local G = gallery()
+  S.gpage = math.max(1, math.min(S.gpage or 1, #G))
+  local e = G[S.gpage]
+  center(0, W, 10, e.name, 25)
+  local sub = ({ foe = 'Foe', boss = 'Boss', ally = 'Ally summon', icons = 'Ink icons' })[e.kind]
+  if e.kind ~= 'icons' then sub = sub .. (e.game and ', in the game' or ', not in the game yet') end
+  center(0, W, 42, sub, 18)
+  if not A.ok() then
+    center(0, W, 300, 'The picture data could not be read: ' .. A.status, 18)
+  elseif e.kind == 'foe' or e.kind == 'boss' then
+    local w, h = A.size('big_' .. e.key)
+    pic('big_' .. e.key, (W - w) // 2, 76)
+    local y = 76 + h + 14
+    center(0, W, y, 'In a lane, true size', 18)
+    local lw, lh = A.size('lane_' .. e.key)
+    pic('lane_' .. e.key, (W - lw) // 2, y + 26)
+  elseif e.kind == 'ally' then
+    center(0, W, 80, 'Card picture, true size', 18)
+    pic('cardview_' .. e.key, 172, 108)
+    center(0, W, 258, 'In a lane, true size', 18)
+    pic('ally_' .. e.key, 209, 286)
+  else
+    -- all twenty icons in one picture: 96, 48 and 36 px four tone, 24 px 1 bit
+    local items = {}
+    for i, k in ipairs({ 'sun', 'flame', 'quill', 'leaf', 'drop' }) do
+      local x = (i - 1) * 96
+      items[#items + 1] = { 'icon96_' .. k, x, 0 }
+      items[#items + 1] = { 'icon48_' .. k, x + 24, 108 }
+      items[#items + 1] = { 'icon36_' .. k, x + 30, 168 }
+      items[#items + 1] = { 'icon24_' .. k, x + 36, 216 }
+    end
+    pic(A.strip_name(W, 240, items), 0, 90)
+    for i, n in ipairs({ 'Gilt', 'Vermilion', 'Iron Gall', 'Verdigris', 'Lampblack' }) do center((i - 1) * 96, 96, 340, n, 18) end
+    rich(40, 380, 'Rows: 96, 48 and 36 px in four tone, then 24 px in black and white.', 18, 400, 'center')
+  end
+  center(0, W, 690, 'Page ' .. S.gpage .. ' of ' .. #G, 18)
+  if S.gpage > 1 then button(30, 720, 130, 50, 'Prev', function() S.gpage = S.gpage - 1 end) end
+  button(170, 720, 140, 50, 'Back', function() S.screen = 'test' end)
+  if S.gpage < #G then button(320, 720, 130, 50, 'Next', function() S.gpage = S.gpage + 1 end) end
 end
 
 ------------------------------------------------------------------ frame
@@ -657,6 +829,7 @@ function U.draw(gg)
   elseif S.screen == 'encounters' then draw_encounters()
   elseif S.screen == 'combat' and S.fight then draw_combat()
   elseif S.screen == 'test' then draw_test()
+  elseif S.screen == 'gallery' then draw_gallery()
   else S.screen = 'title'; draw_title() end
   local names = {}
   for _, p in ipairs(PICS) do names[#names + 1] = p[1] end
@@ -669,22 +842,29 @@ function U.draw(gg)
     end
   end
   for _, f in ipairs(VEC) do f(gg) end
+  if S.screen == 'combat' then arm() end
   return #VEC
 end
 
+local function resolving() return S.screen == 'combat' and S.fight and S.fight.res and not S.view end
+
 function U.tap(x, y)
+  if resolving() then advance() return true end
   local t = find(x, y, 'tap')
   if t then t.tap() return true end
   return false
 end
 
 function U.long(x, y)
+  if resolving() then advance() return true end
   local t = find(x, y, 'long')
   if t then t.long() return true end
   return U.tap(x, y)
 end
 
 function U.back()
+  if resolving() then advance() return true end
+  if S.screen == 'gallery' then S.screen = 'test' return true end
   if S.screen == 'combat' then
     if S.view then S.view = nil return true end
     if S.sel then S.sel = nil return true end

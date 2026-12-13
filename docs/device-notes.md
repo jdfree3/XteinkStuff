@@ -144,6 +144,10 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * `ctx.clock:now()` (`hour`, `minute`, `epoch_sec`, `local_sec` ...), `ctx.clock:millis()`.
 * `ctx.device:battery()`, `ctx.device.firmware`, `ctx.device.model`.
 * `ctx:set_tick(ms)` for periodic `on_tick` calls (colon call).
+* `ctx:after(ms, fn)` calls `fn` once after `ms` (Topple Buddies 0.2.2 steps its win sequence
+  with it every 200 ms); call `ctx:invalidate()` inside `fn` to redraw.
+* `ctx.package:open_text(name, { max_line_bytes = 512 })` with `read_line()`, `seek(bytes)` and
+  `close()` reads a data file; seeking a record file to N * stride works (Topple Buddies).
 
 ## Icons
 

@@ -13,7 +13,7 @@ dict, the clock ticks on every call, images are decoded by Pillow. It finds logi
 overflowing text and draw counts. It does not prove the device accepts an image format or a call:
 check those on the device.
 """
-import os
+import os, sys
 from io import BytesIO
 from lupa import lua55
 from PIL import Image, ImageDraw, ImageFont
@@ -42,6 +42,7 @@ ctx = {
   clock = M({ millis = function() fake = fake + 137 return fake end, now = function() return 1765000000 end }),
   after = function(self, ms, fn) timers[#timers + 1] = fn return true end,
   image = { decode = function(self, b) return pydecode(b) end },
+  package = { open_text = function(self, name, opts) return pyopen(name) end },
   capabilities = { image_decode = true },
   budget = { extend = function() end },
 }
@@ -57,11 +58,53 @@ class Harness:
         g = self.L.globals()
         g.rec = lambda *a: self.ops.append(a)
         g.pydecode = self._decode
+        g.pyopen = self._open_text
+        self.data = self._load_data(build_dir)
+        self.no_seek = False                    # True: emulate a package whose seek does nothing
         self.L.execute(CTX)
         self.L.execute("dofile('%s/index.lua')" % os.path.abspath(build_dir).replace('\\', '/'))
         self.G = g
         if g.on_load: g.on_load(g.ctx)
         self.api = self.L.eval('__TEST.api')
+
+    def _load_data(self, build_dir):
+        """The package data section as xtpack would pack it (record files normalised)."""
+        try:
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'vendor', 'touch-licorice-apps'))
+            import xtpack
+            return {n: b.decode('latin-1') for n, b in xtpack.collect_data_files(build_dir)}
+        except Exception as e:
+            print('harness: no data section (%s)' % e)
+            return {}
+
+    def _open_text(self, name):
+        """ctx.package:open_text: a reader with read_line, seek (bytes) and close."""
+        blob = self.data.get(name)
+        if blob is None:
+            return None
+        st = {'pos': 0}
+        h = self
+
+        def read_line(_self=None):
+            if st['pos'] >= len(blob): return None
+            j = blob.find('\n', st['pos'])
+            if j < 0: j = len(blob)
+            line = blob[st['pos']:j]; st['pos'] = j + 1
+            return line
+
+        def seek(_self, off):
+            if not h.no_seek: st['pos'] = int(off)
+            return True
+        return self.L.table(read_line=read_line, seek=seek, close=lambda *a: True)
+
+    def run_timers(self, limit=200):
+        """Fire the pending ctx:after callbacks (and any they schedule), oldest first."""
+        n = 0
+        while n < limit:
+            fn = self.L.eval('table.remove(timers, 1)')
+            if fn is None: break
+            fn(); n += 1
+        return n
 
     def _decode(self, b):
         raw = b.encode('latin-1')
