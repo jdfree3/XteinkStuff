@@ -73,7 +73,7 @@ A lock screen app adds a `lockscreen` block; see device-notes.md, "Lock screen".
 ## 5. Build
 
 ```bash
-python3 tools/build_app.py ../myapp            # -> ../myapp/myapp.xtapp
+python3 tools/build_app.py ../myapp            # -> ../myapp/My App 0.1.0.xtapp (display name and version from the manifest)
 python3 tools/build_app.py ../myapp --no-pack  # just bundle and check
 ```
 

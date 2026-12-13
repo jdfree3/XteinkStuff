@@ -14,10 +14,9 @@ date) and keep `docs/apps.md` current.
   draw counts under about 1000, a click fuzzer for anything with many screens.
 * Bump `version` in the manifest for every package handed over. Never change `app_id`.
 * Name every delivered file with the app's display name and version: `NYT Games 0.2.3.xtapp` and
-  `NYT Games 0.2.3 preview.png` (display name from the manifest, version from the manifest, a space
-  between, only letters, digits, spaces and dots). `build_app.py` writes `<app_id>.xtapp` in the project
-  folder; copy it to the versioned name when delivering, and use the same name when saving it to
-  `E:\XTApps`.
+  `NYT Games 0.2.3 preview.png` (display name and version from the manifest, a space between, only
+  letters, digits, spaces and dots). `build_app.py` now writes the versioned `.xtapp` name itself; name
+  the preview PNG the same way, and use the same names when saving to `E:\XTApps`.
 * Deliver the `.xtapp` plus a preview PNG of the changed screens. Say plainly what was tested only
   on the PC and what needs checking on the device.
 * Wrap `on_draw` and `on_input` in `pcall` and draw the error on screen, so a device photo shows

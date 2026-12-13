@@ -13,7 +13,7 @@ optionally data/*.txt|tsv|csv). The steps:
      512 KB code section
   4. check: compile with real Lua 5.5 (lupa) and run lualint55, refusing a build that would crash
      on the device at launch
-  5. pack with vendor xtpack.py to PROJECT/<app_id>.xtapp (or --out)
+  5. pack with vendor xtpack.py to PROJECT/<Display Name> <version>.xtapp, for example NYT Games 0.2.4.xtapp (or --out)
 
 Needs: pip install lupa cryptography pillow (lupa provides lupa.lua55).
 """
@@ -102,7 +102,8 @@ def main():
     if a.no_pack:
         return
     mf = json.load(open(os.path.join(build, 'manifest.json')))
-    out = os.path.abspath(a.out or os.path.join(proj, mf['app_id'] + '.xtapp'))
+    nice = re.sub(r'[^A-Za-z0-9 .]', '', str(mf.get('display_name') or mf['app_id'])).strip() or mf['app_id']
+    out = os.path.abspath(a.out or os.path.join(proj, '%s %s.xtapp' % (nice, mf.get('version', ''))))
     r = subprocess.run([sys.executable, os.path.join(VENDOR, 'xtpack.py'), build, '-o', out], capture_output=True, text=True)
     print((r.stdout + r.stderr).strip())
     if r.returncode != 0 or not os.path.exists(out):
