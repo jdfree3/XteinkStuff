@@ -146,10 +146,29 @@ function U.clock()
 end
 
 ------------------------------------------------------------------ the stepped end of turn
--- End Turn resolves one character at a time with RES_MS between them (ctx:after). A tap goes on at
--- once. Without a working ctx:after the game waits for taps instead (U.manual).
-local RES_MS = 1500
-U.manual = false
+-- End Turn resolves one character at a time, U.cfg.delay ms apart (ctx:after), or one per tap
+-- when U.cfg.manual is set (Settings). A tap always goes on at once. Without a working ctx:after the
+-- game waits for taps (U.no_timer).
+U.DELAYS = { 500, 1000, 1500, 2000, 3000, 5000 }
+U.cfg = { delay = 1500, manual = false }
+U.no_timer = false
+local function by_tap() return U.cfg.manual or U.no_timer end
+
+-- settings live in storage as k=v lines
+function U.load_settings()
+  local ok, d = pcall(function() return ctx.storage:read('settings') end)
+  if not ok or type(d) ~= 'string' then return end
+  local delay = tonumber(d:match('delay=(%d+)'))
+  for _, v in ipairs(U.DELAYS) do if v == delay then U.cfg.delay = v end end
+  U.cfg.manual = d:match('manual=1') ~= nil
+end
+local function save_settings()
+  pcall(function() ctx.storage:write('settings', 'delay=' .. U.cfg.delay .. '\nmanual=' .. (U.cfg.manual and 1 or 0) .. '\n') end)
+end
+local function secs(ms)
+  local s = string.format('%g', ms / 1000)
+  return s .. (s == '1' and ' second' or ' seconds')
+end
 U.err = nil
 local function advance()
   local F = S.fight
@@ -174,11 +193,11 @@ end
 -- after a frame that shows a step: ask for the next one RES_MS later (once per step)
 local function arm()
   local F = S.fight
-  if not F or not F.res or F.res.summary or U.manual or F.res.armed == F.res.n then return end
+  if not F or not F.res or F.res.summary or by_tap() or F.res.armed == F.res.n then return end
   F.res.armed = F.res.n
   local tok = F.res.n
   local ok = pcall(function()
-    ctx:after(RES_MS, function()
+    ctx:after(U.cfg.delay, function()
       local ok2, e = pcall(function()
         local G = S.fight
         if G and G.res and G.res.n == tok then advance() end
@@ -187,7 +206,7 @@ local function arm()
       pcall(function() ctx:invalidate() end)
     end)
   end)
-  if not ok then U.manual = true end
+  if not ok then U.no_timer = true end
 end
 
 ------------------------------------------------------------------ title
@@ -206,8 +225,10 @@ local function draw_title()
   hit(106, 410, 300, 70, function() start_fight(nil) end)
   center(106, 300, 496 + (50 - L.lh(25)) // 2, 'Choose Encounter', 25)
   hit(106, 496, 300, 50, function() S.screen = 'encounters' end)
-  center(106, 300, 558 + (50 - L.lh(25)) // 2, 'Device Test', 25)
-  hit(106, 558, 300, 50, function() S.screen = 'test' end)
+  center(106, 145, 558 + (50 - L.lh(20)) // 2, 'Settings', 20)
+  hit(106, 558, 145, 50, function() S.screen = 'settings'; S.from = 'title' end)
+  center(261, 145, 558 + (50 - L.lh(20)) // 2, 'Device Test', 20)
+  hit(261, 558, 145, 50, function() S.screen = 'test' end)
   center(86, 340, 642, 'Gilt and Verdigris cards', 18)
   local vs = 'Version ' .. VERSION
   text(410 - L.width(vs, 16), 728, vs, 16)
@@ -403,7 +424,8 @@ local function draw_menu()
   button(90, 200, 300, 54, 'Back to the fight', function() S.view = nil end, true)
   button(90, 270, 300, 50, 'Start a new fight', function() start_fight(nil) end)
   button(90, 334, 300, 50, 'Leave to the title', function() S.screen = 'title'; S.fight = nil; S.view = nil end)
-  rich(40, 420, 'Hold any card, ally, foe or your hero to read it in full. Tap a card to select it, then tap a lane or foe to play it.', 20, 400, 'center')
+  button(90, 398, 300, 50, 'Settings', function() S.screen = 'settings'; S.from = 'combat'; S.view = nil end)
+  rich(40, 480, 'Hold any card, ally, foe or your hero to read it in full. Tap a card to select it, then tap a lane or foe to play it.', 20, 400, 'center')
 end
 
 local function draw_proofread(F)
@@ -555,7 +577,7 @@ local function draw_res_panel(F)
       y = y + rich(20, y, lines[i], 18, 440, 'center', 21)
     end
   end
-  center(0, W, 760, U.manual and 'Tap for the next one.' or 'Next in 1.5 seconds. Tap to go on now.', 18)
+  center(0, W, 760, by_tap() and 'Tap for the next one.' or ('Next in ' .. secs(U.cfg.delay) .. '. Tap to go on now.'), 18)
 end
 
 local function draw_lastturn(F)
@@ -941,9 +963,44 @@ local function draw_test()
   A.ok()
   local sk = A.seek == true and 'seek works' or (A.seek == false and 'read from the top' or 'seek not tried')
   text(16, y, 'Picture data: ' .. A.status .. ', ' .. sk .. ', last read ' .. A.last_ms .. ' ms', 18); y = y + 22
-  text(16, y, 'Timer: ' .. (U.manual and 'none, taps step the turn' or 'ctx:after'), 18)
+  text(16, y, 'Timer: ' .. (U.no_timer and 'none, taps step the turn' or 'ctx:after') .. '. Steps: '
+    .. (U.cfg.manual and 'by tap' or secs(U.cfg.delay)), 18)
   button(30, 742, 200, 48, 'Gallery', function() S.screen = 'gallery'; S.gpage = S.gpage or 1 end)
   button(250, 742, 200, 48, 'Back', function() S.screen = 'title' end)
+end
+
+------------------------------------------------------------------ settings
+-- a choice button: the chosen one gets a 4 px frame, an inner rule and bold text
+local function choice(x, y, w, h, label, fn, on)
+  if on then vec(function(gg) V.rect(gg, x, y, w, h, 4); V.rect(gg, x + 6, y + 6, w - 12, h - 12, 1) end)
+  else vec(function(gg) V.rect(gg, x, y, w, h, 1) end) end
+  center(x, w, y + (h - L.lh(20)) // 2, label, 20, on)
+  hit(x, y, w, h, fn)
+end
+
+local function draw_settings()
+  center(0, W, 40, 'Settings', 32)
+  L.sprite('rule300', 90, 84)
+  text(30, 116, 'Combat steps', 25, { bold = true })
+  rich(30, 150, 'After End Turn, each character resolves on its own. Choose how the next one comes.', 18, 420, nil, 21)
+  local auto = not U.cfg.manual
+  choice(30, 204, 200, 50, 'Automatic', function() U.cfg.manual = false; save_settings() end, auto)
+  choice(250, 204, 200, 50, 'Tap each step', function() U.cfg.manual = true; save_settings() end, not auto)
+  text(30, 278, 'Time on each step', 20, { bold = true })
+  text(30, 302, auto and 'How long a step stays before the next.' or 'Used when Automatic is chosen.', 18)
+  for i, ms in ipairs(U.DELAYS) do
+    local c, r = (i - 1) % 3, (i - 1) // 3
+    local v = ms
+    choice(30 + c * 145, 336 + r * 62, 130, 50, string.format('%g', ms / 1000) .. ' s',
+      function() U.cfg.delay = v; U.cfg.manual = false; save_settings() end, auto and U.cfg.delay == ms)
+  end
+  local y = 476
+  y = y + rich(30, y, 'Now: ' .. (auto and ('each step stays ' .. secs(U.cfg.delay) .. ', then the next one comes.') or 'each step waits for a tap.'), 18, 420, nil, 21)
+  y = y + rich(30, y + 6, 'A tap always moves on at once. Choosing a time also turns Automatic on.', 18, 420, nil, 21)
+  if U.no_timer then rich(30, y + 18, 'This reader gave the game no timer, so steps wait for a tap.', 18, 420, nil, 21) end
+  button(90, 720, 300, 50, S.from == 'combat' and 'Back to the fight' or 'Back', function()
+    S.screen = (S.from == 'combat' and S.fight) and 'combat' or 'title'
+  end, true)
 end
 
 ------------------------------------------------------------------ gallery: every engraving at device size
@@ -1026,6 +1083,7 @@ function U.draw(gg)
   elseif S.screen == 'combat' and S.fight then draw_combat()
   elseif S.screen == 'test' then draw_test()
   elseif S.screen == 'gallery' then draw_gallery()
+  elseif S.screen == 'settings' then draw_settings()
   else S.screen = 'title'; draw_title() end
   local names = {}
   for _, p in ipairs(PICS) do names[#names + 1] = p[1] end
@@ -1061,6 +1119,7 @@ end
 function U.back()
   if resolving() then advance() return true end
   if S.screen == 'gallery' then S.screen = 'test' return true end
+  if S.screen == 'settings' then S.screen = (S.from == 'combat' and S.fight) and 'combat' or 'title' return true end
   if S.screen == 'combat' then
     if S.view then S.view = nil return true end
     if S.sel then S.sel = nil return true end

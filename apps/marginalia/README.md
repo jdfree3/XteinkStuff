@@ -10,6 +10,13 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.1.8: settings
+
+* **Settings** (a plaque beside Device Test on the title, and a button in the pause menu): combat steps
+  Automatic or Tap each step, and the time on each step (0.5, 1, 1.5, 2, 3 or 5 seconds; 1.5 by
+  default; choosing a time also turns Automatic on). A tap always moves on at once. Saved in storage as
+  `settings` (`delay=` and `manual=` lines) and loaded at start. The Device Test page shows the choice.
+
 ## 0.1.7: following the end of turn
 
 * **New allies wait:** an ally played this turn shows a "Next turn" chip and first strikes at the end of

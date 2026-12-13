@@ -72,7 +72,7 @@ function on_input(c, ev)
 end
 
 function on_load(c)
-  local ok, e = pcall(function() U.S.seed = (U.clock() % 99991) + 1 end)
+  local ok, e = pcall(function() U.S.seed = (U.clock() % 99991) + 1; U.load_settings() end)
   if not ok then ERR = tostring(e) end
 end
 

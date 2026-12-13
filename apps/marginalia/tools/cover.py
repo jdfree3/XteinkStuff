@@ -105,9 +105,10 @@ def plaque(x, y, w, h, heavy):
         for ry in (y + 11, y + h - 11):
             s.append('<circle cx="%g" cy="%g" r="2.2" fill="none" stroke="#000" stroke-width="1.2"></circle>' % (rx, ry))
     return ''.join(s)
-PL = [(410, 70, True), (496, 50, False), (558, 50, False)]
-for y, h, heavy in PL:
-    g.append(plaque(106, y, 300, h, heavy))
+# Practice Fight, Choose Encounter, then Settings and Device Test side by side (0.1.8)
+PL = [(106, 410, 300, 70, True), (106, 496, 300, 50, False), (106, 558, 145, 50, False), (261, 558, 145, 50, False)]
+for x, y, w, h, heavy in PL:
+    g.append(plaque(x, y, w, h, heavy))
 # ribbon banner, outline only
 g.append('<path d="M86 636H426L412 654L426 672H86L100 654Z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"></path><path d="M92 641H420M92 667H420" stroke="#000" stroke-width="1" fill="none"></path>')
 

@@ -103,6 +103,28 @@ h4 = Harness(BUILD)
 h4.L.execute('ctx.after = nil; __TEST.api.U.start_fight(6)'); h4.draw()
 h4.tap(400, 432); h4.draw(); shot('notimer_step1', h4)
 h4.tap(240, 600); shot('notimer_step2', h4)
-print('manual mode', h4.L.eval('__TEST.api.U.manual'))
+print('no timer', h4.L.eval('__TEST.api.U.no_timer'))
+
+# 0.1.8 settings: manual steps, the delay, saved and loaded
+h5 = Harness(BUILD)
+h5.draw(); h5.tap(178, 583); shot('settings', h5)              # Settings plaque on the title
+assert h5.L.eval('__TEST.api.S.screen') == 'settings'
+h5.tap(350, 229); h5.draw()                                     # Tap each step
+assert h5.L.eval('__TEST.api.U.cfg.manual') is True
+assert 'manual=1' in h5.L.eval('store.settings')
+h5.tap(240, 422); shot('settings_3s', h5)                       # 3 s (row 2, column 2)
+assert h5.L.eval('__TEST.api.U.cfg.delay') == 3000 and h5.L.eval('__TEST.api.U.cfg.manual') is False
+h5.L.execute('ms_seen = {}; ctx.after = function(self, ms, fn) ms_seen[#ms_seen + 1] = ms; timers[#timers + 1] = fn return true end')
+h5.L.execute('__TEST.api.U.start_fight(6)'); h5.draw(); h5.tap(400, 432); h5.draw()
+print('delay armed', h5.L.eval('ms_seen[1]'))
+if h5.L.eval('ms_seen[1]') != 3000: bad.append('delay')
+h5.L.execute('store.settings = "delay=500\\nmanual=1\\n"; __TEST.api.U.load_settings()')
+assert h5.L.eval('__TEST.api.U.cfg.delay') == 500 and h5.L.eval('__TEST.api.U.cfg.manual') is True
+h5.tap(240, 600); h5.draw()                                     # a step by tap
+n_before = h5.L.eval('#timers')
+h5.tap(240, 600); h5.draw()
+if h5.L.eval('#timers') != n_before: bad.append('manual armed a timer')
+shot('manual_step', h5)
+h5.L.execute('local S=__TEST.api.S; S.screen="combat"; S.fight.res=nil; S.view={kind="menu"}'); shot('pause_menu', h5)
 print('FAILED: ' + ', '.join(bad) if bad else 'all ok')
 sys.exit(1 if bad else 0)
