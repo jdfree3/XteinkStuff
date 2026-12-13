@@ -90,7 +90,7 @@ See `docs/testing.md`. At minimum, for every build:
 ## 7. Install on the reader
 
 1. Put the X4 Pro in USB mode and connect it.
-2. Copy the `.xtapp` to the SD card root (Josh keeps copies in `E:\XTApps`).
+2. Copy the `.xtapp` to the SD card root (Josh keeps copies in `E:\XTApps`). Deliver and save it as `<Display Name> <version>.xtapp`, for example `NYT Games 0.2.3.xtapp`.
 3. On the reader: **All Files**, tap the package, **Install**. Installing a higher version over an
    installed app updates it and keeps its saved storage.
 4. Open it from the drawer (Ink App).
