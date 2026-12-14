@@ -10,6 +10,13 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.3.1
+
+* **Snail Squire engraving:** cut from the background of the Hedge Knight engraving (box 507, 395 to
+  815, 830 in `art/foes/hedge_knight.jpg`), four tone at 84 px in the lane and 220 px in the foe view,
+  replacing the 1 bit sprite.
+* The foe view explains Guard.
+
 ## 0.3.0 (milestone 3, first part: Volumes II and III)
 
 * **Organic map paths.** Each path is a curved quill trail that leaves a page heading up and arrives

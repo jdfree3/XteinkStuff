@@ -814,6 +814,7 @@ local function draw_combat()
         if f.torn > 0 then lines[#lines + 1] = '*Torn:* it takes 50 percent more damage.' end
         if f.barbed > 0 then lines[#lines + 1] = '*Barbed ' .. f.barbed .. ':* allies that strike it take ' .. f.barbed .. ' damage.' end
         if f.blot > 0 then lines[#lines + 1] = '*Blot ' .. f.blot .. ':* loses that much health at the start of its turn.' end
+        if f.guard then lines[#lines + 1] = '*Guard:* your cards and allies aimed at the lanes beside it hit it instead.' end
         if f.dash then lines[#lines + 1] = '*Dash:* when an ally blocks it, it moves to an open lane before it attacks.' end
         if f.key == 'creeping_vine' then lines[#lines + 1] = '*Grows:* its attack rises each time it Flourishes. Attack now ' .. f.atk .. '.' end
         if f.gilded > 0 then lines[#lines + 1] = '*Gilded ' .. f.gilded .. ':* each of its attacks deals ' .. f.gilded .. ' more.' end

@@ -93,7 +93,6 @@ def collect():
     for f in sorted(os.listdir(PREP)):
         if f.endswith('.png') and not f.startswith('card_'):
             pics.append((f[:-4], Image.open(os.path.join(PREP, f))))
-    pics.append(('lane_snail_squire', sprite_1bit('foe_snail_squire')))
     pics.append(('ally_sapling', sprite_1bit('ally_sapling')))
     return pics
 

@@ -29,6 +29,9 @@ FRAMED = {'kit': (68, 76, 764, 1172), 'sciapod': (94, 94, 931, 931), 'manticore_
 FRAMED.update({'sun': (300, 300, 724, 724), 'flame': (300, 300, 724, 724), 'quill': (300, 300, 724, 724),
                'leaf': (300, 300, 724, 724), 'drop': (300, 300, 724, 724), 'the_unwritten': (80, 300, 944, 720),
                'drip': (250, 100, 780, 900)})
+# the Snail Squire is cut from the background of the Hedge Knight engraving (Dec 13 2026)
+FRAMED['snail_squire'] = (507, 395, 815, 830)
+SOURCE = {'snail_squire': 'hedge_knight'}
 GLOBAL = ('the_smear',)          # large black mass: paper estimate would eat it, so use plain levels
 
 def clean(g, name):
@@ -90,6 +93,9 @@ def main():
             c = crop_fit(im, 72 / 96.); four(c, 72, 96, 2).save(f'{OUT}/lane_{n}.png'); four(c, 220, 296, 4).save(f'{OUT}/big_{n}.png')
         else:
             c = crop_fit(im, 1.0); four(c, 84, 84, 2).save(f'{OUT}/lane_{n}.png'); four(c, 220, 220, 4).save(f'{OUT}/big_{n}.png')
+    for n, src in SOURCE.items():
+        im = clean(Image.open(os.path.join(ROOT, 'foes', src + '.jpg')), n)
+        c = crop_fit(im, 1.0); four(c, 84, 84, 2).save(f'{OUT}/lane_{n}.png'); four(c, 220, 220, 4).save(f'{OUT}/big_{n}.png')
     for n in ALLIES:
         im = clean(Image.open(os.path.join(ROOT, 'allies', n + '.jpg')), n)
         four(crop_fit(im, 62 / 58.), 62, 58, 2).save(f'{OUT}/ally_{n}.png')
