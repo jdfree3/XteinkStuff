@@ -18,9 +18,13 @@ g.append('<path d="M60 14V770" fill="none" stroke="#000" stroke-width="1" stroke
 def yo(y): return 36 + (y - 8) * 0.927
 for y in (80, 230, 380, 530, 680):
     g.append('<path d="M8 %.1fL50 %dV%dL8 %.1fZ" fill="url(#hatch)" stroke="#000" stroke-width="1.6" stroke-linejoin="round"></path>' % (yo(y), y, y + 8, yo(y) + 8))
+# diamonds between the bands, sheared like the bands so they turn with the spine's perspective
 for y in (155, 305, 455, 605):
     yc = (y + yo(y)) / 2
-    g.append('<path d="M20 %.1fL29 %.1fL38 %.1fL29 %.1fZ" fill="none" stroke="#000" stroke-width="1.2"></path>' % (yc + 1, yc - 8, yc - 3, yc + 6))
+    sl = (y - yo(y)) / 42.0                      # the band's slope here: rise over the spine's width
+    a, b = 9.0, 8.0                              # half width along the band, half height along the spine
+    pts = [(29 - a, yc - a * sl), (29, yc - b), (29 + a, yc + a * sl), (29, yc + b)]
+    g.append('<path d="M%.1f %.1fL%.1f %.1fL%.1f %.1fL%.1f %.1fZ" fill="none" stroke="#000" stroke-width="1.2"></path>' % tuple(v for p in pts for v in p))
 # face frame, double rule and four corners
 g.append('<path d="M%d %dH%d M%d %dH%d M%d %dV%d M%d %dV%d" fill="none" stroke="#000" stroke-width="1.5"></path>' % (L+40, T, R-40, L+40, B, R-40, L, T+40, B-40, R, T+40, B-40))
 g.append('<path d="M%d %dH%d M%d %dH%d M%d %dV%d M%d %dV%d" fill="none" stroke="#000" stroke-width="1"></path>' % (L+40, T+4.5, R-40, L+40, B-4.5, R-40, L+4.5, T+40, B-40, R-4.5, T+40, B-40))

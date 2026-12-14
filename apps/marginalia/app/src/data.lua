@@ -155,6 +155,9 @@ D.FOES = {
     pattern = { { k = 'bays', smudge = 2 }, { k = 'aim' }, { k = 'charge', dmg = 24 }, { k = 'attack', dmg = 8 } } },
 }
 
+-- each card knows its own key (the art for a card is found by its key first, then by its picture)
+for k, v in pairs(D.CARDS) do v.ckey = k end
+
 -- skirmish groups by tier: 'easy' for floors 1 and 2, 'normal' after
 D.ENCOUNTERS = {
   { name = 'Monkey, Vine and Inkling', tier = 'normal', foes = { 'pipe_monkey', 'creeping_vine', 'inkling' } },

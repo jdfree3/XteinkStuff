@@ -13,11 +13,11 @@ import make_bosses as M
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art')
 OUT = os.path.join(ROOT, 'prepped'); os.makedirs(OUT, exist_ok=True)
 FOES = ['sciapod', 'manticore_cub', 'cloister_shade', 'leucrota', 'drip', 'strikethrough', 'erratum', 'ink_hound', 'the_unwritten', 'the_smear']
-ALLIES = ['squire', 'hedgehog', 'paladin', 'hart', 'old_oak', 'gilt_lion', 'red_imp', 'wasp', 'grave_moth', 'owl_scribe', 'copyist', 'book_worm', 'gargoyle', 'drake']
+ALLIES = ['squire', 'hedgehog', 'paladin', 'hart', 'old_oak', 'gilt_lion', 'red_imp', 'wasp', 'grave_moth', 'owl_scribe', 'copyist', 'book_worm', 'gargoyle', 'drake', 'kit']   # kit: Dec 13 2026, the Warren token
 ICONS = ['sun', 'flame', 'quill', 'leaf', 'drop']
 
 # Printed frames: inner picture box (left, top, right, bottom) inside the frame line, in source pixels.
-FRAMED = {'sciapod': (94, 94, 931, 931), 'manticore_cub': (98, 98, 926, 926), 'cloister_shade': (106, 106, 918, 918),
+FRAMED = {'kit': (68, 76, 764, 1172), 'sciapod': (94, 94, 931, 931), 'manticore_cub': (98, 98, 926, 926), 'cloister_shade': (106, 106, 918, 918),
           'leucrota': (56, 54, 812, 1098), 'drip': (90, 90, 935, 935)}
 # Subject lives inside this box (source pixels); paper stains and frame wear outside it are painted out.
 FRAMED.update({'sun': (300, 300, 724, 724), 'flame': (300, 300, 724, 724), 'quill': (300, 300, 724, 724),

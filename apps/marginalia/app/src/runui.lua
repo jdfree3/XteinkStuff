@@ -34,13 +34,13 @@ RU.NODE = NODE
 -- Marginal Notes have no pictures yet (Josh: no stand in art); they are text and choices only
 
 ------------------------------------------------------------------ the bar on every run page
--- the bar is 44 px high: 25 px text and 22 px icons, laid out left to right from their widths
-local HEAD = 44
+-- the bar is 46 px high, 4 px down from the top edge (the panel clips the top rows): 25 px text and 22 px icons, laid out left to right from their widths
+local HEAD = 46
 local function head(X)
   local x = 10
   local function item(icon, t)
-    if icon then L.sprite(icon, x, 11); x = x + 25 end
-    K.text(x, 7, t, 25)
+    if icon then L.sprite(icon, x, 15); x = x + 25 end
+    K.text(x, 11, t, 25)
     x = x + L.width(t, 25) + 14
   end
   item(nil, RU.where(X))
@@ -52,8 +52,8 @@ local function head(X)
   local dx = x
   item('b_deck', tostring(#X.deck))
   K.hit(dx - 4, 0, x - dx, HEAD, function() S.rv = { kind = 'deck', mode = 'view', page = 1 } end)
-  L.sprite('b_menu', 446, 11)
-  K.vec(function(gg) V.rect(gg, 436, 5, 40, 34, 1); V.line(gg, 0, HEAD, W, HEAD, 1) end)
+  L.sprite('b_menu', 446, 15)
+  K.vec(function(gg) V.rect(gg, 436, 8, 40, 34, 1); V.line(gg, 0, HEAD, W, HEAD, 1) end)
   K.hit(426, 0, 54, HEAD, function() S.rv = { kind = 'menu' } end)
 end
 RU.head = head
@@ -412,11 +412,11 @@ local function draw_deck(X, rv)
   rv.page = math.max(1, math.min(rv.page or 1, pages))
   rv.chosen = rv.chosen or {}
   local title = ({ view = 'Your deck', revise = 'Revise a card', remove = 'Remove a card', event = 'Choose from your deck' })[rv.mode]
-  K.text(14, 6, title, 25, { bold = true })
+  K.text(14, 10, title, 25, { bold = true })
   K.text(470 - L.width(#X.deck .. ' cards', 18), 12, #X.deck .. ' cards', 18)
   for k = (rv.page - 1) * PER + 1, math.min(#list, rv.page * PER) do
     local j = k - (rv.page - 1) * PER - 1
-    local x, y = 4 + (j % 4) * 120, 44 + (j // 4) * 150
+    local x, y = 4 + (j % 4) * 120, 48 + (j // 4) * 150
     local di = list[k]
     local c = X.deck[di]
     K.hand_card(x, y, c, { sel = rv.chosen[di] })
@@ -497,7 +497,7 @@ local function draw_compare(X, rv)
   local c = X.deck[rv.di]
   if not c then S.rv = rv.back return end
   local up = { key = c.key, up = true, id = (c.id or 1) }
-  K.text(14, 6, 'Revise ' .. D.CARDS[c.key].name .. '?', 25, { bold = true })
+  K.text(14, 10, 'Revise ' .. D.CARDS[c.key].name .. '?', 25, { bold = true })
   K.center(40, 112, 52, 'Now', 20, true)
   K.center(328, 112, 52, 'Revised', 20, true)
   K.hand_card(40, 80, c)
@@ -527,7 +527,7 @@ end
 
 ------------------------------------------------------------------ relics, menu, the end
 local function draw_relics(X)
-  K.text(14, 6, 'Your relics', 25, { bold = true })
+  K.text(14, 10, 'Your relics', 25, { bold = true })
   local y = 50
   if #X.relics == 0 then K.text(20, y, 'None yet. Elites and the Reliquary give relics.', 18); y = y + 30 end
   for _, k in ipairs(X.relics) do

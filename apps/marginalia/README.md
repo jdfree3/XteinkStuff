@@ -10,6 +10,23 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.2.3 (Josh's second run on the device)
+
+* **Foes no longer follow a fixed order.** Every foe, bosses included, picks its next move at random from
+  its moves, never the same move twice in a row. The Questing Beast always charges the turn after it
+  aims; the Green Man summons only into a free lane. Run bot, 200 runs: 164 cleared (was 162 to 177).
+* **Clearer arrows.** The fleuron median between the foes and allies is gone, so nothing competes with
+  the arrows. Heads are solid triangles, dashes are longer, ally arrows cross at y 217 and foe arrows at
+  y 209, and foe to hero arrows stop above the lane notes row.
+* **Rarity seals** sit on a white square cleared in the paper layer, so the open part of the circle is
+  white, not the card frame.
+* **Top bars** start 4 px lower: combat bar line at 36, run bar line at 46; deck, relics and Revise page
+  titles at y 10.
+* **Book spine diamonds** are sheared with the bands, so they turn down the spine with them.
+* **No plate border** around the hero, stats and buttons on the combat screen.
+* **Kit engraving** (Josh's rabbit with a stick) on the lanes, hand cards and the full card view. Card art
+  is now found by the card's own key first, then by its picture.
+
 ## 0.2.2 (Josh's first run on the device)
 
 * **Art no longer drops out.** On the device the four tone art vanished mid run (allies first, then all

@@ -20,8 +20,8 @@ Sources:
   allies   art/prepped/ally_NAME.png (62 x 58) and cardview_NAME.png (136 square, the full card view);
            card_NAME.png (92 square) is left out: nothing draws it yet
   icons    art/prepped/icon24/36/48/96_NAME.png
-  tokens   the 1 bit sprites foe_snail_squire, ally_kit and ally_sapling from src/spritedata.lua,
-           so the lane strips can hold them (stored as lane_snail_squire, ally_kit, ally_sapling)
+  tokens   the 1 bit sprites foe_snail_squire and ally_sapling from src/spritedata.lua, so the lane
+           strips can hold them (stored as lane_snail_squire, ally_sapling); the Kit has its engraving
 """
 import base64, os, re, sys
 from PIL import Image
@@ -92,7 +92,6 @@ def collect():
         if f.endswith('.png') and not f.startswith('card_'):
             pics.append((f[:-4], Image.open(os.path.join(PREP, f))))
     pics.append(('lane_snail_squire', sprite_1bit('foe_snail_squire')))
-    pics.append(('ally_kit', sprite_1bit('ally_kit')))
     pics.append(('ally_sapling', sprite_1bit('ally_sapling')))
     return pics
 

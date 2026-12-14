@@ -309,7 +309,11 @@ local function hand_card(x, y, card, opts)
   local nsize = L.width(nm, 18) > 94 and 16 or 18
   center(x + 4, 106, y + 24 + (nsize == 16 and 1 or 0), nm, nsize)
   L.sprite('vig_' .. d.pic, x + 12, y + 50)
-  local hp = d.type == 'ally' and ('handpic_' .. (ART_KEY[d.pic] or d.pic)) or nil
+  local hp = nil
+  if d.type == 'ally' then
+    hp = 'handpic_' .. (ART_KEY[d.ckey or d.pic] or d.ckey or d.pic)
+    if not A.has(hp) then hp = 'handpic_' .. (ART_KEY[d.pic] or d.pic) end
+  end
   CARDROWS[#CARDROWS + 1] = { x = x, y = y, frame = frame, vig = 'vig_' .. d.pic, pic = hp and A.has(hp) and hp or nil }
   local ally = d.type == 'ally'
   local kw = icon_text_w(d.key, 20, true)
@@ -323,6 +327,7 @@ local function hand_card(x, y, card, opts)
   if d.retain then L.sprite('ribbon', x + 80, y - 4) end
   -- rarity seal at the foot: open common, half uncommon, full rare (starters and tokens have none)
   if (d.rar == 'c' or d.rar == 'u' or d.rar == 'r') and d.type ~= 'curse' and not d.token then
+    L.clear(x + 49, y + 127, 15, 15)
     L.sprite('rar_' .. d.rar .. '13', x + 50, y + 128)
   end
   if opts and opts.sel then
@@ -406,19 +411,20 @@ local function sel_card(F) return S.sel and F.hand[S.sel] end
 
 ------------------------------------------------------------------ the full card view
 local function draw_card_view(def, title, notes, ally, shown_name)
-  center(0, W, 38, title, 20)
+  center(0, W, 42, title, 20)
   local cx, cy = 90, 66
   L.sprite('full_' .. def.ink, cx - 8, cy - 8)
   center(cx - 7, 56, cy + 4, tostring(def.cost), 32, true)
   local dn = shown_name or def.name
   local ns = L.width(dn, 32) > 200 and 25 or 32
   center(cx + 46, 236, cy + 22 + (ns == 25 and 4 or 0), dn, ns)
-  if def.type == 'ally' and art_ok(card_art(def.pic)) then pic(card_art(def.pic), cx + 82, cy + 66)
+  local ca = (def.ckey and art_ok(card_art(def.ckey))) and card_art(def.ckey) or card_art(def.pic)
+  if def.type == 'ally' and art_ok(ca) then pic(ca, cx + 82, cy + 66)
   else L.sprite('art_' .. def.pic, cx + 66, cy + 88) end
   local typ = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[def.type]
   local rr = def.type ~= 'curse' and not def.token and ({ c = 'Common', u = 'Uncommon', r = 'Rare', s = 'Starter' })[def.rar]
   center(cx, 300, cy + 210, rr and (typ .. ' · ' .. rr) or typ, 20)
-  if rr and def.rar ~= 's' then L.sprite('rar_' .. def.rar .. '20', cx + 140, cy + 394) end
+  if rr and def.rar ~= 's' then L.clear(cx + 139, cy + 393, 22, 22); L.sprite('rar_' .. def.rar .. '20', cx + 140, cy + 394) end
   local atk, hp = def.atk, def.hp
   if ally then atk, hp = ally.atk, ally.hp end
   rich(cx + 26, cy + 238, def.text, 20, 248, 'center')
@@ -452,31 +458,31 @@ local function combat_head(F)
   local X = S.run
   if X and X.fight == F then
     local wh = RU.where(X)
-    text(10, 1, wh, 25)
+    text(10, 5, wh, 25)
     -- Vial slots: tap one to use it
     local vx = 20 + L.width(wh, 25)
     for i = 1, D.VIAL_SLOTS do
       local v = F.vials[i]
       local x = vx + (i - 1) * 28
-      L.sprite(v and 'b_vial' or 'b_vial_empty', x, 5)
+      L.sprite(v and 'b_vial' or 'b_vial_empty', x, 9)
       if v then
         local slot = i
-        if S.vsel == i then vec(function(gg) V.rect(gg, x - 3, 2, 28, 29, 2) end) end
-        hit(x - 4, 0, 28, 32, function() S.sel = nil; S.vsel = (S.vsel ~= slot) and slot or nil end,
+        if S.vsel == i then vec(function(gg) V.rect(gg, x - 3, 6, 28, 29, 2) end) end
+        hit(x - 4, 0, 28, 36, function() S.sel = nil; S.vsel = (S.vsel ~= slot) and slot or nil end,
           function() S.sel = nil; S.vsel = slot end)
       end
     end
   else
-    text(10, 1, 'Practice', 25)
+    text(10, 5, 'Practice', 25)
   end
-  center(170, 120, 1, 'Turn ' .. F.turn, 25)
-  text(304, 4, 'Log', 20)
-  L.sprite('b_deck', 358, 5)
-  text(383, 1, tostring(#F.draw + #F.discard + #F.hand), 25)
-  L.sprite('b_menu', 446, 5)
-  vec(function(gg) V.rect(gg, 436, 2, 40, 28, 1); V.rect(gg, 296, 2, 50, 28, 1); V.line(gg, 0, 32, W, 32, 1) end)
-  hit(430, 0, 50, 32, function() if X and X.fight == F then S.rv = { kind = 'menu' } else S.view = { kind = 'menu' } end end)
-  hit(290, 0, 60, 32, function() S.view = { kind = 'lastturn' } end)
+  center(170, 120, 5, 'Turn ' .. F.turn, 25)
+  text(304, 8, 'Log', 20)
+  L.sprite('b_deck', 358, 9)
+  text(383, 5, tostring(#F.draw + #F.discard + #F.hand), 25)
+  L.sprite('b_menu', 446, 9)
+  vec(function(gg) V.rect(gg, 436, 6, 40, 28, 1); V.rect(gg, 296, 6, 50, 28, 1); V.line(gg, 0, 36, W, 36, 1) end)
+  hit(430, 0, 50, 36, function() if X and X.fight == F then S.rv = { kind = 'menu' } else S.view = { kind = 'menu' } end end)
+  hit(290, 0, 60, 36, function() S.view = { kind = 'lastturn' } end)
 end
 
 local function draw_menu()
@@ -526,35 +532,39 @@ end
 -- at x + 112, so they never share a line; dashed for the plan, heavy while a step resolves
 local function seg(gg, x1, y1, x2, y2, lw, dashed)
   local len = math.abs(x2 - x1) + math.abs(y2 - y1)
-  if not dashed or len < 30 then V.line(gg, x1, y1, x2, y2, lw) return end
+  if not dashed or len < 24 then V.line(gg, x1, y1, x2, y2, lw) return end
   local dx, dy = (x2 > x1 and 1 or (x2 < x1 and -1 or 0)), (y2 > y1 and 1 or (y2 < y1 and -1 or 0))
   local d = 0
   while d < len do
-    local e = math.min(len, d + 5)
+    local e = math.min(len, d + 9)
     V.line(gg, x1 + dx * d, y1 + dy * d, x1 + dx * e, y1 + dy * e, lw)
-    d = e + 4
+    d = e + 5
   end
 end
+-- a solid arrow head (a small black mark reads at a glance on the panel)
 local function head(gg, x, y, up, lw)
-  local t = up and -9 or 9
-  gg:polygon({ x - 6, y - t, x + 6, y - t, x, y }, { line_width = lw })
+  local t = up and -11 or 11
+  gg:polygon({ x - 7, y - t, x + 7, y - t, x, y }, { fill = true })
 end
+-- ally to foe: up at x + 66, across at y 217, into the foe's health row; foe to ally: down at
+-- x + 94, across at y 209, into the ally's badge; foe to hero: straight down at x + 112, stopping
+-- above the lane notes row so it never covers a word
 local function arrow(gg, fk, fl, tk, tl, heavy)
   local lw, dashed = heavy and 3 or 2, not heavy
   if fk == 'ally' and tk == 'foe' then
     local xa, xt = LANE_X[fl] + 66, LANE_X[tl] + 66
-    if fl == tl then seg(gg, xa, 224, xa, 207, lw, dashed)
-    else seg(gg, xa, 224, xa, 211, lw, dashed); seg(gg, xa, 211, xt, 211, lw, dashed); seg(gg, xt, 211, xt, 207, lw, dashed) end
-    head(gg, xt, 206, true, lw)
+    if fl == tl then seg(gg, xa, 226, xa, 214, lw, dashed)
+    else seg(gg, xa, 226, xa, 217, lw, dashed); seg(gg, xa, 217, xt, 217, lw, dashed); seg(gg, xt, 217, xt, 214, lw, dashed) end
+    head(gg, xt, 203, true, lw)
   elseif fk == 'foe' and tk == 'ally' then
     local xf, xt = LANE_X[fl] + 94, LANE_X[tl] + 94
-    if fl == tl then seg(gg, xf, 206, xf, 223, lw, dashed)
-    else seg(gg, xf, 206, xf, 220, lw, dashed); seg(gg, xf, 220, xt, 220, lw, dashed); seg(gg, xt, 220, xt, 223, lw, dashed) end
-    head(gg, xt, 224, false, lw)
+    if fl == tl then seg(gg, xf, 206, xf, 215, lw, dashed)
+    else seg(gg, xf, 206, xf, 209, lw, dashed); seg(gg, xf, 209, xt, 209, lw, dashed); seg(gg, xt, 209, xt, 215, lw, dashed) end
+    head(gg, xt, 226, false, lw)
   elseif fk == 'foe' and tk == 'hero' then
     local xf = LANE_X[fl] + 112
-    seg(gg, xf, 206, xf, 353, lw, dashed)
-    head(gg, xf, 354, false, lw)
+    seg(gg, xf, 206, xf, 327, lw, dashed)
+    head(gg, xf, 338, false, lw)
   end
 end
 
@@ -806,7 +816,7 @@ local function draw_combat()
     local f, x0 = F.foes[l], LANE_X[l]
     if f then
       local ic, t = C.intent(f)
-      badge_row(x0, 38, ic, t, foe_chips(f))
+      badge_row(x0, 41, ic, t, foe_chips(f))
       if not fall then
         if f.boss and L.has_sprite('boss_' .. f.key) then L.sprite('boss_' .. f.key, x0 + 32, 66)
         else L.sprite('foe_' .. f.key, x0 + 38, 72) end
@@ -819,7 +829,7 @@ local function draw_combat()
       hp_row(x0, 190, math.max(0, f.hp), f.max, f.block)
       local lane = l
       if tg and tkind == 'foe' and tg[l] then
-        vec(function(gg) V.double(gg, x0 + 4, 35, 152, 174) end)
+        vec(function(gg) V.double(gg, x0 + 4, 39, 152, 170) end)
         hit(x0, 33, 160, 180, function() U.act(F, lane) end, function() S.view = { kind = 'foe', lane = lane } end)
       else
         hit(x0, 33, 160, 180, function() S.sel = nil end, function() S.view = { kind = 'foe', lane = lane } end)
@@ -833,7 +843,6 @@ local function draw_combat()
       if wd then center(LANE_X[l], 160, 163 + (20 - ws) // 2, wd, ws, true) end
     end
   end
-  L.sprite('gutter', 0, 212)
 
   -- allies: engravings in strips 58 px high from y 256, one per run of lanes not split by an
   -- open lane that shows the play prompt
@@ -919,13 +928,12 @@ local function draw_combat()
   -- the character resolving now
   if act then
     local x0 = LANE_X[act[2]]
-    if act[1] == 'foe' then vec(function(gg) V.double(gg, x0 + 4, 35, 152, 174); V.rect(gg, x0 + 1, 34, 158, 176, 2) end)
+    if act[1] == 'foe' then vec(function(gg) V.double(gg, x0 + 4, 39, 152, 170); V.rect(gg, x0 + 1, 38, 158, 172, 2) end)
     else vec(function(gg) V.double(gg, x0 + 4, 222, 152, 134); V.rect(gg, x0 + 1, 221, 158, 136, 2) end) end
   end
 
   -- the hero plate
   local h = F.hero
-  L.sprite('plate', 6, 356)
   pic('escargot_head72', 21, 371)
   vec(function(gg) V.rect(gg, 16, 366, 82, 82, 2); V.rect(gg, 19, 369, 76, 76, 1) end)
   do

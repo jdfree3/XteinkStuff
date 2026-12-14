@@ -227,18 +227,33 @@ local function place(S, l, key, card)
 end
 
 ------------------------------------------------------------------ setup
+-- the next move: random among the foe's moves, never the same move twice in a row; the Questing
+-- Beast always charges the turn after it aims, and the Green Man summons only into a free lane
 local function roll_intent(S, f)
   local p = D.FOES[f.key].pattern
-  f.intent = deepcopy(p[f.step])
-  f.step = f.step % #p + 1
-  -- the Green Man only summons when a lane is free
-  if f.intent.k == 'summon' then
+  local pick = nil
+  if f.aim then
+    for i, e in ipairs(p) do if e.k == 'charge' then pick = i end end
+  end
+  if not pick then
     local free = false
     for l = 1, 3 do if not S.foes[l] then free = true end end
-    if not free then f.intent = deepcopy(p[f.step]); f.step = f.step % #p + 1 end
+    local opts = {}
+    for i, e in ipairs(p) do
+      local ok = e.k ~= 'charge' and not (e.k == 'summon' and not free)
+      if ok and #p > 1 and i == f.last then ok = false end
+      if ok then opts[#opts + 1] = i end
+    end
+    if #opts == 0 then for i, e in ipairs(p) do if e.k ~= 'charge' and e.k ~= 'summon' then opts[#opts + 1] = i end end end
+    if #opts == 0 then opts = { 1 } end
+    pick = opts[R.int(S.rng, 1, #opts)]
   end
+  f.last = pick
+  f.intent = deepcopy(p[pick])
   if f.intent.k == 'charge' then f.intent.lane = f.aim or 2 end
 end
+
+C._roll = roll_intent   -- for the tests
 
 local function new_foe(S, k, hp)
   local fd = D.FOES[k]
@@ -248,7 +263,7 @@ local function new_foe(S, k, hp)
               dash = fd.dash or false, guard = fd.guard or false, blot = 0, faded = 0, torn = 0, gilded = 0,
               boss = fd.boss or false, elite = fd.elite or false, escape = fd.escape or false,
               gild_half = fd.gild_half or false, gild_done = false, aim = false,
-              step = fd.first or R.int(S.rng, 1, #fd.pattern) }
+              last = nil }
   return f
 end
 
