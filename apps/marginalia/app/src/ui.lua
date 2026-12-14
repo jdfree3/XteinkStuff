@@ -1066,6 +1066,7 @@ local function draw_test()
   A.ok()
   local sk = A.seek == true and 'seek works' or (A.seek == false and 'read from the top' or 'seek not tried')
   text(16, y, 'Picture data: ' .. A.status .. ', ' .. sk .. ', last read ' .. A.last_ms .. ' ms', 18); y = y + 22
+  text(16, y, 'Failed reads: ' .. A.fails .. (A.err and (', last: ' .. A.err) or ''), 18); y = y + 22
   text(16, y, 'Timer: ' .. (U.no_timer and 'none, taps step the turn' or 'ctx:after') .. '. Steps: '
     .. (U.cfg.manual and 'by tap' or secs(U.cfg.delay)), 18)
   button(30, 742, 200, 48, 'Gallery', function() S.screen = 'gallery'; S.gpage = S.gpage or 1 end)
