@@ -76,25 +76,42 @@ local function node_pos(X, id)
   return n.x, n.y
 end
 
-local function line_between(gg, x1, y1, r1, x2, y2, r2, lw)
-  local dx, dy = x2 - x1, y2 - y1
-  local d = math.sqrt(dx * dx + dy * dy)
-  if d < r1 + r2 + 2 then return end
-  V.line(gg, x1 + dx * r1 / d, y1 + dy * r1 / d, x2 - dx * r2 / d, y2 - dy * r2 / d, lw)
+-- a path drawn like a quill trail: it leaves a page heading up and arrives heading up (a soft S on
+-- the diagonals), with a slow wobble whose shape comes from the two ends, so it is the same every frame
+local function trail(gg, x1, y1, r1, x2, y2, r2, lw, seed)
+  local k = math.abs(y2 - y1) * 0.5
+  local ax, ay, bx, by = x1, y1 - k, x2, y2 + k
+  local amp = 2 + seed % 3
+  local ph = (seed % 7) * 0.9
+  local pts = {}
+  local n = 18
+  for i = 0, n do
+    local t = i / n
+    local u = 1 - t
+    local px = u * u * u * x1 + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * x2
+    local py = u * u * u * y1 + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * y2
+    local w = math.sin(t * math.pi * 2 + ph) * amp * math.sin(t * math.pi)
+    px = px + w
+    local d1 = math.sqrt((px - x1) ^ 2 + (py - y1) ^ 2)
+    local d2 = math.sqrt((px - x2) ^ 2 + (py - y2) ^ 2)
+    if d1 > r1 and d2 > r2 then pts[#pts + 1] = math.floor(px + 0.5); pts[#pts + 1] = math.floor(py + 0.5) end
+  end
+  if #pts >= 4 then gg:polyline(pts, { line_width = lw }) end
 end
 
 local function draw_map(X)
   head(X)
-  K.center(0, W, 50, 'Volume I · The Illuminated Wilds', 20)
+  local vol = X.volume or 1
+  K.center(0, W, 50, 'Volume ' .. D.ROMAN[vol] .. ' · ' .. D.VOL_NAME[vol], 20)
   local reach = Run.reachable(X)
   local path = X.path or {}
   local onpath = {}
   for i, id in ipairs(path) do onpath[id] = i end
   -- the boss at the top, from the start
-  local boss = D.FOES[X.boss]
- if A.has('lane_' .. X.boss) and A.ok() and not A.failed('lane_' .. X.boss) then K.pic('lane_' .. X.boss, 192, 74)
+  local boss = D.BOSS[X.boss]
+  if K.art_ok('lane_' .. X.boss) then K.pic('lane_' .. X.boss, 192, 74)
   elseif L.has_sprite('boss_' .. X.boss) then L.sprite('boss_' .. X.boss, 192, 74) end
-  K.rich(300, 100, '*' .. boss.name .. '*, ' .. boss.hp .. ' health', 18, 170, nil, 21)
+  K.rich(300, 100, '*' .. boss.name .. '*, ' .. boss.hp .. ' health' .. (boss.note and (', ' .. boss.note) or ''), 18, 170, nil, 21)
   -- paths, then nodes
   local edges = {}
   for _, id in ipairs(X.map.order) do
@@ -107,7 +124,8 @@ local function draw_map(X)
       local x1, y1 = node_pos(X, e[1])
       local x2, y2 = node_pos(X, e[2])
       local walked = onpath[e[1]] and onpath[e[2]] and onpath[e[2]] == onpath[e[1]] + 1
-      line_between(gg, x1, y1, 20, x2, y2, e[2] == 'boss' and 50 or 20, walked and 3 or 1)
+      local sd = (type(e[1]) == 'number' and e[1] or 0) * 7 + (type(e[2]) == 'number' and e[2] or 3)
+      trail(gg, x1, y1, 21, x2, y2, e[2] == 'boss' and 52 or 21, walked and 3 or 1, sd)
     end
   end)
   for f = 1, Run.FLOORS do K.text(8, 668 - (f - 1) * 68 - 10, tostring(f), 18) end
@@ -135,7 +153,7 @@ local function draw_map(X)
   local sel = S.msel
   if sel then
     local name, desc
-    if sel == 'boss' then name, desc = 'Boss', boss.name .. ', ' .. boss.hp .. ' health. Beat it to finish Volume I.'
+    if sel == 'boss' then name, desc = 'Boss', boss.name .. ', ' .. boss.hp .. ' health' .. (boss.note and (', ' .. boss.note) or '') .. '. Beat it to finish Volume ' .. D.ROMAN[vol] .. (vol == 3 and ' and the run.' or '.')
     else
       local n = X.map.nodes[sel]
       if n then
@@ -163,7 +181,9 @@ function RU.enter(X, id)
     if X.phase == 'combat' then
       S.fight = X.fight
       S.sel, S.view, S.vsel = nil, nil, nil
-      if X.fight.kind == 'boss' then S.view = { kind = 'foe', lane = 2 } end
+      if X.fight.kind == 'boss' then
+        for l = 3, 1, -1 do if X.fight.foes[l] then S.view = { kind = 'foe', lane = l } end end
+      end
     end
   end
 end
@@ -562,11 +582,27 @@ local function draw_runmenu(X)
   K.rich(40, 610, 'The run is saved after every page and every move in a fight. Leaving keeps it; Continue on the title picks it up.', 18, 400, 'center', 21)
 end
 
-local function draw_end(X)
-  local won = X.phase == 'cleared'
-  K.center(0, W, 70, won and 'Volume I is complete' or 'Sir Escargot falls', 32)
+-- between Volumes: the Volume is complete, turn the page to the next one
+local function draw_cleared(X)
+  local v = X.volume or 1
+  K.center(0, W, 70, 'Volume ' .. D.ROMAN[v] .. ' is complete', 32)
   L.sprite('rule300', 90, 116)
-  K.center(0, W, 140, won and 'The Gutter is quiet. Volume II waits for milestone 3.' or 'The Blot spreads a little further.', 18)
+  K.center(0, W, 140, v == 1 and 'The Gutter is quiet. The Bestiary lies ahead.' or 'The beasts are back on their pages. The Blot waits.', 18)
+  local y = 190
+  for _, s in ipairs(Run.summary(X)) do K.center(0, W, y, s, 20); y = y + 28 end
+  y = y + 16
+  local miss = X.max - X.hp
+  y = y + K.rich(40, y, 'Turning the page heals ' .. (miss * 3 // 4) .. ' (three quarters of the health you are missing).', 18, 400, 'center', 21)
+  K.rich(40, y + 16, '*Volume ' .. D.ROMAN[v + 1] .. ': ' .. D.VOL_NAME[v + 1] .. '.*', 20, 400, 'center', 24)
+  K.button(90, 640, 300, 56, 'Turn to Volume ' .. D.ROMAN[v + 1], function() Run.next_volume(X); S.msel = nil end, true)
+  K.button(90, 710, 300, 50, 'Save and leave', function() RU.save(); S.screen = 'title' end)
+end
+
+local function draw_end(X)
+  local won = X.phase == 'won'
+  K.center(0, W, 70, won and 'The Blot is unwritten' or 'Sir Escargot falls', 32)
+  L.sprite('rule300', 90, 116)
+  K.center(0, W, 140, won and 'The margins are clean, and the book can be finished.' or 'The Blot spreads a little further.', 18)
   local y = 190
   for _, s in ipairs(Run.summary(X)) do K.center(0, W, y, s, 20); y = y + 28 end
   if #X.relics > 0 then
@@ -584,7 +620,7 @@ function RU.save()
   local X = S.run
   if not X then return end
   if X.fight and X.fight.res then return end            -- never mid step; the turn's start is saved
-  if X.phase == 'dead' or X.phase == 'cleared' then RU.forget() return end
+  if X.phase == 'dead' or X.phase == 'won' then RU.forget() return end
   local ok, s = pcall(function() return require('ser').encode(X) end)
   if ok and s then pcall(function() ctx.storage:write('run', s) end); RU.peeked = { where = RU.where(X), hp = X.hp, max = X.max } end
 end
@@ -663,6 +699,7 @@ function RU.draw()
   elseif ph == 'candle' then draw_candle(X)
   elseif ph == 'pedlar' then draw_pedlar(X)
   elseif ph == 'event' then draw_event(X)
+  elseif X.phase == 'cleared' then draw_cleared(X)
   else draw_end(X) end
   return true
 end

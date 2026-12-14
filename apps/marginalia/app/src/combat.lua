@@ -69,6 +69,21 @@ local function draw(S, n)
 end
 C.drawcards = draw
 
+------------------------------------------------------------------ lanes
+-- a foe with span 2 (the Leviathan) sits in one lane and covers the lane to its right as well
+local function covered(S, m)
+  local p = m > 1 and S.foes[m - 1]
+  return p and p.span == 2 or false
+end
+C.covered = covered
+local function lane_free(S, m) return not S.foes[m] and not covered(S, m) end
+C.lane_free = lane_free
+local function free_lanes(S)
+  local out = {}
+  for m = 1, 3 do if lane_free(S, m) then out[#out + 1] = m end end
+  return out
+end
+
 ------------------------------------------------------------------ damage
 local function check_win(S)
   for l = 1, 3 do if S.foes[l] then return end end
@@ -99,11 +114,30 @@ local function hurt_hero(S, n, no_ward)
   return n
 end
 
+local new_foe, roll_intent      -- defined with the foe setup below
+
 local function foe_dies(S, l)
   local f = S.foes[l]
   S.foes[l] = false
   log(S, f.name .. ' is blotted out.')
   if f.boss and S.stolen and S.stolen > 0 then log(S, 'You take back ' .. S.stolen .. ' leaf.'); S.stolen = 0 end
+  if not f.boss and not f.elite and not f.summoned then S.slain[#S.slain + 1] = f.key end
+  -- the Wyvern Twins: the head that is left rages
+  if f.twin then
+    for m = 1, 3 do
+      local o = S.foes[m]
+      if o and o.twin then o.gilded = o.gilded + 4; log(S, o.name .. ' rages: Gilded 4.'); fx(S, { k = 'foe', l = m, note = 'Gilded 4' }) end
+    end
+  end
+  -- the Blot rises again as the Unwriter
+  if f.phase2 then
+    local g = new_foe(S, f.phase2)
+    S.foes[l] = g
+    roll_intent(S, g)
+    log(S, 'The ink gathers itself: ' .. g.name .. ' rises.')
+    fx(S, { k = 'foe', l = l, summon = true })
+    return
+  end
   check_win(S)
 end
 
@@ -135,7 +169,22 @@ local function hit_foe(S, l, n)
   end
   local dead = f.hp <= 0
   fx(S, { k = 'foe', l = l, n = n, b = b, dead = dead })
-  if dead then foe_dies(S, l) end
+  if dead then foe_dies(S, l)
+  elseif f.split and n >= 8 then
+    -- a Drip hit hard splits: it shrinks, and a Small Drip runs into an open lane
+    f.split = false
+    f.hp = math.min(f.hp, 8); f.max = math.min(f.max, 8)
+    local fr = free_lanes(S)
+    if #fr > 0 then
+      local m = fr[R.int(S.rng, 1, #fr)]
+      local g = new_foe(S, 'drip_small')
+      g.summoned = true
+      S.foes[m] = g
+      roll_intent(S, g)
+      fx(S, { k = 'foe', l = m, summon = true })
+    end
+    log(S, f.name .. ' splits in two.')
+  end
   return n, b
 end
 
@@ -153,6 +202,7 @@ local function attack_foe(S, l, n, what, faded)
   local t = foe_guard(S, l)
   local f = S.foes[t]
   if not f then return end
+  if f.spellhalf then n = n // 2 end           -- the Blemmye shrugs off half of any spell
   local dealt, blocked = hit_foe(S, t, n)
   log(S, what .. ' hits ' .. f.name .. ' for ' .. dealt .. why_less(blocked, faded))
 end
@@ -168,6 +218,7 @@ end
 
 local function hit_ally(S, l, n)
   local a = S.allies[l]
+  if (a.torn or 0) > 0 then n = n * 3 // 2 end
   a.hp = a.hp - n
   fx(S, { k = 'ally', l = l, n = n, dead = a.hp <= 0 })
   if a.hp <= 0 then ally_leaves(S, l) end
@@ -229,15 +280,14 @@ end
 ------------------------------------------------------------------ setup
 -- the next move: random among the foe's moves, never the same move twice in a row; the Questing
 -- Beast always charges the turn after it aims, and the Green Man summons only into a free lane
-local function roll_intent(S, f)
+function roll_intent(S, f)
   local p = D.FOES[f.key].pattern
   local pick = nil
   if f.aim then
     for i, e in ipairs(p) do if e.k == 'charge' then pick = i end end
   end
   if not pick then
-    local free = false
-    for l = 1, 3 do if not S.foes[l] then free = true end end
+    local free = #free_lanes(S) > 0
     local opts = {}
     for i, e in ipairs(p) do
       local ok = e.k ~= 'charge' and not (e.k == 'summon' and not free)
@@ -255,7 +305,7 @@ end
 
 C._roll = roll_intent   -- for the tests
 
-local function new_foe(S, k, hp)
+function new_foe(S, k, hp)
   local fd = D.FOES[k]
   hp = hp or (fd.hp + R.int(S.rng, -2, 2))
   if hp < 4 then hp = fd.hp end
@@ -263,7 +313,9 @@ local function new_foe(S, k, hp)
               dash = fd.dash or false, guard = fd.guard or false, blot = 0, faded = 0, torn = 0, gilded = 0,
               boss = fd.boss or false, elite = fd.elite or false, escape = fd.escape or false,
               gild_half = fd.gild_half or false, gild_done = false, aim = false,
-              last = nil }
+              last = nil, spellhalf = fd.spellhalf or false, hop = fd.hop or false, split = fd.split or false,
+              noblot = fd.noblot or false, twin = fd.twin or false, span = fd.span or false,
+              phase2 = fd.phase2 or false, rage = fd.rage or 0, summoned = false }
   return f
 end
 
@@ -273,6 +325,8 @@ function C.new(opts)
   local S = { turn = 0, over = nil, seq = 0, rng = R.new(opts.seed), log = {}, charms = {}, charmcards = {},
               relics = deepcopy(opts.relics or {}), vials = deepcopy(opts.vials or {}), kind = opts.kind or 'practice',
               enc = opts.name or '', stolen = 0, smudged = 0, pumice_used = false, wax_used = false, stylus = false,
+              slain = {}, index_pool = deepcopy(opts.slain or {}), tax_next = 0, errata_next = 0, strike_next = false,
+              last_spell = false,
               hero = { hp = opts.hero and opts.hero.hp or D.HERO.hp, max = opts.hero and opts.hero.max or D.HERO.hp,
                        ward = 0, ink = 0, inkmax = 5, power = false, faded = 0, blot = 0 },
               draw = {}, hand = {}, discard = {}, erased = {}, foes = { false, false, false }, allies = { false, false, false } }
@@ -319,13 +373,38 @@ function C.start_turn(S)
   local n = (has(S, 'chained_tome') and 6 or 5) - (S.smudged or 0)
   S.smudged = 0
   draw(S, math.max(0, n))
+  for l = 1, 3 do local a = S.allies[l]; if a and (a.torn or 0) > 0 then a.torn = a.torn - 1 end end
+  -- the Mad Abbot's curse: cards in the new hand cost 1 more for the rest of the fight
+  for _ = 1, S.tax_next or 0 do
+    local opts = {}
+    for i, c in ipairs(S.hand) do if not D.def(c).unplayable then opts[#opts + 1] = i end end
+    if #opts > 0 then
+      local c = S.hand[opts[R.int(S.rng, 1, #opts)]]
+      c.tax = (c.tax or 0) + 1
+      log(S, D.card_name(c) .. ' is cursed: it costs 1 more this fight.')
+    end
+  end
+  S.tax_next = 0
+  -- Errata: a card in the new hand is rewritten as a Stain for the rest of the fight
+  for _ = 1, S.errata_next or 0 do
+    local opts = {}
+    for i, c in ipairs(S.hand) do if c.key ~= 'stain' and D.def(c).type ~= 'curse' then opts[#opts + 1] = i end end
+    if #opts > 0 then
+      local i = opts[R.int(S.rng, 1, #opts)]
+      local c = S.hand[i]
+      S.erased[#S.erased + 1] = c
+      S.hand[i] = newcard(S, 'stain')
+      log(S, D.card_name(c) .. ' is rewritten as a Stain.')
+    end
+  end
+  S.errata_next = 0
 end
 
 ------------------------------------------------------------------ playing cards
 function C.cost(S, c)
   local d = D.def(c)
   if S.stylus and not d.unplayable then return 0 end
-  return d.cost
+  return d.cost + (c.tax or 0)
 end
 
 function C.playable(S, i)
@@ -424,6 +503,15 @@ function C.play(S, i, l)
   S.hero.ink = S.hero.ink - C.cost(S, c)
   if S.stylus then S.stylus = false end
   table.remove(S.hand, i)
+  if S.strike_next and d.type ~= 'curse' then
+    -- the Strikethrough cancels the next card: it is spent with no effect
+    S.strike_next = false
+    S.discard[#S.discard + 1] = c
+    log(S, D.card_name(c) .. ' is struck through: no effect.')
+    fx(S, { k = 'hero', note = 'Struck through' })
+    return true
+  end
+  if d.type == 'spell' then S.last_spell = { fx = d.fx, n = d.n or 0, name = D.card_name(c) } end
   if d.type == 'curse' then
     S.erased[#S.erased + 1] = c
     log(S, 'The ' .. d.name .. ' is erased.')
@@ -506,7 +594,8 @@ function C.use_vial(S, slot, l)
   elseif v == 'green' then place(S, l, 'sapling', nil); log(S, 'A Sapling grows in the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane.')
   elseif v == 'black' then
     local t = foe_guard(S, l)
-    S.foes[t].blot = S.foes[t].blot + 8; log(S, S.foes[t].name .. ' takes 8 Blot.')
+    if S.foes[t].noblot then log(S, S.foes[t].name .. ' is already all ink: Blot does not stick.')
+    else S.foes[t].blot = S.foes[t].blot + 8; log(S, S.foes[t].name .. ' takes 8 Blot.') end
   elseif v == 'quicksilver' then S.hero.ink = S.hero.ink + 2; log(S, 'Quicksilver: 2 ink.')
   elseif v == 'clear_water' then
     local keep, n = {}, 0
@@ -577,31 +666,110 @@ local function hit_lane(S, f, fl, n, t, it)
   end
 end
 
+-- the strongest ally on the board (attack plus health), for the Corrector
+local function strongest(S)
+  local best, bl = -1, nil
+  for m = 1, 3 do local a = S.allies[m]; if a and a.atk + a.hp > best then best, bl = a.atk + a.hp, m end end
+  return bl
+end
+
+local attack_with
+
 local function foe_act(S, l)
   local f = S.foes[l]
   local it = f.intent
+  -- the Sciapod hops to a random open lane (or stays) before it acts
+  if f.hop then
+    local fr = free_lanes(S)
+    fr[#fr + 1] = l
+    local m = fr[R.int(S.rng, 1, #fr)]
+    if m ~= l then S.foes[m], S.foes[l] = f, false; log(S, f.name .. ' hops to the ' .. ({ 'left', 'middle', 'right' })[m] .. ' lane.'); l = m end
+  end
   if it.k == 'defend' then
     f.block = f.block + it.n
     fx(S, { k = 'foe', l = l, block = it.n })
     log(S, f.name .. (it.molt and ' molts: Defend ' or ' defends ') .. it.n .. '.')
+    if it.cancel then S.strike_next = true; log(S, 'Your next card will be struck through.'); fx(S, { k = 'hero', note = 'Next card struck' }) end
+  elseif it.k == 'gaze' then
+    local t = guard_target(S, l) or S.allies[l] and l
+    if not t then for m = 1, 3 do if S.allies[m] then t = m end end end
+    if t then
+      local a = S.allies[t]
+      a.torn = (a.torn or 0) + it.n
+      fx(S, { k = 'ally', l = t, note = 'Torn ' .. it.n })
+      log(S, f.name .. ' gazes at ' .. a.name .. ': Torn ' .. it.n .. ', it takes half again as much damage.')
+    else
+      S.hero.faded = S.hero.faded + 1
+      fx(S, { k = 'hero', note = 'Faded 1' })
+      log(S, f.name .. ' gazes at you: Faded 1.')
+    end
+  elseif it.k == 'tax' then
+    S.tax_next = (S.tax_next or 0) + it.n
+    fx(S, { k = 'hero', note = 'Card cursed' })
+    log(S, f.name .. ' curses your next hand: a card will cost 1 more.')
+    if it.dmg then attack_with(S, f, l, { k = 'attack', dmg = it.dmg }) end
+  elseif it.k == 'errata' then
+    S.errata_next = (S.errata_next or 0) + it.n
+    fx(S, { k = 'hero', note = 'Errata' })
+    log(S, f.name .. ' marks an erratum: a card in your next hand becomes a Stain.')
+    if it.dmg then attack_with(S, f, l, { k = 'attack', dmg = it.dmg }) end
+  elseif it.k == 'erase' then
+    local t = strongest(S)
+    if t then
+      local a = S.allies[t]
+      fx(S, { k = 'ally', l = t, dead = true, n = 0 })
+      ally_leaves(S, t, ' is corrected out of the page.')
+    else
+      attack_with(S, f, l, { k = 'attack', dmg = 10 })
+    end
+  elseif it.k == 'mimic' then
+    -- the Leucrota answers with your last spell
+    local ls = S.last_spell
+    if ls and (ls.fx == 'strike') then
+      log(S, f.name .. ' mimics your ' .. ls.name .. '.')
+      attack_with(S, f, l, { k = 'attack', dmg = ls.n })
+    elseif ls and ls.n > 0 then
+      f.block = f.block + ls.n
+      fx(S, { k = 'foe', l = l, block = ls.n })
+      log(S, f.name .. ' mimics your ' .. ls.name .. ': Defend ' .. ls.n .. '.')
+    else
+      log(S, f.name .. ' has nothing to mimic and bites.')
+      attack_with(S, f, l, { k = 'attack', dmg = 9 })
+    end
   elseif it.k == 'grow' then
     f.atk = f.atk + it.n
     fx(S, { k = 'foe', l = l, grow = it.n })
     log(S, f.name .. ' grows.')
   elseif it.k == 'hex' then
-    S.discard[#S.discard + 1] = newcard(S, 'stain')
-    fx(S, { k = 'hero', note = 'Stain added' })
-    log(S, f.name .. ' adds a Stain to your discard.')
+    local n = it.stain or 1
+    for _ = 1, n do
+      local c = newcard(S, 'stain')
+      if it.into == 'draw' then table.insert(S.draw, R.int(S.rng, 1, #S.draw + 1), c) else S.discard[#S.discard + 1] = c end
+    end
+    fx(S, { k = 'hero', note = n == 1 and 'Stain added' or (n .. ' Stains') })
+    log(S, f.name .. ' adds ' .. (n == 1 and 'a Stain' or (n .. ' Stains')) .. ' to your ' .. (it.into == 'draw' and 'draw pile.' or 'discard.'))
   elseif it.k == 'fade' then
     S.hero.faded = S.hero.faded + it.n
     fx(S, { k = 'hero', note = 'Faded ' .. it.n })
     log(S, f.name .. ' fades your hero.')
   elseif it.k == 'summon' then
-    local n = 0
-    for m = 1, 3 do
-      if not S.foes[m] then S.foes[m] = new_foe(S, it.foe, it.hp); roll_intent(S, S.foes[m]); n = n + 1; fx(S, { k = 'foe', l = m, summon = true }) end
+    local fr = free_lanes(S)
+    if it.one and #fr > 1 then fr = { fr[R.int(S.rng, 1, #fr)] } end
+    for _, m in ipairs(fr) do
+      local key, hp = it.foe, it.hp
+      if key == 'vol2' then key = D.VOL2_COMMONS[R.int(S.rng, 1, #D.VOL2_COMMONS)]; hp = D.FOES[key].hp * 2 // 3
+      elseif key == 'slain' then
+        local pool = S.index_pool
+        key = (#pool > 0) and pool[R.int(S.rng, 1, #pool)] or 'inkling'
+        hp = math.max(4, D.FOES[key].hp // 3)
+      end
+      local g = new_foe(S, key, hp)
+      g.summoned = true
+      S.foes[m] = g
+      roll_intent(S, g)
+      fx(S, { k = 'foe', l = m, summon = true })
+      log(S, f.name .. ' calls ' .. g.name .. ' into the ' .. ({ 'left', 'middle', 'right' })[m] .. ' lane.')
     end
-    log(S, f.name .. ' calls ' .. n .. (n == 1 and ' Vine.' or ' Vines.'))
   elseif it.k == 'steal' then
     S.stolen = S.stolen + it.n
     S.allies[1], S.allies[2], S.allies[3] = S.allies[3], S.allies[1], S.allies[2]
@@ -628,7 +796,7 @@ local function foe_act(S, l)
   elseif it.k == 'attack' then
     if f.dash and S.allies[l] then
       for m = 1, 3 do
-        if not S.foes[m] and not S.allies[m] then
+        if lane_free(S, m) and not S.allies[m] then
           S.foes[m], S.foes[l] = f, false
           log(S, f.name .. ' dashes to the open lane.')
           l = m
@@ -636,18 +804,31 @@ local function foe_act(S, l)
         end
       end
     end
-    local dmg = (it.vine and f.atk or it.dmg) + f.gilded
-    if f.faded > 0 then dmg = dmg * 3 // 4 end
-    if it.volley then
-      for m = 1, 3 do
-        if S.over or S.foes[l] ~= f then break end
-        hit_lane(S, f, l, dmg, S.allies[m] and m or nil, it)
-      end
-    else
-      for _ = 1, it.hits or 1 do
-        if S.over or S.foes[l] ~= f then break end
-        hit_lane(S, f, l, dmg, (not it.pierce) and guard_target(S, l) or nil, it)
-      end
+    attack_with(S, f, l, it)
+  end
+  -- the Unwriter grows stronger every turn
+  if f.rage > 0 and S.foes[l] == f then f.gilded = f.gilded + f.rage end
+end
+
+function attack_with(S, f, l, it)
+  local dmg = (it.vine and f.atk or it.dmg) + f.gilded
+  if f.faded > 0 then dmg = dmg * 3 // 4 end
+  if it.unward and S.hero.ward > 0 then
+    log(S, f.name .. ' unwrites your Ward.')
+    fx(S, { k = 'hero', note = 'Ward removed' })
+    S.hero.ward = 0
+  end
+  local pierce = it.pierce
+  if it.fullpierce and S.allies[1] and S.allies[2] and S.allies[3] then pierce = true end
+  if it.volley then
+    for m = 1, 3 do
+      if S.over or S.foes[l] ~= f then break end
+      hit_lane(S, f, l, dmg, S.allies[m] and m or nil, it)
+    end
+  else
+    for _ = 1, it.hits or 1 do
+      if S.over or S.foes[l] ~= f then break end
+      hit_lane(S, f, l, dmg, (not pierce) and guard_target(S, l) or nil, it)
     end
   end
 end
@@ -867,21 +1048,36 @@ function C.intent(f, S)
     local hits = it.hits or 1
     local t = hits > 1 and (num(d) .. '×' .. hits) or num(d)
     local desc = 'Attack ' .. num(d) .. (hits > 1 and (' ' .. ({ 'once', 'twice', 'three times' })[hits]) or '')
-    if it.volley then return 'volley', t, 'Volley ' .. num(d) .. ': hits every lane' end
+    if it.volley then return 'volley', t, (it.tidal and 'Tidal ' or '') .. 'Volley ' .. num(d) .. ': hits every lane' .. (it.blot and (' with Blot ' .. it.blot) or '') end
     if it.pierce then return 'pierce', t, (it.lance and 'Lance: ' or (it.dive and 'Dive: ' or '')) .. 'Pierce ' .. num(d) .. ': hits your hero past any ally' end
     if it.blot then desc = desc .. ' with Blot ' .. it.blot end
+    if it.unward then desc = 'Removes your Ward, then ' .. desc:lower() end
+    if it.fullpierce then desc = desc .. '; Pierce when all three lanes hold allies' end
     return 'sword', t, desc
   elseif it.k == 'defend' then return 'ward', num(it.n), (it.molt and 'Molt: Defend ' or 'Defend ') .. num(it.n)
   elseif it.k == 'grow' then return 'up', '+' .. num(it.n), 'Flourish ' .. num(it.n)
-  elseif it.k == 'hex' then return 'hex', 'Stain', 'Adds a Stain to your discard'
+  elseif it.k == 'hex' then
+    local n = it.stain or 1
+    return 'hex', n > 1 and (n .. ' Stain') or 'Stain', 'Adds ' .. (n == 1 and 'a Stain' or (n .. ' Stains')) .. ' to your ' .. (it.into == 'draw' and 'draw pile' or 'discard')
   elseif it.k == 'fade' then return 'faded', num(it.n), 'Faded ' .. num(it.n) .. ' on your hero'
-  elseif it.k == 'summon' then return 'summon', 'Vines', 'Summons a Vine in each empty lane'
+  elseif it.k == 'summon' then
+    if it.foe == 'vol2' then return 'summon', 'Page', 'Reads a page: a Volume II beast joins in an empty lane, at two thirds of its health' end
+    if it.foe == 'slain' then return 'summon', 'Copy', 'Calls a copy of a foe you have beaten, at a third of its health' end
+    local nm = D.FOES[it.foe].name
+    return 'summon', it.foe:find('drip') and 'Drips' or 'Vines', 'Summons a ' .. nm .. ' in each empty lane'
   elseif it.k == 'steal' then return 'steal', num(it.n), 'Steals ' .. num(it.n) .. ' leaf and shuffles your allies one lane right'
   elseif it.k == 'aim' then return 'aim', 'Aim', 'Picks a lane to charge next turn'
   elseif it.k == 'charge' then
     local l = it.lane or 2
     return 'charge', num(it.dmg + g) .. ' ' .. ({ 'L', 'M', 'R' })[l], 'Charge ' .. num(it.dmg + g) .. ' at the ' .. LANE[l] .. ' lane: the ally there, or your hero'
-  elseif it.k == 'bays' then return 'hex', num(it.smudge), 'Bays: ' .. num(it.smudge) .. ' Smudges into your draw pile' end
+  elseif it.k == 'bays' then return 'hex', num(it.smudge), 'Bays: ' .. num(it.smudge) .. ' Smudges into your draw pile'
+  elseif it.k == 'gaze' then return 'torn', num(it.n), 'Gaze: Torn ' .. num(it.n) .. ' on the ally across (it takes half again as much damage)'
+  elseif it.k == 'tax' then
+    return 'hex', it.dmg and ('Cur ' .. num(it.dmg + g)) or 'Curse', 'Curses a card in your next hand (it costs 1 more this fight)' .. (it.dmg and (', then Attack ' .. num(it.dmg + g)) or '')
+  elseif it.k == 'errata' then
+    return 'hex', it.dmg and ('Err ' .. num(it.dmg + g)) or 'Err', 'Erratum: a card in your next hand becomes a Stain' .. (it.dmg and (', then Attack ' .. num(it.dmg + g)) or '')
+  elseif it.k == 'erase' then return 'steal', 'Erase', 'Erases your strongest ally from the page'
+  elseif it.k == 'mimic' then return 'diamond', 'Mimic', 'Mimics the last spell you played, aimed back at you' end
   return 'diamond', '?', '?'
 end
 

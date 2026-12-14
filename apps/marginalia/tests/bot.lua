@@ -53,10 +53,11 @@ function run_one(seed, saveload)
   local X = Run.new(seed)
   local recs = {}
   local steps = 0
-  while X.phase ~= 'dead' and X.phase ~= 'cleared' and steps < 400 do
+  while X.phase ~= 'dead' and X.phase ~= 'won' and steps < 1500 do
     steps = steps + 1
     if saveload then X = assert(ser.decode(ser.encode(X))) end
-    if X.phase == 'map' then
+    if X.phase == 'cleared' then Run.next_volume(X)
+    elseif X.phase == 'map' then
       local opts = {}
       for id in pairs(Run.reachable(X)) do opts[#opts + 1] = id end
       table.sort(opts, function(a, b) return tostring(a) < tostring(b) end)
@@ -78,7 +79,7 @@ function run_one(seed, saveload)
       local hp0 = F.hero.hp
       while not F.over and F.turn < 60 do bot_turn(F) end
       if not F.over then F.over = 'lose' end
-      recs[#recs + 1] = { kind = F.kind, turns = F.turn, lost = hp0 - F.hero.hp, over = F.over, name = F.enc }
+      recs[#recs + 1] = { kind = F.kind .. (X.volume or 1), turns = F.turn, lost = hp0 - F.hero.hp, over = F.over, name = F.enc }
       Run.after_fight(X)
     elseif X.phase == 'reward' then
       local rw = X.reward
@@ -119,22 +120,34 @@ function run_one(seed, saveload)
 end
 
 function run_many(n, seed0)
-  local agg, clears, deaths, at = {}, 0, 0, {}
+  local agg, clears, deaths, at, reach = {}, 0, 0, {}, { 0, 0, 0 }
+  local names = {}
   for r = 1, n do
     local X, recs = run_one(seed0 * 1000 + r, r % 5 == 0)
-    if X.phase == 'cleared' then clears = clears + 1 else deaths = deaths + 1; at[X.floor] = (at[X.floor] or 0) + 1 end
+    for v = 1, (X.volume or 1) do reach[v] = reach[v] + 1 end
+    if X.phase == 'won' then clears = clears + 1 else
+      deaths = deaths + 1
+      local key = 'V' .. (X.volume or 1) .. ' f' .. X.floor
+      at[key] = (at[key] or 0) + 1
+      local last = recs[#recs]
+      if last and last.over ~= 'win' then names[last.name] = (names[last.name] or 0) + 1 end
+    end
     for _, rc in ipairs(recs) do
       local a = agg[rc.kind] or { n = 0, turns = 0, lost = 0, lose = 0 }
       a.n = a.n + 1; a.turns = a.turns + rc.turns; a.lost = a.lost + rc.lost; if rc.over == 'lose' then a.lose = a.lose + 1 end
       agg[rc.kind] = a
     end
   end
-  local out = { string.format('runs %d  cleared %d  died %d', n, clears, deaths) }
+  local out = { string.format('runs %d  won %d  died %d  reached Vol II %d, Vol III %d', n, clears, deaths, reach[2], reach[3]) }
   local df = {}
   for f, k in pairs(at) do df[#df + 1] = 'floor ' .. f .. ': ' .. k end
   table.sort(df)
   out[#out + 1] = '  deaths by floor: ' .. table.concat(df, ', ')
-  for _, k in ipairs({ 'skirmish', 'elite', 'boss', 'duel' }) do
+  local nm = {}
+  for k, v in pairs(names) do nm[#nm + 1] = k .. ' ' .. v end
+  table.sort(nm)
+  out[#out + 1] = '  killed by: ' .. table.concat(nm, ', ')
+  for _, k in ipairs({ 'skirmish1', 'elite1', 'boss1', 'duel1', 'skirmish2', 'elite2', 'boss2', 'skirmish3', 'elite3', 'boss3' }) do
     local a = agg[k]
     if a then out[#out + 1] = string.format('  %-9s fights %4d  avg turns %4.1f  avg hp lost %5.1f  lost %d', k, a.n, a.turns / a.n, a.lost / a.n, a.lose) end
   end

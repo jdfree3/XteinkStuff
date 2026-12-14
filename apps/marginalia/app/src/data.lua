@@ -153,12 +153,64 @@ D.FOES = {
     pattern = { { k = 'steal', n = 15 }, { k = 'attack', dmg = 12, hits = 2 }, { k = 'attack', dmg = 9 } } },
   questing_beast = { name = 'The Questing Beast', short = 'Questing Beast', hp = 118, boss = true, first = 1,
     pattern = { { k = 'bays', smudge = 2 }, { k = 'aim' }, { k = 'charge', dmg = 24 }, { k = 'attack', dmg = 8 } } },
+
+  -- Volume II: The Bestiary (milestone 3)
+  -- spellhalf: half damage from cards and Vials; hop: jumps to a random open lane before it acts
+  blemmye = { name = 'Blemmye', hp = 26, spellhalf = true,
+    pattern = { { k = 'defend', n = 8 }, { k = 'attack', dmg = 9 }, { k = 'attack', dmg = 7 } } },
+  basilisk_chick = { name = 'Basilisk Chick', hp = 22,
+    pattern = { { k = 'gaze', n = 2 }, { k = 'attack', dmg = 9 }, { k = 'attack', dmg = 9 } } },
+  bonnacon = { name = 'Bonnacon', hp = 28,
+    pattern = { { k = 'attack', dmg = 5, volley = true, blot = 1 }, { k = 'attack', dmg = 10 }, { k = 'defend', n = 7 } } },
+  sciapod = { name = 'Sciapod', hp = 20, hop = true,
+    pattern = { { k = 'attack', dmg = 11 }, { k = 'attack', dmg = 8 } } },
+  manticore_cub = { name = 'Manticore Cub', hp = 22,
+    pattern = { { k = 'attack', dmg = 4, hits = 3 }, { k = 'defend', n = 6 }, { k = 'attack', dmg = 4, hits = 3 } } },
+  cloister_shade = { name = 'Cloister Shade', hp = 22,
+    pattern = { { k = 'hex', stain = 2, into = 'draw' }, { k = 'attack', dmg = 8 }, { k = 'attack', dmg = 8 } } },
+  mad_abbot = { name = 'The Mad Abbot', short = 'Mad Abbot', hp = 74, elite = true, first = 1,
+    pattern = { { k = 'tax', n = 1, dmg = 8 }, { k = 'attack', dmg = 15 }, { k = 'attack', dmg = 7, hits = 2 }, { k = 'defend', n = 10 } } },
+  leucrota = { name = 'Leucrota', hp = 80, elite = true, first = 2,
+    pattern = { { k = 'mimic' }, { k = 'attack', dmg = 16 }, { k = 'defend', n = 12 } } },
+  bestiarist = { name = 'The Bestiarist', short = 'Bestiarist', hp = 130, boss = true, first = 1,
+    pattern = { { k = 'summon', foe = 'vol2', one = true }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 8, volley = true }, { k = 'defend', n = 16 } } },
+  leviathan = { name = 'Leviathan Initial', short = 'Leviathan', hp = 145, boss = true, span = 2, first = 2,
+    pattern = { { k = 'attack', dmg = 14, volley = true, tidal = true }, { k = 'attack', dmg = 20 }, { k = 'defend', n = 18 }, { k = 'attack', dmg = 9, hits = 2 } } },
+  wyvern_left = { name = 'Wyvern, left head', short = 'Left Head', hp = 72, boss = true, twin = true, first = 1,
+    pattern = { { k = 'attack', dmg = 11 }, { k = 'attack', dmg = 6, blot = 2 }, { k = 'defend', n = 10 } } },
+  wyvern_right = { name = 'Wyvern, right head', short = 'Right Head', hp = 72, boss = true, twin = true, first = 2,
+    pattern = { { k = 'attack', dmg = 11 }, { k = 'attack', dmg = 6, blot = 2 }, { k = 'defend', n = 10 } } },
+
+  -- Volume III: The Blotted Chapters
+  -- split: splits into two small Drips when hit for 8 or more; noblot: Blot does not stick
+  drip = { name = 'Drip', hp = 18, split = true,
+    pattern = { { k = 'attack', dmg = 7, blot = 1 }, { k = 'attack', dmg = 9 } } },
+  drip_small = { name = 'Small Drip', hp = 8, art = 'drip',
+    pattern = { { k = 'attack', dmg = 5, blot = 1 }, { k = 'attack', dmg = 6 } } },
+  strikethrough = { name = 'Strikethrough', hp = 34,
+    pattern = { { k = 'defend', n = 10, cancel = true }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 13 } } },
+  erratum = { name = 'Erratum', hp = 30,
+    pattern = { { k = 'errata', n = 1 }, { k = 'attack', dmg = 11 }, { k = 'attack', dmg = 11 } } },
+  ink_hound = { name = 'Ink Hound', hp = 34,
+    pattern = { { k = 'attack', dmg = 11, fullpierce = true }, { k = 'attack', dmg = 6, hits = 2 } } },
+  the_unwritten = { name = 'The Unwritten', short = 'Unwritten', hp = 32,
+    pattern = { { k = 'attack', dmg = 11, unward = true }, { k = 'attack', dmg = 13 } } },
+  the_smear = { name = 'The Smear', short = 'Smear', hp = 48, noblot = true,
+    pattern = { { k = 'defend', n = 12 }, { k = 'attack', dmg = 10 } } },
+  corrector = { name = 'The Corrector', short = 'Corrector', hp = 88, elite = true, first = 1,
+    pattern = { { k = 'erase' }, { k = 'attack', dmg = 15 }, { k = 'defend', n = 12 } } },
+  index = { name = 'The Index', short = 'Index', hp = 76, elite = true, first = 1,
+    pattern = { { k = 'summon', foe = 'slain', one = true }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 8, volley = true } } },
+  blot = { name = 'The Blot', short = 'Blot', hp = 120, boss = true, phase2 = 'unwriter', first = 1,
+    pattern = { { k = 'summon', foe = 'drip_small' }, { k = 'attack', dmg = 11, volley = true }, { k = 'attack', dmg = 17 }, { k = 'defend', n = 15 } } },
+  unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 90, boss = true, art = 'blot', rage = 1, first = 1,
+    pattern = { { k = 'errata', n = 1, dmg = 9 }, { k = 'attack', dmg = 14 }, { k = 'attack', dmg = 9, volley = true } } },
 }
 
 -- each card knows its own key (the art for a card is found by its key first, then by its picture)
 for k, v in pairs(D.CARDS) do v.ckey = k end
 
--- skirmish groups by tier: 'easy' for floors 1 and 2, 'normal' after
+-- skirmish groups by Volume and tier: 'easy' for floors 1 and 2, 'normal' after
 D.ENCOUNTERS = {
   { name = 'Monkey, Vine and Inkling', tier = 'normal', foes = { 'pipe_monkey', 'creeping_vine', 'inkling' } },
   { name = 'Snail and Hare', tier = 'normal', foes = { 'margin_snail', false, 'hooded_hare' } },
@@ -171,12 +223,63 @@ D.ENCOUNTERS = {
   { name = 'A Hooded Hare', tier = 'easy', foes = { false, 'hooded_hare', false } },
   { name = 'Vine and Inkling', tier = 'easy', foes = { 'creeping_vine', false, 'inkling' } },
   { name = 'A Pipe Monkey', tier = 'easy', foes = { false, 'pipe_monkey', false } },
+  -- Volume II
+  { vol = 2, name = 'A Blemmye', tier = 'easy', foes = { false, 'blemmye', false } },
+  { vol = 2, name = 'A Sciapod', tier = 'easy', foes = { 'sciapod', false, false } },
+  { vol = 2, name = 'A Manticore Cub', tier = 'easy', foes = { false, 'manticore_cub', false } },
+  { vol = 2, name = 'Shade and Chick', tier = 'easy', foes = { 'cloister_shade', false, 'basilisk_chick' } },
+  { vol = 2, name = 'Blemmye and Sciapod', tier = 'normal', foes = { 'blemmye', false, 'sciapod' } },
+  { vol = 2, name = 'Bonnacon and Chick', tier = 'normal', foes = { 'basilisk_chick', 'bonnacon', false } },
+  { vol = 2, name = 'Two Manticore Cubs', tier = 'normal', foes = { 'manticore_cub', false, 'manticore_cub' } },
+  { vol = 2, name = 'Shade, Blemmye and Chick', tier = 'normal', foes = { 'cloister_shade', 'blemmye', 'basilisk_chick' } },
+  { vol = 2, name = 'Bonnacon and Shade', tier = 'normal', foes = { false, 'bonnacon', 'cloister_shade' } },
+  { vol = 2, name = 'Sciapods and a Cub', tier = 'normal', foes = { 'sciapod', 'manticore_cub', false } },
+  -- Volume III
+  { vol = 3, name = 'A Drip', tier = 'easy', foes = { false, 'drip', false } },
+  { vol = 3, name = 'An Ink Hound', tier = 'easy', foes = { false, 'ink_hound', false } },
+  { vol = 3, name = 'The Unwritten', tier = 'easy', foes = { 'the_unwritten', false, false } },
+  { vol = 3, name = 'An Erratum', tier = 'easy', foes = { false, false, 'erratum' } },
+  { vol = 3, name = 'Drips and a Hound', tier = 'normal', foes = { 'drip', 'ink_hound', false } },
+  { vol = 3, name = 'Strikethrough and Erratum', tier = 'normal', foes = { 'strikethrough', false, 'erratum' } },
+  { vol = 3, name = 'The Smear and a Drip', tier = 'normal', foes = { false, 'the_smear', 'drip' } },
+  { vol = 3, name = 'Unwritten and Hound', tier = 'normal', foes = { 'the_unwritten', false, 'ink_hound' } },
+  { vol = 3, name = 'Smear, Erratum and Drip', tier = 'normal', foes = { 'the_smear', 'erratum', 'drip' } },
+  { vol = 3, name = 'Strikethrough and Hound', tier = 'normal', foes = { false, 'strikethrough', 'ink_hound' } },
 }
+for _, e in ipairs(D.ENCOUNTERS) do e.vol = e.vol or 1 end
 D.ELITES = {
   { name = 'The Hedge Knight', foes = { 'snail_squire', 'hedge_knight', false } },
   { name = 'The Green Man', foes = { false, 'green_man', false } },
+  { vol = 2, name = 'The Mad Abbot', foes = { 'manticore_cub', 'mad_abbot', false } },
+  { vol = 2, name = 'Leucrota', foes = { false, 'leucrota', 'cloister_shade' } },
+  { vol = 3, name = 'The Corrector', foes = { false, 'corrector', false } },
+  { vol = 3, name = 'The Index', foes = { false, 'index', false } },
 }
-D.BOSSES = { 'gryphon', 'reynard', 'questing_beast' }
+for _, e in ipairs(D.ELITES) do e.vol = e.vol or 1 end
+-- bosses by Volume; a boss key names the fight (its foes, its picture on the map)
+D.BOSSES = { { 'gryphon', 'reynard', 'questing_beast' }, { 'bestiarist', 'leviathan', 'wyvern_twins' }, { 'blot' } }
+D.BOSS = {
+  gryphon = { foes = { false, 'gryphon', false } },
+  reynard = { foes = { false, 'reynard', false } },
+  questing_beast = { foes = { false, 'questing_beast', false } },
+  bestiarist = { foes = { false, 'bestiarist', false } },
+  leviathan = { foes = { 'leviathan', false, false } },
+  wyvern_twins = { name = 'The Wyvern Twins', foes = { 'wyvern_left', false, 'wyvern_right' }, note = 'two heads' },
+  blot = { foes = { false, 'blot', false }, note = 'then the Unwriter' },
+}
+for k, b in pairs(D.BOSS) do
+  local f = D.FOES[b.foes[2] or b.foes[1]]
+  b.name = b.name or f.name
+  b.hp = f.hp
+end
+-- the picture for a foe or boss key: the lane and large engravings
+D.FOE_ART = { wyvern_left = 'wyvern_left', wyvern_right = 'wyvern_right', leviathan = 'leviathan_wide',
+  unwriter = 'blot', drip_small = 'drip' }
+D.FOE_BIG = { wyvern_left = 'wyvern_twins', wyvern_right = 'wyvern_twins', unwriter = 'blot', drip_small = 'drip' }
+D.VOL_NAME = { 'The Illuminated Wilds', 'The Bestiary', 'The Blotted Chapters' }
+D.ROMAN = { 'I', 'II', 'III' }
+-- Volume II commons the Bestiarist reads off his pages
+D.VOL2_COMMONS = { 'blemmye', 'basilisk_chick', 'bonnacon', 'sciapod', 'manticore_cub', 'cloister_shade' }
 
 ------------------------------------------------------------------ relics and Vials
 D.RELICS = {

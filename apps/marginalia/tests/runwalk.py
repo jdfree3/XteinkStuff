@@ -129,6 +129,31 @@ win(); shot('boss_reward'); h.tap(400, 200); shot('boss_relic_taken')
 h.tap(95, 757); h.draw()                              # Skip the card
 shot('cleared')
 if ev('RX().phase') != 'cleared': bad.append('not cleared')
+if ev('store.run') is None: bad.append('no save between Volumes')
+# milestone 3: Volume II and III, the Blot and its second phase, the win
+h.tap(240, 668); shot('vol2_map')                   # Turn to Volume II
+if ev('RX().volume') != 2: bad.append('not Volume II')
+go_type('S'); shot('vol2_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
+go_type('E'); shot('vol2_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
+for boss in ('bestiarist', 'leviathan', 'wyvern_twins'):
+    lua('local X = RX(); X.boss = "%s"; for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == 8 then X.at = id end end; X.floor = 8' % boss)
+    shot('map_' + boss)
+    go_type('B'); shot('intro_' + boss); lua('__TEST.api.S.view = nil'); shot('boss_' + boss)
+    if boss != 'wyvern_twins':
+        lua('local X = RX(); X.fight = nil; X.phase = "map"; __TEST.api.S.fight = nil')
+win(); h.draw(); h.tap(400, 200); h.draw(); h.tap(95, 757); h.draw()
+shot('cleared2')
+h.tap(240, 668); shot('vol3_map')
+if ev('RX().volume') != 3: bad.append('not Volume III')
+go_type('S'); shot('vol3_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
+go_type('E'); shot('vol3_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
+lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == 8 then X.at = id end end; X.floor = 8')
+go_type('B'); shot('intro_blot'); lua('__TEST.api.S.view = nil'); shot('boss_blot')
+lua('local F = RX().fight; F.foes[2].hp = 5; F.vials = { "vermilion" }; __TEST.api.C.use_vial(F, 1, 2)')
+shot('unwriter')
+if ev('RX().fight.foes[2] and RX().fight.foes[2].key') != 'unwriter': bad.append('no second phase')
+win(); h.draw(); shot('won')
+if ev('RX().phase') != 'won': bad.append('not won')
 if ev('store.run') is not None: bad.append('save not removed at the end')
 # a death
 h.tap(240, 668); shot('new_run_map')

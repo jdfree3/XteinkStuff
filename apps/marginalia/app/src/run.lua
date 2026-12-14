@@ -1,6 +1,6 @@
 -- A run: the Volume map, the deck, health, leaf, relics and Vials, and what each node does.
 -- Everything is plain data in one table (saved with ser.lua after every node and combat turn).
--- Volume I only in milestone 2: 8 floors and the boss, then the Volume I clear page.
+-- Three Volumes (milestone 3): each 8 floors and a boss; the Blot ends Volume III and the run.
 local D = require('data')
 local R = require('rng')
 local C = require('combat')
@@ -97,7 +97,7 @@ function Run.gen_map(X)
         local id = f * 10 + c
         if nodes[id] then
           map.nodes[id] = { id = id, f = f, c = c, next = {}, t = 'S',
-                            x = 80 + c * 107 + rint(X, -8, 8), y = 668 - (f - 1) * 68 + rint(X, -4, 4) }
+                            x = 80 + c * 107 + rint(X, -14, 14), y = 668 - (f - 1) * 68 + rint(X, -7, 7) }
           map.order[#map.order + 1] = id
         end
       end
@@ -161,25 +161,37 @@ function Run.new(seed)
   local X = { v = 2, seed = seed, rng = R.new(seed), hp = D.HERO.hp, max = D.HERO.hp, leaf = 60,
               deck = {}, relics = {}, vials = {}, volume = 1, floor = 0, at = nil, phase = 'map',
               removals = 0, rare_bonus = 0, vial_chance = 40, last_enc = 0, last_elite = 0, seen = {},
-              stats = { fights = 0, elites = 0, turns = 0, cards = 0 } }
+              stats = { fights = 0, elites = 0, turns = 0, cards = 0 }, slain = {} }
   for _, k in ipairs(D.STARTER) do X.deck[#X.deck + 1] = { key = k, up = false } end
   X.map = Run.gen_map(X)
-  X.boss = D.BOSSES[rint(X, 1, #D.BOSSES)]
+  X.boss = pick(X, D.BOSSES[1])
   return X
+end
+
+-- the next Volume: a new map and boss; the hero heals 75 percent of the health they are missing
+function Run.next_volume(X)
+  X.volume = X.volume + 1
+  local h = Run.heal(X, (X.max - X.hp) * 3 // 4)
+  X.map = Run.gen_map(X)
+  X.boss = pick(X, D.BOSSES[X.volume])
+  X.at, X.floor, X.path, X.phase = nil, 0, {}, 'map'
+  X.last_enc, X.last_elite = 0, 0
+  X.reward, X.event = nil, nil
+  return h
 end
 
 ------------------------------------------------------------------ fights
 local function fight(X, foes, kind, name, deck)
   X.stats.fights = X.stats.fights + 1
   X.fight = C.new({ deck = deck or X.deck, foes = foes, seed = R.next(X.rng), hero = { hp = X.hp, max = X.max },
-                    relics = relic_set(X), vials = X.vials, kind = kind, name = name })
+                    relics = relic_set(X), vials = X.vials, kind = kind, name = name, slain = X.slain })
   X.phase = 'combat'
 end
 
 local function skirmish(X, f)
   local list = {}
   for i, e in ipairs(D.ENCOUNTERS) do
-    if (f <= 2 and e.tier == 'easy' or f > 2 and e.tier == 'normal') and i ~= X.last_enc then list[#list + 1] = i end
+    if e.vol == (X.volume or 1) and (f <= 2 and e.tier == 'easy' or f > 2 and e.tier == 'normal') and i ~= X.last_enc then list[#list + 1] = i end
   end
   local i = pick(X, list)
   X.last_enc = i
@@ -253,6 +265,13 @@ function Run.after_fight(X)
   X.hp = math.max(0, F.hero.hp)
   X.vials = F.vials
   X.stats.turns = X.stats.turns + F.turn
+  -- foes beaten this run, for the Index (each kind once)
+  X.slain = X.slain or {}
+  for _, k in ipairs(F.slain or {}) do
+    local seen = false
+    for _, o in ipairs(X.slain) do if o == k then seen = true end end
+    if not seen then X.slain[#X.slain + 1] = k end
+  end
   if F.over == 'lose' then
     X.phase = 'dead'
     X.fight = nil
@@ -268,6 +287,11 @@ function Run.after_fight(X)
     local rares = card_pool('r')
     rw.cards = { pick(X, rares) }
     rw.title = 'The Snail bows'
+  elseif kind == 'boss' and (X.volume or 1) >= 3 then
+    -- the Blot is beaten: the run is won
+    X.phase = 'won'
+    X.fight = nil
+    return
   elseif kind == 'boss' then
     local leaf = 80
     if F.over == 'escape' then
@@ -345,7 +369,8 @@ function Run.enter(X, id)
   X.at = id
   if id == 'boss' then
     X.floor = FLOORS + 1
-    fight(X, { false, X.boss, false }, 'boss', D.FOES[X.boss].name)
+    local b = D.BOSS[X.boss]
+    fight(X, b.foes, 'boss', b.name)
     return true
   end
   local n = X.map.nodes[id]
@@ -353,8 +378,11 @@ function Run.enter(X, id)
   local t = n.t
   if t == 'S' then skirmish(X, n.f)
   elseif t == 'E' then
-    local i = X.last_elite % #D.ELITES + 1
-    if X.last_elite == 0 then i = rint(X, 1, #D.ELITES) end
+    local list = {}
+    for k, e in ipairs(D.ELITES) do if e.vol == (X.volume or 1) then list[#list + 1] = k end end
+    -- alternate the Volume's elites, starting with a random one
+    local i = list[rint(X, 1, #list)]
+    if X.last_elite ~= 0 then for k, e in ipairs(list) do if e == X.last_elite then i = list[k % #list + 1] end end end
     X.last_elite = i
     fight(X, D.ELITES[i].foes, 'elite', D.ELITES[i].name)
   elseif t == 'N' then
@@ -611,7 +639,7 @@ function Run.event_fight_done(X) X.event = nil end
 function Run.summary(X)
   local s = X.stats
   return {
-    'Floor reached: ' .. math.min(X.floor, FLOORS + 1) .. ' of ' .. (FLOORS + 1),
+    'Volume ' .. D.ROMAN[X.volume or 1] .. ', floor ' .. math.min(X.floor, FLOORS + 1) .. ' of ' .. (FLOORS + 1),
     'Fights won: ' .. (s.fights - (X.phase == 'dead' and 1 or 0)) .. ', elites: ' .. s.elites,
     'Turns taken: ' .. s.turns,
     'Deck: ' .. #X.deck .. ' cards, ' .. #X.relics .. (#X.relics == 1 and ' relic' or ' relics'),

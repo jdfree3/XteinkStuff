@@ -86,6 +86,8 @@ def collect():
     for n in MB.FOUR:
         pics.append(('big_' + n, MB.make4(n, 220)))
         pics.append(('lane_' + n, MB.make4(n, 96)))
+    for nm, (src, box, w, h) in MB.CROPS.items():
+        pics.append((nm, MB.make4box(src, box, w, h)))
     pics.append(('big_blot', MB.make('blot', 220)))
     pics.append(('lane_blot', MB.make('blot', 96)))
     for f in sorted(os.listdir(PREP)):

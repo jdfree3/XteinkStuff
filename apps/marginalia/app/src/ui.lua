@@ -50,6 +50,9 @@ local ART_KEY = { bookworm = 'book_worm' }
 local function ally_art(key) return 'ally_' .. (ART_KEY[key] or key) end
 local function card_art(key) return 'cardview_' .. (ART_KEY[key] or key) end
 local function art_ok(name) return A.has(name) and A.ok() and not A.failed(name) end
+-- a foe's engravings: lane size and large (the Wyvern heads, the wide Leviathan, the Unwriter)
+local function lane_art(key) return 'lane_' .. (D.FOE_ART[key] or D.FOES[key].art or key) end
+local function big_art(key) return 'big_' .. (D.FOE_BIG[key] or D.FOES[key].art or key) end
 
 -- rich text: *bold* segments, wrapped to maxw; returns the height used
 local function rich(x, y, s, size, maxw, align, lh, maxlines)
@@ -125,12 +128,17 @@ local function new_deck()
   return deck
 end
 
--- the list of practice fights: bosses first, then elites, then skirmishes
+-- the list of practice fights, Volume by Volume: bosses first, then elites, then skirmishes
+local FIGHTS = nil
 local function fight_list()
+  if FIGHTS then return FIGHTS end
   local out = {}
-  for _, k in ipairs(D.BOSSES) do out[#out + 1] = { name = D.FOES[k].name, foes = { false, k, false }, kind = 'boss' } end
-  for _, e in ipairs(D.ELITES) do out[#out + 1] = { name = e.name, foes = e.foes, kind = 'elite' } end
-  for _, e in ipairs(D.ENCOUNTERS) do out[#out + 1] = { name = e.name, foes = e.foes, kind = 'skirmish' } end
+  for v = 1, 3 do
+    for _, k in ipairs(D.BOSSES[v]) do out[#out + 1] = { name = D.BOSS[k].name, foes = D.BOSS[k].foes, kind = 'boss', vol = v } end
+    for _, e in ipairs(D.ELITES) do if e.vol == v then out[#out + 1] = { name = e.name, foes = e.foes, kind = 'elite', vol = v } end end
+    for _, e in ipairs(D.ENCOUNTERS) do if e.vol == v then out[#out + 1] = { name = e.name, foes = e.foes, kind = 'skirmish', vol = v } end end
+  end
+  FIGHTS = out
   return out
 end
 
@@ -139,14 +147,22 @@ local function start_fight(enc)
   if S.seed <= 0 then S.seed = 17 end
   S.deck = new_deck()
   local list = fight_list()
-  local e = list[enc or (#D.BOSSES + #D.ELITES + R.int(R.new(S.seed), 1, #D.ENCOUNTERS))]
+  if not enc then
+    local sk = {}
+    for i, f in ipairs(list) do if f.kind == 'skirmish' and f.vol == 1 then sk[#sk + 1] = i end end
+    enc = sk[R.int(R.new(S.seed), 1, #sk)]
+  end
+  local e = list[enc]
   S.enc = e.name
   S.fight = C.new({ deck = S.deck, foes = e.foes, seed = S.seed, kind = e.kind, name = e.name })
   S.sel, S.view = nil, nil
-  if e.kind == 'boss' then S.view = { kind = 'foe', lane = 2 } end   -- the boss portrait opens the fight
+  if e.kind == 'boss' then                                           -- the boss portrait opens the fight
+    for l = 3, 1, -1 do if e.foes[l] then S.view = { kind = 'foe', lane = l } end end
+  end
   S.screen = 'combat'
 end
 U.start_fight = start_fight
+U.fight_list = fight_list
 
 function U.clock()
   local ok, t = pcall(function() return ctx.clock:millis() end)
@@ -275,7 +291,8 @@ local function draw_encounters()
     local yy = y
     vec(function(gg) V.rect(gg, 30, yy, 420, 74, e.kind == 'boss' and 3 or 2) end)
     text(46, y + 10, e.name, 25)
-    text(46, y + 42, e.kind == 'boss' and 'Volume I boss' or ((e.kind == 'elite' and 'Elite. ' or '') .. table.concat(names, ', ')), 18)
+    local vn = 'Volume ' .. D.ROMAN[e.vol] .. '. '
+    text(46, y + 42, e.kind == 'boss' and (vn .. 'Boss') or (vn .. (e.kind == 'elite' and 'Elite. ' or '') .. table.concat(names, ', ')), 18)
     local idx = i
     hit(30, y, 420, 74, function() start_fight(idx) end)
     y = y + 84
@@ -780,9 +797,9 @@ local function draw_combat()
       if not f then S.view = nil else
         center(0, W, 60, f.name, 32)
         local ty = 206
-        if art_ok('big_' .. f.key) then
-          local w, h = A.size('big_' .. f.key)
-          pic('big_' .. f.key, (W - w) // 2, 100)
+        if art_ok(big_art(f.key)) then
+          local w, h = A.size(big_art(f.key))
+          pic(big_art(f.key), (W - w) // 2, 100)
           ty = 100 + h + 6
         elseif f.boss and L.has_sprite('bossbig_' .. f.key) then
           L.sprite('bossbig_' .. f.key, 130, 100); ty = 326
@@ -799,6 +816,15 @@ local function draw_combat()
         if f.blot > 0 then lines[#lines + 1] = '*Blot ' .. f.blot .. ':* loses that much health at the start of its turn.' end
         if f.dash then lines[#lines + 1] = '*Dash:* when an ally blocks it, it moves to an open lane before it attacks.' end
         if f.key == 'creeping_vine' then lines[#lines + 1] = '*Grows:* its attack rises each time it Flourishes. Attack now ' .. f.atk .. '.' end
+        if f.gilded > 0 then lines[#lines + 1] = '*Gilded ' .. f.gilded .. ':* each of its attacks deals ' .. f.gilded .. ' more.' end
+        if f.spellhalf then lines[#lines + 1] = '*Face in its chest:* spells and Vials deal it half damage. Allies hit it in full.' end
+        if f.hop then lines[#lines + 1] = '*Hops:* before it acts it jumps to a random open lane, or stays.' end
+        if f.split then lines[#lines + 1] = '*Splits:* hit for 8 or more, it shrinks to 8 health and a Small Drip runs into an open lane.' end
+        if f.noblot then lines[#lines + 1] = '*All ink:* Blot does not stick to it.' end
+        if f.twin then lines[#lines + 1] = '*Twin:* when one head falls, the other rages: Gilded 4.' end
+        if f.span == 2 then lines[#lines + 1] = '*Fills two lanes:* allies in either lane strike it.' end
+        if f.phase2 then lines[#lines + 1] = '*Not the end:* when it falls, it rises again as ' .. D.FOES[f.phase2].name .. ' (' .. D.FOES[f.phase2].hp .. ' health).' end
+        if f.rage > 0 then lines[#lines + 1] = '*Grows:* it gains Gilded ' .. f.rage .. ' each time it acts.' end
         for _, s in ipairs(lines) do
           if y + 76 > 768 then break end
           L.sprite('slip', 20, y)
@@ -830,10 +856,11 @@ local function draw_combat()
   for l = 1, 3 do
     local f = F.foes[l]
     if f then
-      local n = 'lane_' .. f.key
+      local n = lane_art(f.key)
       if A.has(n) then
         local w, h = A.size(n)
-        fitems[#fitems + 1] = { n, LANE_X[l] + (160 - w) // 2, h >= 96 and 0 or 6 }
+        local span = f.span == 2 and 320 or 160
+        fitems[#fitems + 1] = { n, LANE_X[l] + (span - w) // 2, h >= 96 and 0 or 6 }
       else fall = false end
     end
   end
@@ -843,6 +870,7 @@ local function draw_combat()
   end
   for l = 1, 3 do
     local f, x0 = F.foes[l], LANE_X[l]
+    if f and f.span == 2 then x0 = x0 + 80 end          -- the Leviathan sits across two lanes
     if f then
       local ic, t = C.intent(f)
       badge_row(x0, 41, ic, t, foe_chips(f))
@@ -854,7 +882,7 @@ local function draw_combat()
       local wd, ws = nil, 20
       if t then wd, ws = fx_words(t, 156) end
       if wd then center(x0, 160, 163 + (20 - ws) // 2, wd, ws, true)
-      else center(x0, 160, 163, f.boss and D.FOES[f.key].short or f.name, 20) end
+      else center(x0, 160, 163, (f.boss or f.elite) and D.FOES[f.key].short or f.name, 20) end
       hp_row(x0, 190, math.max(0, f.hp), f.max, f.block)
       local lane = l
       if tg and tkind == 'foe' and tg[l] then
@@ -1164,7 +1192,7 @@ local function gallery()
     GAL[#GAL + 1] = { kind = 'foe', key = k, name = name(k), game = D.FOES[k] ~= nil }
   end
   for _, k in ipairs({ 'gryphon', 'reynard', 'questing_beast', 'bestiarist', 'leviathan', 'wyvern_twins', 'blot' }) do
-    GAL[#GAL + 1] = { kind = 'boss', key = k, name = name(k), game = D.FOES[k] ~= nil }
+    GAL[#GAL + 1] = { kind = 'boss', key = k, name = name(k), game = D.FOES[k] ~= nil or D.BOSS[k] ~= nil }
   end
   for _, k in ipairs({ 'squire', 'hedgehog', 'paladin', 'gilt_lion', 'hart', 'old_oak', 'book_worm', 'gargoyle', 'drake',
       'red_imp', 'wasp', 'grave_moth', 'owl_scribe', 'copyist' }) do
@@ -1190,8 +1218,9 @@ local function draw_gallery()
     pic('big_' .. e.key, (W - w) // 2, 76)
     local y = 76 + h + 14
     center(0, W, y, 'In a lane, true size', 18)
-    local lw, lh = A.size('lane_' .. e.key)
-    pic('lane_' .. e.key, (W - lw) // 2, y + 26)
+    local ln = A.has('lane_' .. e.key) and ('lane_' .. e.key) or ('lane_' .. (D.FOE_ART[e.key] or e.key))
+    local lw, lh = A.size(ln)
+    if lw then pic(ln, (W - lw) // 2, y + 26) end
   elseif e.kind == 'ally' then
     center(0, W, 80, 'Card picture, true size', 18)
     pic('cardview_' .. e.key, 172, 108)

@@ -10,6 +10,33 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.3.0 (milestone 3, first part: Volumes II and III)
+
+* **Organic map paths.** Each path is a curved quill trail that leaves a page heading up and arrives
+  heading up, with a slow wobble set by its two ends (the same every frame); pages sit a little looser
+  on the grid. Paths still never cross.
+* **A run is three Volumes.** Beating a Volume I or II boss and taking its rewards opens a page:
+  "Volume I is complete", then Turn to Volume II (heals three quarters of missing health, new map and
+  boss). The run is saved between Volumes. Beating the Blot wins the run.
+* **Volume II, The Bestiary:** Blemmye (spells and Vials deal half), Basilisk Chick (Gaze: Torn on an
+  ally), Bonnacon (Volley with Blot), Sciapod (hops lanes), Manticore Cub (three hits), Cloister Shade
+  (Stains into your draw pile); elites the Mad Abbot (curses a card in your next hand to cost 1 more)
+  and Leucrota (mimics your last spell); bosses the Bestiarist (reads a Volume II beast onto the
+  page), Leviathan Initial (fills two lanes, Tidal Volley) and the Wyvern Twins (two heads in the
+  outer lanes; one falling enrages the other, Gilded 4).
+* **Volume III, The Blotted Chapters:** Drip (splits when hit for 8 or more), Strikethrough (its
+  Defend strikes through your next card), Erratum (a card in your next hand becomes a Stain), Ink
+  Hound (Pierce when all three lanes hold allies), The Unwritten (removes your Ward), The Smear (Blot
+  does not stick); elites the Corrector (erases your strongest ally) and the Index (calls copies of
+  foes beaten this run at a third of their health); the Blot (calls Small Drips) and its second
+  phase, the Unwriter (rewrites a card as a Stain; Gilded 1 more each time it acts).
+* Lane art: the Wyvern heads are cropped from the twin engraving, the Leviathan is a 144 x 96 crop
+  centred across lanes 1 and 2, the Unwriter uses the Blot.
+* Practice lists every fight of every Volume. Bot (`tests/runbot.py 200`, Volume I card pool only):
+  85 of 200 runs win, 161 reach Volume II, 112 reach Volume III. Tests: `tests/m3fights.py`, and
+  `tests/runwalk.py` now walks all three Volumes to the win.
+* Still to come in milestone 3: the other four heroes and their inks, and about 100 cards.
+
 ## 0.2.4
 
 * **Thin rule** between the ally lanes and the hero on the combat screen (y 359).
