@@ -1,4 +1,4 @@
--- Marginalia, milestone 2: a Volume I run (map, fights, rewards, Candle, Pedlar, events, saves) and practice fights.
+-- Marginalia: runs through three Volumes (map, fights, rewards, Candle, Pedlar, events, saves) and practice fights.
 -- Entry points for the host: on_load, on_draw, on_input, on_leave. All drawing goes through
 -- src/ui.lua; errors are drawn at the bottom of the screen so a photo of the device shows them.
 local U = require('ui')
@@ -40,36 +40,42 @@ local function key_ok(ev)
   return true
 end
 
+-- 0.3.2: only a finished tap, a hold or the back key can change anything. Pointer down and finger
+-- movement do nothing (each used to save the run and redraw the screen, and movement streams many
+-- events, which queued redraws behind the panel and made taps seem lost). The screen is redrawn and
+-- the run saved only when something was handled.
 function on_input(c, ev)
   if type(ev) ~= 'table' then return false end
-  local handled = true
+  local handled = false
   local ok, e = pcall(function()
     if ev.type == 'pointer' or ev.type == 'touch' then
       local x, y = ev.x or 0, ev.y or 0
-      if ev.phase == 'down' then
+      local ph = ev.phase
+      if ph == 'down' then
         down_at = { x = x, y = y, t = now() }; held = false
-      elseif ev.phase == 'hold' then
-        if not held then held = true; U.long(x, y) end
-      elseif ev.phase == 'up' or ev.gesture then
+      elseif ph == 'hold' then
+        if not held then held = true; handled = U.long(x, y) end
+      elseif ph == 'up' or ev.gesture then
         local g = ev.gesture
         if held then held = false
-        elseif g == 'long' or g == 'hold' then U.long(x, y)
+        elseif g == 'long' or g == 'hold' then handled = U.long(x, y)
         elseif g == 'tap' or g == 'double_tap' or g == nil then
           local t = now()
-          if down_at and t and down_at.t and t - down_at.t > 650 then U.long(x, y) else U.tap(x, y) end
+          if down_at and t and down_at.t and t - down_at.t > 650 then handled = U.long(x, y) else handled = U.tap(x, y) end
         end
         down_at = nil
       end
     elseif ev.type == 'key' and ev.key == 'back' then
-      if key_ok(ev) then
-        handled = U.back()
-      end
+      if key_ok(ev) then handled = U.back() end
     end
   end)
-  if not ok then ERR = tostring(e) end
-  local ok2, e2 = pcall(function() U.save() end)
-  if not ok2 then ERR = tostring(e2) end
-  pcall(function() ctx:invalidate() end)
+  if not ok then ERR = tostring(e); handled = true end
+  if handled then
+    U.inputs = U.inputs + 1
+    local ok2, e2 = pcall(function() U.save() end)
+    if not ok2 then ERR = tostring(e2) end
+    pcall(function() ctx:invalidate() end)
+  end
   return handled
 end
 

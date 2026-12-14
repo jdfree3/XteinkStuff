@@ -10,6 +10,23 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.3.2 (responsiveness: Josh's run on 0.3.1)
+
+* **Input:** only a finished tap, a hold or the back key does anything. Pointer down and finger
+  movement used to save the run and redraw the screen on every event (movement streams many
+  events), which queued redraws behind the panel: the likely cause of taps that seemed lost and then
+  applied together with the next one. A tap on nothing no longer redraws.
+* **Saving:** the run is written only when it changed (selecting a card or a page writes nothing).
+* **Card and ally engravings** are 1 bit copies (2 x 2 ordered pattern from the four tone art,
+  `d_` names in `data/art.txt`) drawn into the paper layer, so playing a card or placing an ally no
+  longer rebuilds picture strips. Foe strips, portraits and the full card view stay four tone.
+* **Per frame limits:** at most 6 picture reads and 2 new pictures a frame; the rest come in the
+  next frame. Memory is freed once a frame instead of after every picture. Together these keep one
+  frame short, the likely cause of the "timed out" stops.
+* **Timing:** the Device Test page shows frame count, the last and slowest frame and what the
+  slowest did, and save counts; Settings, Frame time: Shown prints each frame's time bottom left.
+* Test: `tests/input.py`; `tests/profile.py` times frames in the harness.
+
 ## 0.3.1
 
 * **Snail Squire engraving:** cut from the background of the Hedge Knight engraving (box 507, 395 to

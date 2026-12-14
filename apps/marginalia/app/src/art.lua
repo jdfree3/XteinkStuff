@@ -109,6 +109,17 @@ local function try_read(d)
   return nil, 'bad records'
 end
 
+-- per frame limits (0.3.2): a frame reads at most READS pictures from the data file and builds at
+-- most BUILDS new decoded pictures; the rest wait for the next frame, which U.draw asks for
+A.READS, A.BUILDS = 6, 2
+A.frame = { reads = 0, builds = 0, deferred = false, read_ms = 0, build_ms = 0 }
+function A.new_frame() A.frame = { reads = 0, builds = 0, deferred = false, read_ms = 0, build_ms = 0 } end
+local function may_read()
+  if A.frame.reads >= A.READS then A.frame.deferred = true return false end
+  A.frame.reads = A.frame.reads + 1
+  return true
+end
+
 local raw_cache, raw_order = {}, {}   -- small pictures (lane sprites, card pictures) stay decoded
 local RAW_KEEP = 32
 local failed = {}
@@ -120,6 +131,7 @@ function A.raw(name)
   local c = raw_cache[name]
   if c then return d[1], d[2], c end
   if A.status == 'no ctx.package' then return nil end
+  if A.status == 'ok' and not may_read() then return nil end
   local t0 = now()
   local s, why = try_read(d)
   if not s then
@@ -140,12 +152,29 @@ function A.raw(name)
   s = nil
   A.status = 'ok'
   A.last_ms = now() - t0
+  A.frame.read_ms = A.frame.read_ms + A.last_ms
   if d[1] * d[2] <= 9216 then
     raw_cache[name] = raw
     raw_order[#raw_order + 1] = name
     if #raw_order > RAW_KEEP then raw_cache[table.remove(raw_order, 1)] = nil end
   end
   return d[1], d[2], raw
+end
+
+-- a 1 bit copy (d_ names): w, h, bits (rows MSB left, 1 = black), for the paper layer; nil when it
+-- cannot be read now
+function A.bits1(name)
+  local d = IDX[name]
+  if not d or d[5] ~= 1 or not A.ok() or A.failed(name) then return nil end
+  if not may_read() then return nil end
+  local t0 = now()
+  local s = try_read(d)
+  if not s then A.close(); s = try_read(d) end
+  A.frame.read_ms = A.frame.read_ms + now() - t0
+  if not s then failed[name] = now(); return nil end
+  local bits = B.decode(s)
+  local bw = (d[1] + 7) // 8
+  return d[1], d[2], bits:sub(1, bw * d[2])
 end
 
 -- true when the picture data can be read (tried once with the hero portrait)
@@ -324,6 +353,9 @@ end
 function A.get(name)
   if cache[name] then return cache[name] end
   if A.failed(name) then return nil end
+  if A.frame.builds >= A.BUILDS then A.frame.deferred = true return nil end
+  A.frame.builds = A.frame.builds + 1
+  local t0 = now()
   pcall(function() ctx.budget:extend() end)
   local bytes
   if name == 'ramp8' then bytes = A.ramp_bmp(8)
@@ -331,9 +363,10 @@ function A.get(name)
   elseif name == 'ramp_jpg' then bytes = B.decode(AD.ramp_jpg)
   elseif name:sub(1, 2) == 'S|' then bytes = strip_bmp(name)
   else bytes = A.four_tone_bmp(name) end
+  if not bytes and A.frame.deferred then return nil end      -- waiting for its reads: next frame
   local im = bytes and decode(bytes)
   bytes = nil
-  pcall(function() require('layer').gc() end)
+  A.frame.build_ms = A.frame.build_ms + now() - t0
   if im then cache[name] = im else failed[name] = now() end
   return im
 end

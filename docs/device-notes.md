@@ -157,6 +157,16 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   `ctx.package:open_text` reader for every picture; the likely cause is that readers are limited or
   not freed by `close`. 0.2.2 keeps one reader open and seeks within it. Not yet confirmed.
 
+* **Marginalia 0.3.1 on the device (Dec 14 2026, Josh):** during a full run the app sometimes
+  stopped with a "timed out" message, and some taps seemed lost, then applied together with the next
+  tap. Likely causes, fixed in 0.3.2 and not yet confirmed: `on_input` saved the run and redrew on
+  **every** pointer event, including `down` and each streamed `move`; each card play rebuilt the
+  hand and ally pictures (strips built in Lua and decoded, about 0.5 s each on the device); and a
+  full garbage collection ran after every picture. Lesson: **handle only `up` (tap), `hold` and keys,
+  redraw only when something changed, and keep one frame under about a second.** PC harness time is
+  roughly 1/500 of device time for this Lua work (a 0.6 ms picture read in the harness was 273 ms
+  on the device). The Device Test page now shows frame times; Settings can show each frame's time.
+
 ## Icons
 
 * `app/icon.png` is packed into the package's icon slot as **1 bit, dark pixels black**, scaled to

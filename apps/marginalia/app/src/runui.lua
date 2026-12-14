@@ -622,7 +622,13 @@ function RU.save()
   if X.fight and X.fight.res then return end            -- never mid step; the turn's start is saved
   if X.phase == 'dead' or X.phase == 'won' then RU.forget() return end
   local ok, s = pcall(function() return require('ser').encode(X) end)
-  if ok and s then pcall(function() ctx.storage:write('run', s) end); RU.peeked = { where = RU.where(X), hp = X.hp, max = X.max } end
+  if not ok or not s then return end
+  -- most taps (selecting, reading) change nothing in the run: write only when it changed
+  if s == RU.last_written then K.U.saves_skipped = K.U.saves_skipped + 1 return end
+  pcall(function() ctx.storage:write('run', s) end)
+  RU.last_written = s
+  K.U.saves = K.U.saves + 1
+  RU.peeked = { where = RU.where(X), hp = X.hp, max = X.max }
 end
 -- what the title shows of the saved run (read once)
 RU.peeked = nil
@@ -633,7 +639,7 @@ function RU.peek()
   end
   return RU.peeked or nil
 end
-function RU.forget() pcall(function() ctx.storage:remove('run') end); RU.peeked = false end
+function RU.forget() pcall(function() ctx.storage:remove('run') end); RU.peeked = false; RU.last_written = nil end
 function RU.saved()
   local ok, d = pcall(function() return ctx.storage:read('run') end)
   if not ok or type(d) ~= 'string' or d == '' then return nil end

@@ -5,6 +5,8 @@
 Writes app/data/art.txt and app/src/artindex.lua (both generated; do not edit).
 
 Pictures are 2 bits a pixel (0 black, 1 and 2 greys, 3 white), rows padded to whole bytes, base64.
+Each handpic_ and ally_ picture also has a 1 bit copy d_NAME (1 = black, index entry ends in 1) for the
+paper layer.
 art.txt is a record file: every line is '|' plus exactly 400 characters, so xtpack keeps it as fixed
 length records (stride 402) and the game seeks straight to a picture's first line with
 ctx.package. After the '|' each line carries its record number in three marker characters that are
@@ -97,18 +99,42 @@ def collect():
     return pics
 
 
+def to1(im):
+    """Four tone L image -> 1 bit rows (MSB left, 1 = black) with a 2 x 2 ordered pattern: dark grey is
+    three dots in four, light grey one in four. These go straight into the paper layer (0.3.2), so the
+    card and ally engravings cost no picture of their own."""
+    im = im.convert('L')
+    w, h = im.size
+    px = im.load()
+    bw = (w + 7) // 8
+    raw = bytearray(bw * h)
+    pat = {1: ((1, 1), (1, 0)), 2: ((0, 0), (0, 1))}
+    for y in range(h):
+        for x in range(w):
+            t = min(3, int(round(px[x, y] / 85.0)))
+            black = t == 0 or (t in pat and pat[t][y % 2][x % 2])
+            if black:
+                raw[y * bw + x // 8] |= 0x80 >> (x % 8)
+    return w, h, bytes(raw)
+
+
+ONE_BIT = ('handpic_', 'ally_')
+
+
 def main():
     pics = collect()
     lines, idx = [], []
-    for name, im in pics:
-        w, h, raw = to2(im)
+    work = [(name, im, 2) for name, im in pics]
+    work += [('d_' + name, im, 1) for name, im in pics if name.startswith(ONE_BIT)]
+    for name, im, depth in work:
+        w, h, raw = to2(im) if depth == 2 else to1(im)
         b = base64.b64encode(raw).decode()
         n = (len(b) + DATA - 1) // DATA
         b = b.ljust(n * DATA, '.')
         first = len(lines)
         for i in range(n):
             lines.append('|' + mark(first + i) + b[i * DATA:(i + 1) * DATA])
-        idx.append("I['%s'] = { %d, %d, %d, %d }" % (name, w, h, first, n))
+        idx.append("I['%s'] = { %d, %d, %d, %d%s }" % (name, w, h, first, n, ', 1' if depth == 1 else ''))
     assert len(lines) < 8000
     for l in lines:
         assert len(l) == LINE + 1

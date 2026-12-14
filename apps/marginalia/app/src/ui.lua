@@ -173,8 +173,9 @@ end
 -- End Turn resolves one character at a time, U.cfg.delay ms apart (ctx:after), or one per tap
 -- when U.cfg.manual is set (Settings). A tap always goes on at once. Without a working ctx:after the
 -- game waits for taps (U.no_timer).
+local function clock_ms() local ok, t = pcall(function() return ctx.clock:millis() end); return ok and tonumber(t) or 0 end
 U.DELAYS = { 500, 1000, 1500, 2000, 3000, 5000 }
-U.cfg = { delay = 1500, manual = false }
+U.cfg = { delay = 1500, manual = false, timing = false }
 U.no_timer = false
 local function by_tap() return U.cfg.manual or U.no_timer end
 
@@ -185,9 +186,11 @@ function U.load_settings()
   local delay = tonumber(d:match('delay=(%d+)'))
   for _, v in ipairs(U.DELAYS) do if v == delay then U.cfg.delay = v end end
   U.cfg.manual = d:match('manual=1') ~= nil
+  U.cfg.timing = d:match('timing=1') ~= nil
 end
 local function save_settings()
-  pcall(function() ctx.storage:write('settings', 'delay=' .. U.cfg.delay .. '\nmanual=' .. (U.cfg.manual and 1 or 0) .. '\n') end)
+  pcall(function() ctx.storage:write('settings', 'delay=' .. U.cfg.delay .. '\nmanual=' .. (U.cfg.manual and 1 or 0)
+    .. '\ntiming=' .. (U.cfg.timing and 1 or 0) .. '\n') end)
 end
 local function secs(ms)
   local s = string.format('%g', ms / 1000)
@@ -207,7 +210,14 @@ local function advance()
 end
 U.advance = advance
 -- the run is saved after every input and every finished turn (never in the middle of the steps)
-function U.save() if S.screen == 'run' and S.run then RU.save() end end
+U.inputs, U.save_ms, U.saves, U.saves_skipped = 0, 0, 0, 0
+function U.save()
+  if S.screen == 'run' and S.run then
+    local t0 = clock_ms()
+    RU.save()
+    U.save_ms = clock_ms() - t0
+  end
+end
 
 function U.end_turn(keep)
   local F = S.fight
@@ -311,9 +321,9 @@ for i = 1, 8 do
   CARD_POS[i] = { 4 + c * 120, 510 + r * 148 }
 end
 
--- hand size cards drawn this frame; U.draw turns each row of them into one four tone picture of
--- their middle band (frames and vignettes, ally engravings), so the engravings cost one image a row
-local CARDROWS = {}
+-- card and ally engravings are 1 bit copies drawn into the paper layer (0.3.2): no picture of their
+-- own, so playing a card or placing an ally rebuilds nothing but the layer
+L.provider = function(name) if name:sub(1, 2) == 'd_' then return A.bits1(name) end end
 
 -- a hand size card (112 x 140) at x, y; a Revised card shows its revised numbers and a +
 local function hand_card(x, y, card, opts)
@@ -325,14 +335,14 @@ local function hand_card(x, y, card, opts)
   local nm = D.card_name(card)
   local nsize = L.width(nm, 18) > 94 and 16 or 18
   center(x + 4, 106, y + 24 + (nsize == 16 and 1 or 0), nm, nsize)
-  L.sprite('vig_' .. d.pic, x + 12, y + 50)
   -- the engraving for the card: by its own key first, then by its picture (allies 60 x 44 at x + 27,
-  -- spells and charms 84 x 42 at x + 14)
-  local hp = 'handpic_' .. (ART_KEY[d.ckey or d.pic] or d.ckey or d.pic)
-  if not A.has(hp) then hp = 'handpic_' .. (ART_KEY[d.pic] or d.pic) end
+  -- spells and charms 84 x 42 at x + 14); the line vignette when it cannot be read
+  local hp = 'd_handpic_' .. (ART_KEY[d.ckey or d.pic] or d.ckey or d.pic)
+  if not A.has(hp) then hp = 'd_handpic_' .. (ART_KEY[d.pic] or d.pic) end
   local ally = d.type == 'ally'
-  CARDROWS[#CARDROWS + 1] = { x = x, y = y, frame = frame, vig = 'vig_' .. d.pic, pic = A.has(hp) and hp or nil,
-                              dx = ally and 31 or 18, dy = ally and 0 or 1 }
+  if not (A.has(hp) and L.try_sprite(hp, x + (ally and 27 or 14), y + (ally and 47 or 48))) then
+    L.sprite('vig_' .. d.pic, x + 12, y + 50)
+  end
   local kw = icon_text_w(d.key, 20, true)
   icon_text(x + 4 + (106 - kw) // 2, ally and y + 92 or y + 108, d.key, 20, true)
   if ally then
@@ -902,34 +912,14 @@ local function draw_combat()
     end
   end
 
-  -- allies: engravings in strips 58 px high from y 256, one per run of lanes not split by an
-  -- open lane that shows the play prompt
-  local aok = A.ok()
-  for l = 1, 3 do local a = F.allies[l]; if a and not A.has(ally_art(a.key)) then aok = false end end
-  if aok then
-    local run, runs = nil, {}
-    local function close_run()
-      if run then runs[#runs + 1] = { A.strip_name(160 * (run.b - run.a + 1), 58, run.items), LANE_X[run.a] } end
-      run = nil
-    end
-    for l = 1, 3 do
-      local a = F.allies[l]
-      if a then
-        if not run then run = { a = l, items = {} } end
-        run.b = l
-        run.items[#run.items + 1] = { ally_art(a.key), LANE_X[l] - LANE_X[run.a] + 49, 0 }
-      elseif tg and tg[l] and (tkind == 'lane' or tkind == 'ally') then close_run() end
-    end
-    close_run()
-    for _, r in ipairs(runs) do if A.failed(r[1]) then aok = false end end
-    if aok then for _, r in ipairs(runs) do pic(r[1], r[2], 256) end end
-  end
+  -- allies: the engraving (1 bit, in the paper layer) at y 256, or the line drawing
   for l = 1, 3 do
     local a, x0 = F.allies[l], LANE_X[l]
     local lane = l
     if a then
       badge_row(x0, 226, 'sword', tostring(a.atk), ally_chips(a), 26)
-      if not aok then L.sprite('ally_' .. (D.PORTRAIT[a.key] or 'kit'), x0 + 49, 256) end
+      local an = 'd_' .. ally_art(a.key)
+      if not (A.has(an) and L.try_sprite(an, x0 + 49, 256)) then L.sprite('ally_' .. (D.PORTRAIT[a.key] or 'kit'), x0 + 49, 256) end
       local t = fxs['ally' .. l]
       local wd, ws = nil, 20
       if t then wd, ws = fx_words(t, 156) end
@@ -1119,7 +1109,7 @@ local function draw_test()
   pic('escargot_head72', 16, y + 24)
   rich(104, y + 28, 'Count the distinct greys in each ramp and photograph this page.', 18, 360, nil, 20)
   y = y + 106
-  for _, s in ipairs({ 16, 18, 20, 25, 32 }) do
+  for _, s in ipairs({ 16, 18, 20, 25 }) do
     text(16, y, s .. ' px: ' .. (s >= 25 and 'Paladin, Guard. Ward 4.' or 'Paladin, Guard. First Word: Ward 4.'), s)
     y = y + L.lh(s) + 4
   end
@@ -1136,7 +1126,11 @@ local function draw_test()
   text(16, y, 'Picture data: ' .. A.status .. ', ' .. sk .. ', last read ' .. A.last_ms .. ' ms', 18); y = y + 22
   text(16, y, 'Failed reads: ' .. A.fails .. (A.err and (', last: ' .. A.err) or ''), 18); y = y + 22
   text(16, y, 'Timer: ' .. (U.no_timer and 'none, taps step the turn' or 'ctx:after') .. '. Steps: '
-    .. (U.cfg.manual and 'by tap' or secs(U.cfg.delay)), 18)
+    .. (U.cfg.manual and 'by tap' or secs(U.cfg.delay)), 18); y = y + 22
+  local P = U.perf
+  text(16, y, 'Frames ' .. P.frames .. ', last ' .. P.last .. ' ms, slowest ' .. P.worst .. ' ms, over 1 s: ' .. P.slow, 18); y = y + 22
+  y = y + rich(16, y, 'Slowest: ' .. (P.what ~= '' and P.what or 'none yet'), 18, 448, nil, 20)
+  text(16, y, 'Inputs ' .. U.inputs .. ', last save ' .. U.save_ms .. ' ms, saves written ' .. U.saves .. ', skipped ' .. U.saves_skipped, 18)
   button(30, 742, 200, 48, 'Gallery', function() S.screen = 'gallery'; S.gpage = S.gpage or 1 end)
   button(250, 742, 200, 48, 'Back', function() S.screen = 'title' end)
 end
@@ -1170,6 +1164,10 @@ local function draw_settings()
   y = y + rich(30, y, 'Now: ' .. (auto and ('each step stays ' .. secs(U.cfg.delay) .. ', then the next one comes.') or 'each step waits for a tap.'), 18, 420, nil, 21)
   y = y + rich(30, y + 6, 'A tap always moves on at once. Choosing a time also turns Automatic on.', 18, 420, nil, 21)
   if U.no_timer then rich(30, y + 18, 'This reader gave the game no timer, so steps wait for a tap.', 18, 420, nil, 21) end
+  text(30, 590, 'Frame time', 20, { bold = true })
+  text(30, 614, 'Shows how long each screen took to draw, bottom left.', 18)
+  choice(30, 644, 200, 50, 'Hidden', function() U.cfg.timing = false; save_settings() end, not U.cfg.timing)
+  choice(250, 644, 200, 50, 'Shown', function() U.cfg.timing = true; save_settings() end, U.cfg.timing)
   button(90, 720, 300, 50, (S.from == 'combat' or S.from == 'run') and 'Back' or 'Back', function()
     S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title')
   end, true)
@@ -1250,34 +1248,13 @@ end
 ------------------------------------------------------------------ frame
 -- one picture per row of hand size cards that holds an engraving: card frame rows y + 47 .. y + 90
 -- (between the name and the keywords) with each card's vignette or engraving laid on top
-local function card_strips()
-  if #CARDROWS == 0 or not A.ok() then return end
-  local rows, order = {}, {}
-  for _, c in ipairs(CARDROWS) do
-    local r = rows[c.y]
-    if not r then r = {}; rows[c.y] = r; order[#order + 1] = c.y end
-    r[#r + 1] = c
-  end
-  for _, y in ipairs(order) do
-    local any = false
-    for _, c in ipairs(rows[y]) do if c.pic then any = true end end
-    if any then
-      -- the picture spans only the cards of the row, so nothing beside them is covered
-      local x0, x1 = 9999, 0
-      for _, c in ipairs(rows[y]) do x0 = math.min(x0, c.x - 4); x1 = math.max(x1, c.x + 112) end
-      local items = {}
-      for _, c in ipairs(rows[y]) do
-        local over = c.pic and { { c.pic, c.dx, c.dy } } or { { '1:' .. c.vig, 16, 3 } }
-        items[#items + 1] = { '1:' .. c.frame, c.x - 4 - x0, 0, 51, 44, over }
-      end
-      local nm = A.strip_name(x1 - x0, 44, items)
-      if not A.failed(nm) then pic(nm, x0, y + 47) end
-    end
-  end
-end
-
+-- frame timing (0.3.2): the last frame and the slowest, with what it did, for the Device Test page
+U.perf = { last = 0, worst = 0, what = '', frames = 0, slow = 0 }
 function U.draw(gg)
-  HITS, VEC, PICS, CARDROWS = {}, {}, {}, {}
+  local t0 = clock_ms()
+  HITS, VEC, PICS = {}, {}, {}
+  A.new_frame()
+  L.built = false
   L.begin()
   if S.screen == 'title' then draw_title()
   elseif S.screen == 'encounters' then draw_encounters()
@@ -1287,7 +1264,6 @@ function U.draw(gg)
   elseif S.screen == 'settings' then draw_settings()
   elseif S.screen == 'run' then if not RU.draw() then draw_combat() end
   else S.screen = 'title'; draw_title() end
-  card_strips()
   local names = {}
   for _, p in ipairs(PICS) do names[#names + 1] = p[1] end
   A.keep(names)
@@ -1296,10 +1272,24 @@ function U.draw(gg)
   for _, p in ipairs(PICS) do
     if not A.draw(gg, p[1], p[2], p[3]) then missed = true end
   end
-  -- a picture that could not be built: draw the frame again, now with the 1 bit fallbacks
-  if missed then pcall(function() ctx:invalidate() end) end
+  -- a picture that could not be built (or had to wait for this frame's limits): draw again
+  if missed or A.frame.deferred then pcall(function() ctx:invalidate() end) end
   for _, f in ipairs(VEC) do f(gg) end
   if S.screen == 'combat' or S.screen == 'run' then arm() end
+  -- free memory once a frame, and only after building something
+  if L.built or A.frame.builds > 0 then L.gc() end
+  local P = U.perf
+  local dt = clock_ms() - t0
+  P.last, P.frames = dt, P.frames + 1
+  if dt >= 1000 then P.slow = P.slow + 1 end
+  if dt >= P.worst then
+    P.worst = dt
+    P.what = (S.screen == 'run' and S.run and S.run.phase or S.screen) .. ': layer ' .. (L.built and (L.last_ms .. ' ms') or 'kept') ..
+      ', reads ' .. A.frame.reads .. ' (' .. A.frame.read_ms .. ' ms), pictures built ' .. A.frame.builds .. ' (' .. A.frame.build_ms .. ' ms)'
+  end
+  if U.cfg.timing then
+    pcall(function() gg:text(4, 784, dt .. ' ms', { font = ctx.fonts.small }) end)
+  end
   return #VEC
 end
 
@@ -1344,7 +1334,7 @@ function U.back()
 end
 
 U.HITS = function() return HITS end
-RU.init({ S = S, L = L, V = V, A = A, text = text, center = center, rich = rich, button = button, hit = hit, pic = pic, art_ok = art_ok,
+RU.init({ U = U, S = S, L = L, V = V, A = A, text = text, center = center, rich = rich, button = button, hit = hit, pic = pic, art_ok = art_ok,
   vec = vec, hand_card = hand_card, draw_card_view = draw_card_view, card_notes = card_notes, clock = U.clock })
 U.RU = RU
 return U

@@ -69,10 +69,20 @@ end
 
 ------------------------------------------------------------------ sprites
 local sprites = {}
+-- L.provider(name) -> w, h, bits for sprites not in spritedata (the 1 bit engravings in the data
+-- section, d_ names); set by ui.lua
+L.provider = nil
 local function sprite(name)
   local s = sprites[name]
   if s then return s end
   local d = SD[name]
+  if not d and L.provider then
+    local w, h, bits = L.provider(name)
+    if not bits then return nil end
+    s = { w = w, h = h, bw = (w + 7) // 8, bits = bits }
+    sprites[name] = s
+    return s
+  end
   if not d then return nil end          -- a missing sprite draws nothing rather than stopping the game
   s = { w = d[1], h = d[2], bw = (d[1] + 7) // 8, bits = B.unzero(B.decode(d[3])) }
   if #s.bits <= 6000 then sprites[name] = s end   -- big ones (title frame, full cards) are decoded per build
@@ -115,6 +125,16 @@ function L.text(x, y, s, size, opts)
     pen = pen + adv + (bold and 1 or 0)
   end
   return pen - x
+end
+
+-- true when the sprite exists and was drawn (a d_ engraving may not be readable this frame)
+function L.try_sprite(name, x, y)
+  local s = sprite(name)
+  if not s then return false end
+  x, y = math.floor(x), math.floor(y)
+  key('s' .. name .. ',' .. x .. ',' .. y)
+  q({ x = x, y = y, h = s.h, bw = s.bw, bits = s.bits, off = 0 })
+  return true
 end
 
 function L.sprite(name, x, y)
@@ -296,7 +316,7 @@ function L.flush(gg)
     local bytes = L.compose()
     local ok, im = pcall(function() return ctx.image:decode(bytes) end)
     bytes = nil
-    L.gc()
+    L.built = true                           -- U.draw frees memory once at the end of the frame
     L.last_ms = now() - t0
     L.builds = L.builds + 1
     if ok and im then
