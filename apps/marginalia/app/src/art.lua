@@ -1,5 +1,5 @@
 -- Four tone pictures (black, two greys, white) built into 8 bit paletted BMPs on the device.
--- The pixels live in the package data section (data/art.txt, packed by tools/pack_art.py) and are
+-- The pixels live in the package data section (data/art1.txt and art2.txt, packed by tools/pack_art.py) and are
 -- read with ctx.package when a picture is first needed. At most 8 decoded images may be alive, so
 -- lane sprites are composited into strips (one image for all the foes, one per run of allies).
 local B = require('b64')
@@ -55,18 +55,20 @@ end
 -- retried once with a fresh reader and never turns the art off for good: A.ok() stays true until
 -- 12 reads in a row have failed.
 A.fails, A.streak, A.err = 0, 0, nil
-local reader = nil
+-- one reader per art file (each file stays under 1 MiB: a 1.06 MB art.txt showed no pictures at all
+-- on the device in 0.4.0, Dec 14 2026)
+local readers = {}
 
-local function open_art()
+local function open_art(f)
   local P = ctx and ctx.package
   if not P then return nil, 'no ctx.package' end
-  local ok, r = pcall(function() return P:open_text(IDX._file, { max_line_bytes = 512 }) end)
+  local ok, r = pcall(function() return P:open_text(IDX._files[f], { max_line_bytes = 512 }) end)
   if ok and r ~= nil and type(r) ~= 'string' then return r end
-  return nil, 'open failed: ' .. tostring(r)
+  return nil, 'open ' .. tostring(IDX._files[f]) .. ' failed: ' .. tostring(r)
 end
 
 local function close(r) pcall(function() r:close() end) end
-function A.close() if reader then close(reader); reader = nil end end
+function A.close() for f, r in pairs(readers) do close(r); readers[f] = nil end end
 
 -- n lines that must carry the markers of records first .. first + n - 1
 local function read_records(r, first, n)
@@ -80,12 +82,13 @@ local function read_records(r, first, n)
 end
 
 local function try_read(d)
-  if not reader then
-    local r, why = open_art()
+  local f = d[6] or 1
+  if not readers[f] then
+    local r, why = open_art(f)
     if not r then return nil, why end
-    reader = r
+    readers[f] = r
   end
-  local r = reader
+  local r = readers[f]
   if A.seek ~= false then
     if pcall(function() r:seek(d[3] * IDX._stride) end) then
       local s = read_records(r, d[3], d[4])
@@ -96,7 +99,7 @@ local function try_read(d)
   if A.seek == false then
     -- no seeking: read from the top with a fresh reader (slow for late pictures, but it works)
     A.close()
-    local r2, why = open_art()
+    local r2, why = open_art(f)
     if not r2 then return nil, why end
     for _ = 1, d[3] do
       local ok, l = pcall(function() return r2:read_line() end)

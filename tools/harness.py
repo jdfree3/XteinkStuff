@@ -85,6 +85,8 @@ class Harness:
         blob = self.data.get(name)
         if blob is None:
             return None
+        if len(blob) >= 1024 * 1024:            # the device read nothing from a 1.06 MB file (Dec 14 2026)
+            return None
         self.opens += 1
         if self.max_opens is not None and self.opens > self.max_opens:
             return None

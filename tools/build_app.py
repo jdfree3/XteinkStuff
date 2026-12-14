@@ -89,6 +89,12 @@ def main():
     print('index.lua %d B of %d (%.0f%%)' % (n, CODE_LIMIT, 100.0 * n / CODE_LIMIT))
     if n > CODE_LIMIT:
         raise SystemExit('index.lua is over the 512 KB code section: move text into data/ or trim')
+    # Marginalia 0.4.0 (Dec 14 2026): a 1.06 MB data file showed nothing on the device; 972 KB worked
+    ddir = os.path.join(build, 'data')
+    if os.path.isdir(ddir):
+        for f in sorted(os.listdir(ddir)):
+            if os.path.getsize(os.path.join(ddir, f)) >= 1024 * 1024:
+                raise SystemExit('data/%s is 1 MiB or more: the device read nothing from such a file; split it' % f)
     compiled = True
     for f in sorted(os.listdir(build)):
         if f.endswith('.lua'):

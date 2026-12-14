@@ -10,6 +10,15 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.4.1 (no art on the device in 0.4.0)
+
+* The four new hero portraits took `data/art.txt` from 972 KB to 1.06 MB, past 1 MiB, and the device
+  then showed no engravings at all. `tools/pack_art.py` now splits the pictures over `data/art1.txt`
+  (627 KB) and `data/art2.txt` (433 KB); a picture never spans two files and record numbers start at 0
+  in each. The index entry is { w, h, first record, records, bits, file } and the game keeps one
+  reader per file. `tools/build_app.py` refuses a data file of 1 MiB or more and the harness reads
+  nothing from one, as the device did.
+
 ## 0.4.0 (milestone 3, second part: five heroes and five inks)
 
 * **Heroes:** Begin a Run opens hero select (all five heroes shown, unlocks come with milestone 4),

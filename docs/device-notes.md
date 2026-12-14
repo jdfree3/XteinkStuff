@@ -106,6 +106,10 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 
 ## Size limits
 
+* **Data files: keep each under 1 MiB.** Marginalia 0.4.0 (Dec 14 2026, Josh): `data/art.txt` grew from
+  972 KB (worked) to 1.06 MB and no picture from it showed at all. 0.4.1 splits it into two files of
+  627 KB and 433 KB; to be confirmed on the device. `tools/build_app.py` refuses a data file of 1 MiB
+  or more.
 * **Code section: 512 KB** (512 x 1024 = 524,288 bytes of `index.lua` after bundling). `xtpack.py`
   refuses bigger. Move text and tables to `data/` when it gets close. Rim Runner's `prebuild.py`
   moves its long story strings (about 62 KB) into `data/eptext.txt`, cut into lines of at most
