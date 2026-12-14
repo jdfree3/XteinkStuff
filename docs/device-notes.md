@@ -113,7 +113,13 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * **Marginalia 0.4.1 (Dec 14 2026, Josh's photo):** after the split, the 1 bit `d_` hero heads (read
   from both art files, drawn into the paper layer) showed on hero select, so the split brought the
   reads back; the 196 x 274 four tone portrait (an 8 bit BMP of about 54 KB) still did not show.
-  0.4.2 draws a 1 bit copy in the paper layer instead. Cause of the four tone failure not known.
+  0.4.2 draws a 1 bit copy in the paper layer instead.
+* **Marginalia 0.4.2 (Dec 14 2026, Josh's photos):** the hero plate head (four tone, art1.txt) was
+  blank from the first fight, and after a few fights the foe engravings and the Candle scene fell back
+  to the vector sprites, while card art from the other files kept showing. **Likely limit: two data
+  readers open at once** (here art1.txt, art2.txt and sprites.txt were all kept open; whichever opened
+  third failed). 0.4.3 goes back to one art reader plus the sprites reader, as 0.3.4. The harness
+  models the limit (`max_live = 2`). To be confirmed.
 * **Code section: 512 KB** (512 x 1024 = 524,288 bytes of `index.lua` after bundling). `xtpack.py`
   refuses bigger. Move text and tables to `data/` when it gets close. Rim Runner's `prebuild.py`
   moves its long story strings (about 62 KB) into `data/eptext.txt`, cut into lines of at most

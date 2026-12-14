@@ -61,6 +61,7 @@ class Harness:
         g.pyopen = self._open_text
         self.data = self._load_data(build_dir)
         self.no_seek = False                    # True: emulate a package whose seek does nothing
+        self.live_readers, self.max_live, self.refused_live = 0, 2, 0
         self.max_opens = None                   # a number: open_text fails after that many opens (a leaking reader)
         self.opens = 0
         self.read_fail = False                  # True: every read_line fails (a reader gone bad)
@@ -90,7 +91,13 @@ class Harness:
         self.opens += 1
         if self.max_opens is not None and self.opens > self.max_opens:
             return None
-        st = {'pos': 0}
+        # Marginalia 0.4.1 and 0.4.2 (Dec 14 2026): with two art files and the sprites file open, the
+        # pictures of one art file went missing; model a limit of two open readers
+        if self.live_readers >= self.max_live:
+            self.refused_live += 1
+            return None
+        self.live_readers += 1
+        st = {'pos': 0, 'open': True}
         h = self
 
         def read_line(_self=None):
@@ -104,7 +111,12 @@ class Harness:
         def seek(_self, off):
             if not h.no_seek: st['pos'] = int(off)
             return True
-        return self.L.table(read_line=read_line, seek=seek, close=lambda *a: True)
+        def close(*a):
+            if st['open']:
+                st['open'] = False
+                h.live_readers -= 1
+            return True
+        return self.L.table(read_line=read_line, seek=seek, close=close)
 
     def run_timers(self, limit=200):
         """Fire the pending ctx:after callbacks (and any they schedule), oldest first."""

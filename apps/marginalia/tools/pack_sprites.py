@@ -29,6 +29,7 @@ def main():
     sprites = load(os.path.join(ROOT, 'art', 'gen', 'spritedata.lua'))
     names = {s[0] for s in sprites}
     sprites += [s for s in load(os.path.join(ROOT, 'art', 'gen', 'bossdata.lua')) if s[0] not in names]
+    sprites += load(os.path.join(ROOT, 'art', 'gen', 'onebit.lua'))       # d_ copies from pack_art.py
     recs, idx = [], []
     for name, w, h, d in sprites:
         first = len(recs)

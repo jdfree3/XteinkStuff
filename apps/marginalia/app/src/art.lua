@@ -195,7 +195,9 @@ function A.ok()
   return A.status == 'ok'
 end
 
-function A.has(name) return IDX[name] ~= nil end
+-- d_ names (1 bit copies) live in data/sprites.txt with the paper layer sprites since 0.4.3
+local SPR = require('spriteindex')
+function A.has(name) return IDX[name] ~= nil or (name:sub(1, 2) == 'd_' and SPR[name] ~= nil) end
 function A.size(name) local d = IDX[name]; if d then return d[1], d[2] end end
 
 ------------------------------------------------------------------ building BMPs

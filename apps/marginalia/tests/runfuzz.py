@@ -57,4 +57,7 @@ for i in range(steps):
     else: h.tap(rnd.randrange(480), rnd.randrange(800))
 print('steps %d max draw commands %d max pictures %d runs %d cleared %d died %d resumes %d' % (steps, maxops, maxpics, runs, clears, deaths, loads))
 print('pages', phases)
+art = h.L.eval("(function() local A = __TEST.api.A; local L = __TEST.api.L; return A.status .. ' fails ' .. A.fails .. ' layer read fails ' .. tostring(L.read_fail) end)()")
+print('art', art, 'readers refused', h.refused_live)
+if h.refused_live or 'ok' not in art: print('FAILED art reads'); sys.exit(1)
 if maxops > 900 or maxpics > 6: print('FAILED limits'); sys.exit(1)

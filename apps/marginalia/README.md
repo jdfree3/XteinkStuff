@@ -10,6 +10,19 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.4.3 (engravings gave out after a few fights in 0.4.2)
+
+* On the device the four tone engravings (hero plate, foes, Candle) went missing after a few fights
+  while the 1 bit card art stayed. Likely cause: the game can keep only two data readers open, and
+  0.4.1 and 0.4.2 used three (two art files plus sprites). The PC harness now refuses a third open
+  reader, and run on the 0.4.2 build it reports 19 refused opens; on 0.4.3, none.
+* Back to one art file: `data/art.txt` holds only the four tone pictures (894 KB, under the 972 KB
+  known to work). The 1 bit `d_` copies (card art, ally faces, ink symbols, hero heads and portraits)
+  are written by `tools/pack_art.py` to `art/gen/onebit.lua` and packed into `data/sprites.txt` by
+  `tools/pack_sprites.py` (279 KB). Four tone copies nothing drew (hand pictures, small ink symbols,
+  the 196 portraits) are gone. Data section 1.17 MB, below 0.3.4.
+* `tests/runfuzz.py` fails if any art read failed or a reader was refused.
+
 ## 0.4.2 (hero portraits missing on hero select in 0.4.1)
 
 * On the device the 1 bit hero heads showed on hero select but the large four tone portrait did not.
