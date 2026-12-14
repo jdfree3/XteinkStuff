@@ -167,6 +167,18 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   roughly 1/500 of device time for this Lua work (a 0.6 ms picture read in the harness was 273 ms
   on the device). The Device Test page now shows frame times; Settings can show each frame's time.
 
+* **Marginalia 0.3.3 Device Test (Dec 14 2026, Josh's photo):** one combat frame took **15.6 s** in
+  the paper layer alone (normal frames about 0.4 to 0.5 s), picture reads were only **8 ms**, and the
+  run save 39 ms. Likely cause: the Lua heap (about 1 MB) nearly full, so allocations force repeated
+  collections. In the PC harness the compiled app took about 1.1 MB (64 bit Lua), a third of it the
+  generated sprite module. 0.3.4 moves all sprites into the data section (`data/sprites.txt`, read
+  when first drawn, kept in a 96 KB cache), bringing the code from 410 KB to 245 KB.
+* **A redraw asked for inside `on_draw` is dropped** (seen twice: 0.2.0 fallbacks appeared only after
+  the next tap; 0.3.2 title medallion symbols stayed missing). Ask from a timer instead:
+  `ctx:after(40, function() ctx:invalidate() end)`.
+* **Answer `true` to every pointer event.** 0.3.2 returned false for `down` and `move`; on the device a
+  menu tap then needed a second tap. (Likely the host treats a refused `down` as not ours.)
+
 ## Icons
 
 * `app/icon.png` is packed into the package's icon slot as **1 bit, dark pixels black**, scaled to

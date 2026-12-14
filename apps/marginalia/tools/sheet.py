@@ -16,7 +16,7 @@ def load(path):
         out[name]=im
     return out
 if __name__=='__main__':
-    S=load('app/src/spritedata.lua'); pat=sys.argv[2] if len(sys.argv)>2 else ''
+    S=load('art/gen/spritedata.lua'); pat=sys.argv[2] if len(sys.argv)>2 else ''
     W=int(sys.argv[3]) if len(sys.argv)>3 else 620
     sel=[(n,im) for n,im in S.items() if re.search(pat,n)]
     x=y=rowh=0; placed=[]

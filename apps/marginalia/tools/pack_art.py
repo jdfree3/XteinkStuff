@@ -22,7 +22,7 @@ Sources:
   allies   art/prepped/ally_NAME.png (62 x 58) and cardview_NAME.png (136 square, the full card view);
            card_NAME.png (92 square) is left out: nothing draws it yet
   icons    art/prepped/icon24/36/48/96_NAME.png
-  tokens   the 1 bit sprites foe_snail_squire and ally_sapling from src/spritedata.lua, so the lane
+  tokens   the 1 bit sprites foe_snail_squire and ally_sapling from art/gen/spritedata.lua, so the lane
            strips can hold them (stored as lane_snail_squire, ally_sapling); the Kit has its engraving
 """
 import base64, os, re, sys
@@ -59,8 +59,8 @@ def to2(im):
 
 
 def sprite_1bit(name):
-    """Decode a 1 bit sprite from src/spritedata.lua into an L image."""
-    s = open(os.path.join(ROOT, 'app', 'src', 'spritedata.lua')).read()
+    """Decode a 1 bit sprite from art/gen/spritedata.lua into an L image."""
+    s = open(os.path.join(ROOT, 'art', 'gen', 'spritedata.lua')).read()
     m = re.search(r"S\['%s'\] = \{ (\d+), (\d+), '([^']*)' \}" % re.escape(name), s)
     w, h, b64 = int(m.group(1)), int(m.group(2)), m.group(3)
     z = base64.b64decode(b64)
@@ -118,7 +118,7 @@ def to1(im):
     return w, h, bytes(raw)
 
 
-ONE_BIT = ('handpic_', 'ally_')
+ONE_BIT = ('handpic_', 'ally_', 'fallen_', 'icon18_', 'icon26_', 'icon36_')
 
 
 def main():

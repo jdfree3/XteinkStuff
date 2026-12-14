@@ -2,7 +2,7 @@
 
     python3 apps/marginalia/tools/make_sprites.py      (needs playwright with chromium, pillow)
 
-Writes app/src/spritedata.lua and app/src/artdata.lua (the device test ramp; four tone pictures are
+Writes art/gen/spritedata.lua (packed into data/sprites.txt by tools/pack_sprites.py) and app/src/artdata.lua (the device test ramp; four tone pictures are
 packed by tools/pack_art.py into app/data/art.txt). --only NAME,NAME re-renders just those sprites. Both are generated: edit this script and
 the art in tools/ instead. Sprites are SVG rendered in Chromium with crisp edges at their exact
 display size, thresholded to 1 bit, stored row by row (MSB left) with runs of zero bytes packed
@@ -198,7 +198,7 @@ def pack_bits(im):
 
 def render(only=None):
     """Render the sprites; with only (a list of names) re-render just those and patch them into the
-    existing spritedata.lua, leaving every other sprite as it is."""
+    existing art/gen/spritedata.lua, leaving every other sprite as it is."""
     from playwright.sync_api import sync_playwright
     global SPR
     if only:
@@ -222,7 +222,7 @@ def render(only=None):
             lines.append("S['%s'] = { %d, %d, '%s' }" % (name, im.width, im.height, b64))
         b.close()
     lines.append('return S')
-    out = os.path.join(ROOT, 'app', 'src', 'spritedata.lua')
+    out = os.path.join(ROOT, 'art', 'gen', 'spritedata.lua')
     if only:
         old = open(out).read().split('\n')
         new = {l.split("'")[1]: l for l in lines if l.startswith("S['")}

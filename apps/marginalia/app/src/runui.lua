@@ -17,7 +17,7 @@ local ROMAN = { 'I', 'II', 'III' }
 function RU.where(X)
   local f = X.floor or 0
   if f == 0 then return ROMAN[X.volume or 1] end
-  if f > Run.FLOORS then return ROMAN[X.volume or 1] .. ' · B' end
+  if f > Run.floors(X) then return ROMAN[X.volume or 1] .. ' · B' end
   return ROMAN[X.volume or 1] .. ' · ' .. f
 end
 
@@ -70,10 +70,42 @@ local function row(y, h, s, btn, fn, strong, size)
 end
 
 ------------------------------------------------------------------ the map
+-- the map shows 8 floors at a time; MB is the lowest floor shown (set each frame by draw_map)
+local MB = 1
+local VIS = 8
 local function node_pos(X, id)
   if id == 'boss' then return 240, 122 end
   local n = X.map.nodes[id]
-  return n.x, n.y
+  return n.x, n.y + (MB - 1) * 68
+end
+local function shown(X, id)
+  if id == 'boss' then return MB + VIS - 1 >= Run.floors(X) end
+  local f = X.map.nodes[id].f
+  return f >= MB and f < MB + VIS
+end
+-- the lowest floor shown: the window follows you (your floor at the bottom, the next ones above it)
+-- and S.mscroll moves it by whole floors to look ahead or back
+local function map_base(X)
+  local n = Run.floors(X)
+  local cur = (X.at and X.at ~= 'boss' and X.map.nodes[X.at]) and X.map.nodes[X.at].f or 1
+  local b = math.max(1, math.min(cur, n - VIS + 1))
+  return math.max(1, math.min(b + (S.mscroll or 0), n - VIS + 1))
+end
+-- where a page is on screen now (for tests), or nil when it is scrolled out of view
+function RU.node_screen(id)
+  local X = S.run
+  MB = map_base(X)
+  if not shown(X, id) then return nil end
+  return node_pos(X, id)
+end
+function RU.scroll_map(d)
+  local X = S.run
+  if not (X and X.phase == 'map') then return false end
+  local before = map_base(X)
+  S.mscroll = (S.mscroll or 0) + d
+  local after = map_base(X)
+  S.mscroll = S.mscroll - (before + d - after)     -- do not run past either end
+  return after ~= before
 end
 
 -- a path drawn like a quill trail: it leaves a page heading up and arrives heading up (a soft S on
@@ -107,39 +139,52 @@ local function draw_map(X)
   local path = X.path or {}
   local onpath = {}
   for i, id in ipairs(path) do onpath[id] = i end
+  local nf = Run.floors(X)
+  MB = map_base(X)
+  local top = MB + VIS - 1 >= nf
   -- the boss at the top, from the start
   local boss = D.BOSS[X.boss]
   if K.art_ok('lane_' .. X.boss) then K.pic('lane_' .. X.boss, 192, 74)
   elseif L.has_sprite('boss_' .. X.boss) then L.sprite('boss_' .. X.boss, 192, 74) end
   K.rich(300, 100, '*' .. boss.name .. '*, ' .. boss.hp .. ' health' .. (boss.note and (', ' .. boss.note) or ''), 18, 170, nil, 21)
-  -- paths, then nodes
+  if not top then K.text(8, 76, (nf - (MB + VIS - 1)) .. ' more ' .. ((nf - (MB + VIS - 1)) == 1 and 'floor' or 'floors') .. ' above', 18) end
+  -- paths, then nodes; a path to a floor out of view is a short trail toward the edge
   local edges = {}
   for _, id in ipairs(X.map.order) do
     local n = X.map.nodes[id]
     for _, nx in ipairs(n.next) do edges[#edges + 1] = { id, nx } end
-    if n.f == Run.FLOORS then edges[#edges + 1] = { id, 'boss' } end
+    if n.f == nf then edges[#edges + 1] = { id, 'boss' } end
   end
   K.vec(function(gg)
     for _, e in ipairs(edges) do
+      local a, b = shown(X, e[1]), shown(X, e[2])
       local x1, y1 = node_pos(X, e[1])
       local x2, y2 = node_pos(X, e[2])
       local walked = onpath[e[1]] and onpath[e[2]] and onpath[e[2]] == onpath[e[1]] + 1
       local sd = (type(e[1]) == 'number' and e[1] or 0) * 7 + (type(e[2]) == 'number' and e[2] or 3)
-      trail(gg, x1, y1, 21, x2, y2, e[2] == 'boss' and 52 or 21, walked and 3 or 1, sd)
+      if a and b then
+        trail(gg, x1, y1, 21, x2, y2, e[2] == 'boss' and 52 or 21, walked and 3 or 1, sd)
+      elseif a then gg:line(x1, y1 - 21, x1 + (x2 - x1) * 0.25, y1 - 40, { line_width = walked and 3 or 1 })
+      elseif b then gg:line(x2, y2 + 21, x2 + (x1 - x2) * 0.25, y2 + 40, { line_width = walked and 3 or 1 }) end
     end
   end)
-  for f = 1, Run.FLOORS do K.text(8, 668 - (f - 1) * 68 - 10, tostring(f), 18) end
+  for f = MB, math.min(nf, MB + VIS - 1) do K.text(8, 668 - (f - MB) * 68 - 10, tostring(f), 18) end
+  -- look ahead and back, by four floors (a swipe does the same)
+  if not top then K.button(6, 104, 52, 36, 'Up', function() RU.scroll_map(4) end, false, 18) end
+  if MB > 1 then K.button(64, 104, 52, 36, 'Down', function() RU.scroll_map(-4) end, false, 18) end
   for _, id in ipairs(X.map.order) do
     local n = X.map.nodes[id]
-    if reach[id] then L.sprite('node_ring', n.x - 27, n.y - 27) end
-    L.sprite('node_' .. n.t, n.x - 20, n.y - 20)
+    if not shown(X, id) then goto continue end
+    local x, y = node_pos(X, id)
+    if reach[id] then L.sprite('node_ring', x - 27, y - 27) end
+    L.sprite('node_' .. n.t, x - 20, y - 20)
     local nid = id
-    local x, y = n.x, n.y
     if onpath[id] then K.vec(function(gg) gg:circle(x, y, 21, { line_width = 3 }) end) end
     if S.msel == id then K.vec(function(gg) gg:circle(x, y, 26, { line_width = 3 }); gg:circle(x, y, 30, { line_width = 1 }) end) end
     K.hit(x - 30, y - 30, 60, 60, function()
       if reach[nid] and S.msel == nid then S.msel = nil; RU.enter(X, nid) else S.msel = nid end
     end, function() S.msel = nid end)
+    ::continue::
   end
   if reach.boss then
     K.vec(function(gg) gg:circle(240, 122, 56, { line_width = 2 }) end)
@@ -174,6 +219,7 @@ local function draw_map(X)
 end
 
 function RU.enter(X, id)
+  S.mscroll = 0
   if Run.enter(X, id) then
     X.path = X.path or {}
     X.path[#X.path + 1] = id

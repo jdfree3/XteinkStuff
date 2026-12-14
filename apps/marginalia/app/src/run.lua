@@ -6,8 +6,11 @@ local R = require('rng')
 local C = require('combat')
 local Run = {}
 
-local FLOORS, COLS = 8, 4
-Run.FLOORS = FLOORS
+-- floors before the boss: 10, 12 and 14 by Volume (0.3.4; saves from before keep their 8)
+local COLS = 4
+Run.FLOORS_BY_VOL = { 10, 12, 14 }
+local function floors(X) return (X.map and X.map.floors) or 8 end
+Run.floors = floors
 
 ------------------------------------------------------------------ helpers
 local function rint(X, lo, hi) return R.int(X.rng, lo, hi) end
@@ -38,7 +41,7 @@ local function crosses(edges, a, b)
   return false
 end
 
-local function gen_paths(X)
+local function gen_paths(X, FLOORS)
   local nodes, edges = {}, {}
   for f = 1, FLOORS - 1 do edges[f] = {} end
   local starts = { 0, 1, 2, 3 }
@@ -68,7 +71,7 @@ local function all_paths(map)
   local function walk(id, acc)
     acc[#acc + 1] = map.nodes[id].t
     local n = map.nodes[id]
-    if n.f == FLOORS then out[#out + 1] = table.concat(acc)
+    if n.f == map.floors then out[#out + 1] = table.concat(acc)
     else for _, nx in ipairs(n.next) do walk(nx, acc) end end
     acc[#acc] = nil
   end
@@ -76,26 +79,32 @@ local function all_paths(map)
   return out
 end
 
+-- every path avoids two Elites, two Pedlars or two Candles in a row; some path meets no Elite and
+-- some path meets two or more
 local function valid(map)
   local paths = all_paths(map)
+  if #paths > 400 then return false end
   local zero, two = false, false
   for _, p in ipairs(paths) do
-    if p:find('EE') or p:find('PP') then return false end
+    if p:find('EE') or p:find('PP') or p:find('CC') then return false end
     local _, ne = p:gsub('E', '')
     if ne == 0 then zero = true end
-    if ne == 2 then two = true end
+    if ne >= 2 then two = true end
   end
   return zero and two
 end
 
 function Run.gen_map(X)
+  local FLOORS = Run.FLOORS_BY_VOL[X.volume or 1] or 10
+  local mid = FLOORS // 2 + 1                    -- the Reliquary: floor 5 of 8, 6 of 10, 7 of 12, 8 of 14
   for _ = 1, 300 do
-    local nodes, edges = gen_paths(X)
-    local map = { nodes = {}, order = {} }
+    local nodes, edges = gen_paths(X, FLOORS)
+    local map = { nodes = {}, order = {}, floors = FLOORS }
     for f = 1, FLOORS do
       for c = 0, COLS - 1 do
         local id = f * 10 + c
         if nodes[id] then
+          -- y is for the first screen of the map (floor 1 at the bottom); the map scrolls by whole floors
           map.nodes[id] = { id = id, f = f, c = c, next = {}, t = 'S',
                             x = 80 + c * 107 + rint(X, -14, 14), y = 668 - (f - 1) * 68 + rint(X, -7, 7) }
           map.order[#map.order + 1] = id
@@ -109,13 +118,13 @@ function Run.gen_map(X)
       end
     end
     for _, id in ipairs(map.order) do table.sort(map.nodes[id].next) end
-    -- node types: fixed floors first, then notes, one Pedlar, one extra Candle, the Elites
+    -- node types: fixed floors first, then notes, the Pedlars, extra Candles, the Elites
     local free = {}
     for _, id in ipairs(map.order) do
       local n = map.nodes[id]
       if n.f == 1 then n.t = 'S'
-      elseif n.f == 5 then n.t = 'T'
-      elseif n.f == 8 then n.t = 'C'
+      elseif n.f == mid then n.t = 'T'
+      elseif n.f == FLOORS then n.t = 'C'
       else
         n.t = (rint(X, 1, 100) <= 30) and 'N' or 'S'
         free[#free + 1] = id
@@ -123,14 +132,18 @@ function Run.gen_map(X)
     end
     local late = {}
     for _, id in ipairs(free) do if map.nodes[id].f >= 3 then late[#late + 1] = id end end
-    if #late >= 4 then
+    local pedlars = FLOORS >= 12 and 2 or 1
+    local candles = FLOORS >= 14 and 2 or 1
+    local elites = ({ [8] = { 2, 3 }, [10] = { 3, 3 }, [12] = { 3, 4 }, [14] = { 4, 5 } })[FLOORS] or { 3, 4 }
+    if #late >= pedlars + candles + elites[2] then
       R.shuffle(X.rng, late)
-      map.nodes[late[1]].t = 'P'
-      local k = 2
-      while k <= #late and map.nodes[late[k]].f == 7 do k = k + 1 end
-      if k <= #late then map.nodes[late[k]].t = 'C'; table.remove(late, k) end
-      table.remove(late, 1)
-      local ne = rint(X, 2, 3)
+      for _ = 1, pedlars do map.nodes[table.remove(late, 1)].t = 'P' end
+      for _ = 1, candles do
+        local k = 1
+        while k <= #late and map.nodes[late[k]].f == FLOORS - 1 do k = k + 1 end
+        if k <= #late then map.nodes[table.remove(late, k)].t = 'C' end
+      end
+      local ne = rint(X, elites[1], elites[2])
       for i = 1, math.min(ne, #late) do map.nodes[late[i]].t = 'E' end
       if valid(map) then
         map.boss = { x = 240, y = 92 }
@@ -150,7 +163,7 @@ function Run.reachable(X)
     -- none
   else
     local n = X.map.nodes[X.at]
-    if n.f == FLOORS then out.boss = true
+    if n.f == floors(X) then out.boss = true
     else for _, nx in ipairs(n.next) do out[nx] = true end end
   end
   return out
@@ -306,7 +319,11 @@ function Run.after_fight(X)
     for _, k in ipairs(D.BOSS_RELICS) do opts[#opts + 1] = k end
     R.shuffle(X.rng, opts)
     rw.boss_relics = { opts[1], opts[2], opts[3] }
-    rw.cards = card_offer(X, 'elite', owned(X, 'iron_gall_inkhorn') and 2 or 3)
+    -- a boss offers rare cards only (0.3.4)
+    local rares = card_pool('r')
+    R.shuffle(X.rng, rares)
+    rw.cards = {}
+    for i = 1, math.min(#rares, owned(X, 'iron_gall_inkhorn') and 2 or 3) do rw.cards[i] = rares[i] end
   else
     local lr = D.LEAF[kind] or D.LEAF.skirmish
     local leaf = rint(X, lr[1], lr[2])
@@ -368,7 +385,7 @@ function Run.enter(X, id)
   if not Run.reachable(X)[id] then return false end
   X.at = id
   if id == 'boss' then
-    X.floor = FLOORS + 1
+    X.floor = floors(X) + 1
     local b = D.BOSS[X.boss]
     fight(X, b.foes, 'boss', b.name)
     return true
@@ -639,7 +656,7 @@ function Run.event_fight_done(X) X.event = nil end
 function Run.summary(X)
   local s = X.stats
   return {
-    'Volume ' .. D.ROMAN[X.volume or 1] .. ', floor ' .. math.min(X.floor, FLOORS + 1) .. ' of ' .. (FLOORS + 1),
+    'Volume ' .. D.ROMAN[X.volume or 1] .. ', floor ' .. math.min(X.floor, floors(X) + 1) .. ' of ' .. (floors(X) + 1),
     'Fights won: ' .. (s.fights - (X.phase == 'dead' and 1 or 0)) .. ', elites: ' .. s.elites,
     'Turns taken: ' .. s.turns,
     'Deck: ' .. #X.deck .. ' cards, ' .. #X.relics .. (#X.relics == 1 and ' relic' or ' relics'),

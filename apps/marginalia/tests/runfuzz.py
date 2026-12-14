@@ -40,7 +40,7 @@ for i in range(steps):
             if #ids == 0 then return nil end
             local id = ids[%d %% #ids + 1]
             if id == 'boss' then return '240,110' end
-            return X.map.nodes[id].x .. ',' .. X.map.nodes[id].y end)()''' % rnd.randrange(100))
+            local x, y = __TEST.api.RU.node_screen(id); if x then return math.floor(x) .. ',' .. math.floor(y) end end)()''' % rnd.randrange(100))
         if xy:
             x, y = map(int, xy.split(',')); h.tap(x, y); h.draw(); h.tap(x, y); continue
     if i % 250 == 249 and L.eval('store.run') is not None:

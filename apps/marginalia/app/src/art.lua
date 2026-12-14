@@ -121,7 +121,7 @@ local function may_read()
 end
 
 local raw_cache, raw_order = {}, {}   -- small pictures (lane sprites, card pictures) stay decoded
-local RAW_KEEP = 32
+local RAW_KEEP = 12
 local failed = {}
 
 -- name -> w, h, raw (2 bits a pixel, rows padded to whole bytes); nil when it cannot be read

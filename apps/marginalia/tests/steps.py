@@ -68,7 +68,7 @@ while True:
     if h.L.eval('__TEST.api.S.fight.res.summary ~= nil'):
         h.tap(240, 600); continue                 # the summary waits for a tap
     fired = h.run_timers()
-    assert fired == 1, fired
+    assert fired >= 1, fired          # the step timer, and a redraw timer when a frame waited for reads
 print('turn after the steps:', S.fight.turn, 'hand', len(list(S.fight.hand.values())))
 shot('after_turn')
 h.L.execute('__TEST.api.S.view={kind="lastturn"}'); shot('lastturn')
@@ -116,8 +116,9 @@ h5.tap(240, 422); shot('settings_3s', h5)                       # 3 s (row 2, co
 assert h5.L.eval('__TEST.api.U.cfg.delay') == 3000 and h5.L.eval('__TEST.api.U.cfg.manual') is False
 h5.L.execute('ms_seen = {}; ctx.after = function(self, ms, fn) ms_seen[#ms_seen + 1] = ms; timers[#timers + 1] = fn return true end')
 h5.L.execute('__TEST.api.U.start_fight(6)'); h5.draw(); h5.tap(400, 432); h5.draw()
-print('delay armed', h5.L.eval('ms_seen[1]'))
-if h5.L.eval('ms_seen[1]') != 3000: bad.append('delay')
+seen = [h5.L.eval('ms_seen[%d]' % i) for i in range(1, h5.L.eval('#ms_seen') + 1)]
+print('timers armed', seen)                                     # 40 ms ones are redraws after a waiting frame
+if 3000 not in seen: bad.append('delay')
 h5.L.execute('store.settings = "delay=500\\nmanual=1\\n"; __TEST.api.U.load_settings()')
 assert h5.L.eval('__TEST.api.U.cfg.delay') == 500 and h5.L.eval('__TEST.api.U.cfg.manual') is True
 h5.tap(240, 600); h5.draw()                                     # a step by tap

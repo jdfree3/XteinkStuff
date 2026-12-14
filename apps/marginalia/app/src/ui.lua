@@ -259,7 +259,8 @@ local function draw_title()
   L.sprite('cover', 0, 0)
   -- the five ink engravings in the medallion's roundels (the cover leaves them empty)
   for _, ic in ipairs({ { 'sun', 238, 198 }, { 'flame', 287, 234 }, { 'quill', 269, 292 }, { 'leaf', 207, 292 }, { 'drop', 189, 234 } }) do
-    if A.ok() then pic('icon36_' .. ic[1], ic[2], ic[3]) else L.sprite('i_' .. ic[1], ic[2] + 10, ic[3] + 10) end
+    -- 1 bit copies in the paper layer (0.3.4): the title builds no pictures, so none can wait
+    if not L.try_sprite('d_icon36_' .. ic[1], ic[2], ic[3]) then L.sprite('i_' .. ic[1], ic[2] + 10, ic[3] + 10) end
   end
   center(66, 382, 46, 'The Great Codex', 20)
   L.sprite('wordmark_cover', 67, 66)
@@ -326,11 +327,24 @@ end
 L.provider = function(name) if name:sub(1, 2) == 'd_' then return A.bits1(name) end end
 
 -- a hand size card (112 x 140) at x, y; a Revised card shows its revised numbers and a +
+-- the ink's symbol from the title medallion on the top edge of a card (the frame's own mark when the
+-- symbol cannot be read; neutral cards keep their diamond)
+local function ink_mark(ink, x, y, size)
+  local ic = D.INK_ICON[ink]
+  if not ic then return end
+  local nm = 'd_icon' .. size .. '_' .. ic
+  if A.has(nm) and L.ready(nm) then                       -- loaded: clear the frame mark, then draw it
+    L.clear(x, y, size, size)
+    L.sprite(nm, x, y)
+  end
+end
+
 local function hand_card(x, y, card, opts)
   local d = D.def(card)
   local v = (card.id or 1) % 2 + 1
   local frame = 'hand_' .. d.ink .. '_' .. v
   L.sprite(frame, x - 4, y - 4)
+  ink_mark(d.ink, x + 50, y - 2, 18)
   center(x - 4, 30, y + 1, tostring(d.cost), 20, true)
   local nm = D.card_name(card)
   local nsize = L.width(nm, 18) > 94 and 16 or 18
@@ -441,6 +455,7 @@ local function draw_card_view(def, title, notes, ally, shown_name)
   center(0, W, 42, title, 20)
   local cx, cy = 90, 66
   L.sprite('full_' .. def.ink, cx - 8, cy - 8)
+  ink_mark(def.ink, cx - 8 + 146, cy - 8 + 5, 26)
   center(cx - 7, 56, cy + 4, tostring(def.cost), 32, true)
   local dn = shown_name or def.name
   local ns = L.width(dn, 32) > 200 and 25 or 32
@@ -790,9 +805,16 @@ local function draw_combat()
       for k in pairs(F.relics or {}) do if D.RELICS[k] then rel[#rel + 1] = k end end
       table.sort(rel)
       for _, k in ipairs(rel) do lines[#lines + 1] = '*' .. D.RELICS[k].name .. ':* ' .. D.RELICS[k].text end
-      for k in pairs(F.charms or {}) do
-        local cd = D.CARDS[k]
-        lines[#lines + 1] = '*' .. (cd and cd.name or k) .. ' (charm, this fight):* ' .. (cd and cd.text or '')
+      local chs = {}
+      for k in pairs(F.charms or {}) do chs[#chs + 1] = k end
+      table.sort(chs)
+      for _, k in ipairs(chs) do
+        local cd, n = D.CARDS[k], C.charm(F, k)
+        local tx = cd and cd.text or ''
+        -- stacked charms: the numbers grow with them
+        if n > 1 and k == 'heraldry' then tx = 'Allies you play enter with +' .. n .. '/+' .. n .. '.' end
+        if n > 1 and k == 'greening' then tx = 'At the start of your turn, all allies *Flourish* ' .. n .. '.' end
+        lines[#lines + 1] = '*' .. (cd and cd.name or k) .. (n > 1 and (' x' .. n) or '') .. ' (charm, this fight):* ' .. tx
       end
       local ty = math.max(big and 388 or 250, y + 6)
       text(14, ty, 'Always in effect', 20, { bold = true }); ty = ty + 26
@@ -819,6 +841,14 @@ local function draw_combat()
         local _, _, desc = C.intent(f)
         local y = ty + 44
         local lines = { '*Next:* ' .. desc .. '.' }
+        -- every move it can make, since it picks them at random (0.3.4: the boss splash is this page)
+        local seen, mv = {}, {}
+        for _, e in ipairs(D.FOES[f.key].pattern) do
+          local _, _, d2 = C.intent(setmetatable({ intent = e }, { __index = f }))
+          local short = (d2 or ''):match('^([^:]+)') or d2
+          if short and not seen[short] then seen[short] = true; mv[#mv + 1] = short end
+        end
+        if #mv > 1 then lines[#lines + 1] = '*Moves:* ' .. table.concat(mv, '; ') .. '.' end
         if f.block > 0 then lines[#lines + 1] = '*Block ' .. f.block .. ':* the next ' .. f.block .. ' damage to it is blocked. Block ends when its turn starts.' end
         if f.faded > 0 then lines[#lines + 1] = '*Faded:* it deals 25 percent less damage.' end
         if f.torn > 0 then lines[#lines + 1] = '*Torn:* it takes 50 percent more damage.' end
@@ -873,11 +903,21 @@ local function draw_combat()
         local span = f.span == 2 and 320 or 160
         fitems[#fitems + 1] = { n, LANE_X[l] + (span - w) // 2, h >= 96 and 0 or 6 }
       else fall = false end
+    elseif F.fallen and F.fallen.foe[l] and not C.covered(F, l) and A.has('fallen_foe') then
+      fitems[#fitems + 1] = { 'fallen_foe', LANE_X[l] + 38, 6 }       -- the blot where it fell
     end
   end
+  local strip_ok = fall and #fitems > 0
   if fall and #fitems > 0 then
     local nm = A.strip_name(W, 96, fitems)
-    if A.failed(nm) then fall = false else pic(nm, 0, 66) end
+    if A.failed(nm) then fall = false; strip_ok = false else pic(nm, 0, 66) end
+  end
+  -- where a foe fell: the blot, until the lane fills or the turn after its fall ends
+  for l = 1, 3 do
+    if not F.foes[l] and F.fallen and F.fallen.foe[l] and not C.covered(F, l) then
+      if not strip_ok then L.try_sprite('d_fallen_foe', LANE_X[l] + 38, 72) end
+      if not fxs['foe' .. l] then center(LANE_X[l], 160, 163, 'Blotted out', 20) end   -- step words show instead
+    end
   end
   for l = 1, 3 do
     local f, x0 = F.foes[l], LANE_X[l]
@@ -942,6 +982,10 @@ local function draw_combat()
     if not a and fxs['ally' .. l] then
       local wd, ws = fx_words(fxs['ally' .. l], 156)
       if wd then center(x0, 160, 314 + (20 - ws) // 2, wd, ws, true) end
+    elseif not a and F.fallen and F.fallen.ally[l] and not (tg and tg[l]) then
+      -- where an ally fell: the blot, until the lane fills or the turn after its fall ends
+      L.try_sprite('d_ally_fallen', x0 + 49, 256)
+      center(x0, 160, 314, 'Blotted out', 20)
     end
     if tg and tg[l] and (tkind == 'lane' or tkind == 'ally') then
       if a then
@@ -991,6 +1035,10 @@ local function draw_combat()
     local chips = {}
     if h.faded > 0 then chips[#chips + 1] = { { i = 'faded', t = tostring(h.faded) } } end
     if h.blot > 0 then chips[#chips + 1] = { { i = 'drop', t = tostring(h.blot) } } end
+    -- charms in effect (0.3.4): a chip with how many; tap it to read them on the hero page
+    local nch = 0
+    for k in pairs(F.charms or {}) do nch = nch + C.charm(F, k) end
+    if nch > 0 then chips[#chips + 1] = { { t = (nch == 1 and 'Charm' or ('Charms ' .. nch)) } }; S.charm_chip = true else S.charm_chip = false end
     local ht = fxs.hero0
     local hw = ht and fx_words(ht, 200)
     if hw then text(108, 364, hw, 20, { bold = true })
@@ -998,6 +1046,7 @@ local function draw_combat()
       text(108, 366, D.HERO.name, 20)
       local cx = 112 + L.width(D.HERO.name, 20)
       for _, c in ipairs(chips) do chip(cx, 365, c); cx = cx + chip_w(c) + 4 end
+      if S.charm_chip and not res then S.chip_box = { 112 + L.width(D.HERO.name, 20), 360, cx - 112 - L.width(D.HERO.name, 20), 32 } else S.chip_box = nil end
     end
   end
   L.sprite('i_heart', 108, 397)
@@ -1029,6 +1078,7 @@ local function draw_combat()
   vec(function(gg) V.double(gg, 334, 412, 134, 42) end)
   hit(334, 412, 134, 42, function() local keep = S.sel; S.sel = nil; S.vsel = nil; U.end_turn(keep) end)
   hit(6, 356, 320, 104, function() S.sel = nil end, function() S.view = { kind = 'hero' } end)
+  if S.chip_box then local b = S.chip_box; hit(b[1], b[2], b[3], b[4], function() S.view = { kind = 'hero' } end); S.chip_box = nil end
 
   -- the readout
   local l1, l2 = '', ''
@@ -1113,24 +1163,33 @@ local function draw_test()
     text(16, y, s .. ' px: ' .. (s >= 25 and 'Paladin, Guard. Ward 4.' or 'Paladin, Guard. First Word: Ward 4.'), s)
     y = y + L.lh(s) + 4
   end
-  text(16, y, 'The firmware font, for comparison:', 18)
-  local fy = y + 22
-  vec(function(gg) pcall(function() gg:text(16, fy, 'Paladin, Guard. First Word: Ward 4.', { font = ctx.fonts.small }) end) end)
-  y = y + 52
+  y = y + 4
   local fails = {}
   for _, n in ipairs({ 'ramp8', 'ramp_jpg', 'ramp4', 'escargot_head72' }) do if A.failed(n) then fails[#fails + 1] = n end end
   text(16, y, 'Last paper layer: ' .. L.last_ms .. ' ms, ' .. L.builds .. ' builds, mode ' .. L.mode, 18); y = y + 22
-  text(16, y, 'Refused pictures: ' .. (#fails > 0 and table.concat(fails, ', ') or 'none'), 18); y = y + 22
   A.ok()
   local sk = A.seek == true and 'seek works' or (A.seek == false and 'read from the top' or 'seek not tried')
   text(16, y, 'Picture data: ' .. A.status .. ', ' .. sk .. ', last read ' .. A.last_ms .. ' ms', 18); y = y + 22
-  text(16, y, 'Failed reads: ' .. A.fails .. (A.err and (', last: ' .. A.err) or ''), 18); y = y + 22
+  text(16, y, 'Failed reads: ' .. A.fails .. (A.err and (', last: ' .. A.err) or '') .. '. Refused: ' .. (#fails > 0 and table.concat(fails, ', ') or 'none'), 18); y = y + 22
   text(16, y, 'Timer: ' .. (U.no_timer and 'none, taps step the turn' or 'ctx:after') .. '. Steps: '
     .. (U.cfg.manual and 'by tap' or secs(U.cfg.delay)), 18); y = y + 22
   local P = U.perf
   text(16, y, 'Frames ' .. P.frames .. ', last ' .. P.last .. ' ms, slowest ' .. P.worst .. ' ms, over 1 s: ' .. P.slow, 18); y = y + 22
   y = y + rich(16, y, 'Slowest: ' .. (P.what ~= '' and P.what or 'none yet'), 18, 448, nil, 20)
-  text(16, y, 'Inputs ' .. U.inputs .. ', last save ' .. U.save_ms .. ' ms, saves written ' .. U.saves .. ', skipped ' .. U.saves_skipped, 18)
+  text(16, y, 'Inputs ' .. U.inputs .. ', last save ' .. U.save_ms .. ' ms, saves written ' .. U.saves .. ', skipped ' .. U.saves_skipped, 18) ; y = y + 22
+  text(16, y, 'Sprites read ' .. L.reads .. ' (' .. L.read_ms .. ' ms), failed ' .. L.read_fail, 18); y = y + 22
+  -- the host's own figures, if it has them (memory above all)
+  local pi = ''
+  pcall(function()
+    local v = ctx.perf:info()
+    if type(v) == 'table' then
+      local parts = {}
+      for k, x in pairs(v) do if type(x) ~= 'table' and type(x) ~= 'function' then parts[#parts + 1] = tostring(k) .. ' ' .. tostring(x) end end
+      table.sort(parts)
+      pi = table.concat(parts, ', ')
+    else pi = tostring(v) end
+  end)
+  if pi ~= '' then rich(16, y, 'Host: ' .. pi, 16, 448, nil, 18) end
   button(30, 742, 200, 48, 'Gallery', function() S.screen = 'gallery'; S.gpage = S.gpage or 1 end)
   button(250, 742, 200, 48, 'Back', function() S.screen = 'title' end)
 end
@@ -1273,7 +1332,11 @@ function U.draw(gg)
     if not A.draw(gg, p[1], p[2], p[3]) then missed = true end
   end
   -- a picture that could not be built (or had to wait for this frame's limits): draw again
-  if missed or A.frame.deferred then pcall(function() ctx:invalidate() end) end
+  -- (a redraw asked for inside on_draw is dropped on the device, so ask from a short timer)
+  if missed or A.frame.deferred then
+    local ok = pcall(function() ctx:after(40, function() pcall(function() ctx:invalidate() end) end) end)
+    if not ok then pcall(function() ctx:invalidate() end) end
+  end
   for _, f in ipairs(VEC) do f(gg) end
   if S.screen == 'combat' or S.screen == 'run' then arm() end
   -- free memory once a frame, and only after building something
@@ -1304,6 +1367,8 @@ function U.tap(x, y)
   if t then t.tap() return true end
   return false
 end
+
+function U.swipe(d) return S.screen == 'run' and RU.scroll_map(4 * d) or false end
 
 function U.long(x, y)
   if resolving() then advance() return true end

@@ -11,6 +11,8 @@ D.HERO = { key = 'escargot', name = 'Sir Escargot', title = 'The Snail Knight', 
   power = { name = 'Shell Up', cost = 1, text = 'Gain 5 Ward.' },
   trait = { name = 'Slow and Steady', text = 'At the start of your turn, keep half of your Ward.' } }
 D.SECOND = 'verd'
+-- the ink symbols of the title medallion, also on the top of each card (0.3.4)
+D.INK_ICON = { gilt = 'sun', verm = 'flame', gall = 'quill', verd = 'leaf', lamp = 'drop' }
 D.INK_NAME = { gilt = 'Gilt', verd = 'Verdigris', neu = 'Neutral', verm = 'Vermilion', gall = 'Gall', lamp = 'Lampblack' }
 
 D.CARDS = {

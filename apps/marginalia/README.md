@@ -10,6 +10,32 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.3.4 (Josh's run on 0.3.2 and 0.3.3)
+
+* **Memory:** every sprite now lives in the package data section (`data/sprites.txt`, made by
+  `tools/pack_sprites.py` from `art/gen/spritedata.lua` and `art/gen/bossdata.lua`, which moved out of
+  `app/src`). Sprites are read when first drawn and kept in a 96 KB cache. Code 410 KB down to 245 KB.
+  The picture cache keeps 12 small pictures instead of 32.
+* **Taps:** every pointer event is answered as ours again (menu buttons needed a second tap in 0.3.2).
+  A frame that waits for pictures asks for the next frame from a timer (a redraw asked for inside a
+  frame is dropped by the device). The title medallion symbols are 1 bit in the paper layer.
+* **Map:** Volumes have 10, 12 and 14 floors before the boss (saves from before keep 8). The map shows
+  8 floors and follows you; Up and Down (or a swipe) look four floors ahead or back. The middle floor
+  is the Reliquary; maps of 12 and 14 floors have two Pedlars, 14 floors two extra Candles; Elites 3,
+  3 to 4, 4 to 5. No path has two Candles in a row.
+* **Boss rewards** offer rare cards only.
+* **Charms stack:** each copy adds one (two Greenings: Flourish 2; two Heraldries: +2/+2). The hero
+  plate shows a Charms chip; tap it for the hero page, which lists each charm with its count.
+* **Foe pages** (the boss splash and holding a foe) list every move it can make, as moves are random.
+* **Blotted out:** where a foe or an ally falls, its lane shows Josh's charcoal blot
+  (`art/scenes/blotted_out.jpg`) and "Blotted out" until something takes the lane or the turn after
+  the fall ends. The log says "is blotted out" for allies too.
+* **Ink symbols on cards:** the title medallion's symbols (Gilt sun, Verdigris leaf; Vermilion flame,
+  Gall quill, Lampblack drop to come) replace the small mark at the top of each card, 18 px on hand
+  cards and 26 px on the full card. Neutral cards keep the diamond.
+* **Device Test** adds sprite reads and, if the reader offers `ctx.perf:info()`, its figures.
+* Bot, 200 runs on the longer maps (Volume I card pool only): 23 won, 150 reach Volume II, 63 Volume III.
+
 ## 0.3.3
 
 * **The Unwriter has its own engraving** (Josh's one eyed ink, `art/bosses/unwriter.jpg`): four tone,
@@ -223,11 +249,11 @@ commands. If the device refuses the image, the layer falls back to the firmware 
 | `app/src/data.lua` | hero, cards, foes, encounters, glossary |
 | `app/src/layer.lua`, `b64.lua` | the paper layer compositor |
 | `app/src/art.lua` | reads pictures from the data section, four tone BMPs, lane strips, grey ramp test pictures |
-| `app/src/fontdata.lua`, `spritedata.lua`, `artdata.lua`, `bossdata.lua`, `artindex.lua`, `app/data/art.txt` | generated: do not edit |
+| `app/src/fontdata.lua`, `artdata.lua`, `artindex.lua`, `spriteindex.lua`, `app/data/art.txt`, `app/data/sprites.txt`, `art/gen/spritedata.lua`, `art/gen/bossdata.lua` | generated: do not edit |
 | `tools/pack_art.py` | every four tone picture to `app/data/art.txt` and `src/artindex.lua` (format in the script) |
 | `tools/art_prep_batch.py`, `foe_art_clean.py`, `foe_art_prep.py` | Josh's foe, ally and icon engravings to `art/prepped` |
 | `tools/make_font.py` | IM Fell glyphs to `fontdata.lua` |
-| `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json`, `cover.py` | art to `spritedata.lua` and `artdata.lua` (needs playwright with chromium); `--only cover` re-renders one sprite |
+| `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json`, `cover.py` | art to `art/gen/spritedata.lua` and `artdata.lua` (needs playwright with chromium); `--only cover` re-renders one sprite; then `tools/pack_sprites.py` packs the sprites into `data/sprites.txt` |
 | `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg`: 1 bit sprites in `bossdata.lua` (fallback only since 0.1.6) and `make4`, the four tone reduction `pack_art.py` uses |
 | `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) |
 | `art/heroes_src` | Josh's hero engravings |

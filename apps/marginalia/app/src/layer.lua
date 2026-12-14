@@ -5,18 +5,16 @@
 --   L.begin()                         start a frame
 --   L.text(x, y, s, size, opts)       y is the top of the line box; opts: bold, align ('center' |
 --                                     'right'), w (box width for align)
---   L.sprite(name, x, y)              a generated sprite (spritedata.lua)
+--   L.sprite(name, x, y)              a generated sprite (data/sprites.txt, read when first drawn)
 --   L.clear(x, y, w, h)               white out a box (for things drawn over others)
 --   L.hatch(x, y, w, h, step)         45 degree hatching
 --   L.flush(gg)                       build if changed, draw at 0, 0
 --   L.width(s, size, bold), L.wrap(s, size, maxw, bold), L.lh(size), L.sprite_size(name)
 local B = require('b64')
 local FD = require('fontdata')
-local SD = require('spritedata')
-do   -- boss portraits live in their own generated module
-  local BD = require('bossdata')
-  for k, v in pairs(BD) do SD[k] = v end
-end
+-- the sprites live in the package data section (0.3.4), not in the code: name -> { w, h, first
+-- record, records }; see tools/pack_sprites.py
+local SD = require('spriteindex')
 
 local L = {}
 local SW, SH, NW = 480, 800, 20          -- NW words of 24 bits per row
@@ -68,24 +66,79 @@ function L.wrap(s, size, maxw, bold)
 end
 
 ------------------------------------------------------------------ sprites
-local sprites = {}
+local function now() local ok, t = pcall(function() return ctx.clock:millis() end); return ok and tonumber(t) or 0 end
+local M = '!$%&*,-:;<>?@[]^_`{}~'
+local function marker(n)
+  local a, b, c = n // 400, n // 20 % 20, n % 20
+  return M:sub(a + 1, a + 1) .. M:sub(b + 1, b + 1) .. M:sub(c + 1, c + 1)
+end
+-- one reader for data/sprites.txt, reused (seek to the record); reopened once when a read fails
+local reader = nil
+L.reads, L.read_ms, L.read_fail = 0, 0, 0
+local function read_sprite(d)
+  for attempt = 1, 2 do
+    if not reader then
+      local ok, r = pcall(function() return ctx.package:open_text(SD._file, { max_line_bytes = 512 }) end)
+      if not ok or r == nil or type(r) == 'string' then return nil end
+      reader = r
+    end
+    local parts, good = {}, pcall(function() reader:seek(d[3] * SD._stride) end)
+    if good then
+      for i = 0, d[4] - 1 do
+        local ok, l = pcall(function() return reader:read_line() end)
+        if not ok or type(l) ~= 'string' or l:sub(2, 4) ~= marker(d[3] + i) then good = false break end
+        parts[i + 1] = l
+      end
+    end
+    if good then return table.concat(parts) end
+    pcall(function() reader:close() end); reader = nil
+  end
+  L.read_fail = L.read_fail + 1
+  return nil
+end
+function L.close() if reader then pcall(function() reader:close() end); reader = nil end end
+
+-- decoded sprites are kept up to CACHE_MAX bytes (least recently used go first); a big one (the
+-- title frame, full card frames) is kept alone in its own slot
+local sprites, order, held = {}, {}, 0
+local CACHE_MAX = 96 * 1024
+local big = { name = nil, s = nil }
+local function remember(name, s)
+  local n = #s.bits
+  if n > 6000 then big.name, big.s = name, s return end
+  sprites[name] = s
+  order[#order + 1] = name
+  held = held + n
+  while held > CACHE_MAX and #order > 1 do
+    local old = table.remove(order, 1)
+    local o = sprites[old]
+    if o and old ~= name then held = held - #o.bits; sprites[old] = nil end
+  end
+end
 -- L.provider(name) -> w, h, bits for sprites not in spritedata (the 1 bit engravings in the data
 -- section, d_ names); set by ui.lua
 L.provider = nil
 local function sprite(name)
   local s = sprites[name]
   if s then return s end
+  if big.name == name then return big.s end
   local d = SD[name]
   if not d and L.provider then
     local w, h, bits = L.provider(name)
     if not bits then return nil end
     s = { w = w, h = h, bw = (w + 7) // 8, bits = bits }
-    sprites[name] = s
+    remember(name, s)
     return s
   end
   if not d then return nil end          -- a missing sprite draws nothing rather than stopping the game
-  s = { w = d[1], h = d[2], bw = (d[1] + 7) // 8, bits = B.unzero(B.decode(d[3])) }
-  if #s.bits <= 6000 then sprites[name] = s end   -- big ones (title frame, full cards) are decoded per build
+  local t0 = now()
+  local packed = read_sprite(d)
+  L.reads = L.reads + 1
+  L.read_ms = L.read_ms + now() - t0
+  if not packed then return nil end
+  s = { w = d[1], h = d[2], bw = (d[1] + 7) // 8, bits = B.unzero(B.decode(packed)) }
+  packed = nil
+  remember(name, s)
   return s
 end
 function L.sprite_size(name) local d = SD[name]; return d[1], d[2] end
@@ -128,6 +181,9 @@ function L.text(x, y, s, size, opts)
 end
 
 -- true when the sprite exists and was drawn (a d_ engraving may not be readable this frame)
+-- true when the sprite can be drawn now (loads it), without drawing it
+function L.ready(name) return sprite(name) ~= nil end
+
 function L.try_sprite(name, x, y)
   local s = sprite(name)
   if not s then return false end

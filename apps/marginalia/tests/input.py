@@ -25,7 +25,7 @@ if counts() != c0: bad.append('down or move redrew or saved %s -> %s' % (c0, cou
 ev(type='pointer', phase='up', gesture='tap', x=5, y=790)      # nothing there on the map
 if counts() != c0: bad.append('a tap on nothing redrew or saved')
 xy = L.eval('''(function() local X = __TEST.api.S.run; for id in pairs(__TEST.api.Run.reachable(X)) do
-  if id ~= 'boss' then return X.map.nodes[id].x .. ',' .. X.map.nodes[id].y end end end)()''')
+  if id ~= 'boss' then local x, y = __TEST.api.RU.node_screen(id); if x then return math.floor(x) .. ',' .. math.floor(y) end end end end)()''')
 x, y = map(int, xy.split(','))
 h.tap(x, y)                                                     # select a page: redraw, nothing to save
 i1, w1 = counts()

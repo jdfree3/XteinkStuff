@@ -2,12 +2,12 @@
 
     python3 apps/marginalia/tools/make_bosses.py
 
-Lane sprites (96 px, all seven) and the large Blot are 1 bit sprites in src/bossdata.lua; since
+Lane sprites (96 px, all seven) and the large Blot are 1 bit sprites in art/gen/bossdata.lua; since
 0.1.6 the game draws them only when the picture data cannot be read. The four tone pictures (large
 and lane, all but the Blot) come from make4 here and are packed by tools/pack_art.py.
 
 Reads art/bosses/*.jpg, crops inside the printed border, levels the tones, reduces with area
-averaging and error diffusion (Atkinson) at the exact display size, and writes src/bossdata.lua in
+averaging and error diffusion (Atkinson) at the exact display size, and writes art/gen/bossdata.lua in
 the same sprite format as spritedata.lua (rows MSB left, zero runs packed, base64). Two sizes per
 boss: boss_NAME (lane size) and bossbig_NAME (foe view and boss intro). Also writes preview PNGs.
 """
@@ -155,7 +155,7 @@ if __name__ == '__main__':
     prev[('bossbig', 'blot')] = im
     lines.append("S['bossbig_blot'] = { %d, %d, '%s' }" % (SIZES['bossbig'], SIZES['bossbig'], pack(im)))
     lines.append('return S')
-    out = os.path.join(ROOT, 'app', 'src', 'bossdata.lua')
+    out = os.path.join(ROOT, 'art', 'gen', 'bossdata.lua')
     open(out, 'w').write('\n'.join(lines) + '\n')
     print('wrote', out, os.path.getsize(out), 'bytes')
     # the four tone portraits (large and lane) are packed by tools/pack_art.py with make4

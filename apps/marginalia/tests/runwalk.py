@@ -49,8 +49,12 @@ def go_type(t, extra=''):
       end
       NEXT = ids[1]
       if NEXT ~= 'boss' then X.map.nodes[NEXT].t = '%s' end''' % (t, t) + extra)
-    x, y = (240, 110) if ev('NEXT') == 'boss' else (ev('RX().map.nodes[NEXT].x'), ev('RX().map.nodes[NEXT].y'))
-    h.draw(); h.tap(x, y); h.draw(); h.tap(x, y)
+    h.draw()
+    if ev('NEXT') == 'boss': x, y = 240, 110
+    else:
+        x, y = ev('(function() local x, y = __TEST.api.RU.node_screen(NEXT); return math.floor(x) end)()'), \
+               ev('(function() local x, y = __TEST.api.RU.node_screen(NEXT); return math.floor(y) end)()')
+    h.tap(x, y); h.draw(); h.tap(x, y)
 
 
 def win():
@@ -67,7 +71,8 @@ h.tap(67, 16); shot('vial_selected')               # Vermilion: tap a foe
 fl = ev('(function() local F = RX().fight; for l=1,3 do if F.foes[l] then return l end end end)()')
 h.tap([80, 240, 400][fl - 1], 120); shot('vial_used')
 lua('local F = RX().fight; F.hero.ink = 9')
-win(); shot('reward')
+win(); h.draw(); lua('if RX().reward then RX().reward.vial = nil end')   # the cards sit lower when a Vial is offered
+shot('reward')
 h.tap(240, 220); shot('reward_card_sel')            # middle card
 h.tap(300, 757); shot('reward_taken')
 h.tap(240, 757); shot('map2')
@@ -123,7 +128,7 @@ shot('title_continue', h2)
 h2.tap(256, 445); shot('resumed', h2)
 if h2.L.eval('__TEST.api.S.run.floor') != ev('RX().floor'): bad.append('resume floor')
 # the boss
-lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == 8 then X.at = id end end; X.floor = 8')
+lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == X.map.floors then X.at = id end end; X.floor = X.map.floors')
 go_type('B'); shot('boss_intro'); lua('__TEST.api.S.view = nil'); shot('boss')
 win(); shot('boss_reward'); h.tap(400, 200); shot('boss_relic_taken')
 h.tap(95, 757); h.draw()                              # Skip the card
@@ -136,7 +141,7 @@ if ev('RX().volume') != 2: bad.append('not Volume II')
 go_type('S'); shot('vol2_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
 go_type('E'); shot('vol2_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
 for boss in ('bestiarist', 'leviathan', 'wyvern_twins'):
-    lua('local X = RX(); X.boss = "%s"; for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == 8 then X.at = id end end; X.floor = 8' % boss)
+    lua('local X = RX(); X.boss = "%s"; for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == X.map.floors then X.at = id end end; X.floor = X.map.floors' % boss)
     shot('map_' + boss)
     go_type('B'); shot('intro_' + boss); lua('__TEST.api.S.view = nil'); shot('boss_' + boss)
     if boss != 'wyvern_twins':
@@ -147,7 +152,7 @@ h.tap(240, 668); shot('vol3_map')
 if ev('RX().volume') != 3: bad.append('not Volume III')
 go_type('S'); shot('vol3_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
 go_type('E'); shot('vol3_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
-lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == 8 then X.at = id end end; X.floor = 8')
+lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == X.map.floors then X.at = id end end; X.floor = X.map.floors')
 go_type('B'); shot('intro_blot'); lua('__TEST.api.S.view = nil'); shot('boss_blot')
 lua('local F = RX().fight; F.foes[2].hp = 5; F.vials = { "vermilion" }; __TEST.api.C.use_vial(F, 1, 2)')
 shot('unwriter')

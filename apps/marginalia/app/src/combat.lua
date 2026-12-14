@@ -69,6 +69,14 @@ local function draw(S, n)
 end
 C.drawcards = draw
 
+------------------------------------------------------------------ charms
+-- how many of a charm are in effect (saves from before 0.3.4 hold true for one)
+function C.charm(S, k)
+  local v = S.charms and S.charms[k]
+  if v == true then return 1 end
+  return v or 0
+end
+
 ------------------------------------------------------------------ lanes
 -- a foe with span 2 (the Leviathan) sits in one lane and covers the lane to its right as well
 local function covered(S, m)
@@ -116,10 +124,17 @@ end
 
 local new_foe, roll_intent      -- defined with the foe setup below
 
+-- a lane where something was blotted out shows the blot until the lane fills or the turn after ends
+local function fallen(S, side, l, name)
+  S.fallen = S.fallen or { foe = {}, ally = {} }
+  S.fallen[side][l] = { name = name, t = S.turn }
+end
+
 local function foe_dies(S, l)
   local f = S.foes[l]
   S.foes[l] = false
   log(S, f.name .. ' is blotted out.')
+  if not f.phase2 then fallen(S, 'foe', l, f.name) end
   if f.boss and S.stolen and S.stolen > 0 then log(S, 'You take back ' .. S.stolen .. ' leaf.'); S.stolen = 0 end
   if not f.boss and not f.elite and not f.summoned then S.slain[#S.slain + 1] = f.key end
   -- the Wyvern Twins: the head that is left rages
@@ -207,12 +222,13 @@ local function attack_foe(S, l, n, what, faded)
   log(S, what .. ' hits ' .. f.name .. ' for ' .. dealt .. why_less(blocked, faded))
 end
 
-local function ally_leaves(S, l, how)
+local function ally_leaves(S, l, how, keep)
   local a = S.allies[l]
   if not a then return end
   S.allies[l] = false
   if a.card then S.discard[#S.discard + 1] = a.card end
-  log(S, a.name .. (how or ' falls.'))
+  log(S, a.name .. (how or ' is blotted out.'))
+  if not keep then fallen(S, 'ally', l, a.name) end
   if a.lastword and a.lastword > 0 then draw(S, a.lastword) end
 end
 
@@ -265,13 +281,14 @@ C.allies_strike = allies_strike
 ------------------------------------------------------------------ allies
 local function place(S, l, key, card)
   local d = D.def(card or key)
-  if S.allies[l] then ally_leaves(S, l, ' is overwritten.') end
+  if S.allies[l] then ally_leaves(S, l, ' is overwritten.', true) end
   S.seq = S.seq + 1
   local kw = d.kw or {}
   local a = { uid = S.seq, key = key, name = d.name, card = card or false, atk = d.atk, hp = d.hp, max = d.hp,
               wet = true, guard = kw.guard or false, barbed = kw.barbed or 0, flourish = kw.flourish or 0,
               lion = kw.lion or false, lastword = kw.lastword or 0, sweep = kw.sweep or false, blot = 0 }
-  if card and S.charms.heraldry then a.atk = a.atk + 1; a.hp = a.hp + 1; a.max = a.max + 1 end
+  local hr = C.charm(S, 'heraldry')
+  if card and hr > 0 then a.atk = a.atk + hr; a.hp = a.hp + hr; a.max = a.max + hr end
   if has(S, 'brass_clasp') then a.hp = a.hp + 2; a.max = a.max + 2 end
   S.allies[l] = a
   return a
@@ -326,7 +343,7 @@ function C.new(opts)
               relics = deepcopy(opts.relics or {}), vials = deepcopy(opts.vials or {}), kind = opts.kind or 'practice',
               enc = opts.name or '', stolen = 0, smudged = 0, pumice_used = false, wax_used = false, stylus = false,
               slain = {}, index_pool = deepcopy(opts.slain or {}), tax_next = 0, errata_next = 0, strike_next = false,
-              last_spell = false,
+              last_spell = false, fallen = { foe = {}, ally = {} },
               hero = { hp = opts.hero and opts.hero.hp or D.HERO.hp, max = opts.hero and opts.hero.max or D.HERO.hp,
                        ward = 0, ink = 0, inkmax = 5, power = false, faded = 0, blot = 0 },
               draw = {}, hand = {}, discard = {}, erased = {}, foes = { false, false, false }, allies = { false, false, false } }
@@ -354,6 +371,13 @@ end
 function C.start_turn(S)
   local h = S.hero
   S.turn = S.turn + 1
+  -- blots of the fallen fade once the turn after their fall has ended
+  for _, side in ipairs({ 'foe', 'ally' }) do
+    for l = 1, 3 do
+      local m = S.fallen and S.fallen[side][l]
+      if m and m.t < S.turn - 1 then S.fallen[side][l] = nil end
+    end
+  end
   if not S.charms.bulwark then h.ward = h.ward // 2 end       -- Slow and Steady
   if h.blot > 0 then hurt_hero(S, h.blot, true); h.blot = h.blot - 1 end
   if S.over then return end
@@ -363,7 +387,7 @@ function C.start_turn(S)
       if a.blot > 0 then local b = a.blot; a.blot = b - 1; hit_ally(S, l, b) end
       a = S.allies[l]
       if a then
-        local g = a.flourish + (S.charms.greening and 1 or 0)
+        local g = a.flourish + C.charm(S, 'greening')
         if g > 0 then a.atk = a.atk + g; a.hp = a.hp + g; a.max = a.max + g end
       end
     end
@@ -529,7 +553,7 @@ function C.play(S, i, l)
     return true
   end
   if d.type == 'charm' then
-    S.charms[d.charm] = true
+    S.charms[d.charm] = C.charm(S, d.charm) + 1      -- charms stack (0.3.4): two Greenings are Flourish 2
     S.charmcards[#S.charmcards + 1] = c
     log(S, d.name .. ' is in effect.')
     return true

@@ -116,8 +116,12 @@ def main():
     for im, nm in zip(ims, ('scene_candle_lit', 'scene_candle_out')):
         c = im.crop((int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2)))
         four(c, 150, 180, 2).save(f'{OUT}/{nm}.png')
+    # the blot left where a foe or an ally fell (Josh's charcoal smudge, Dec 14 2026)
+    im = clean(Image.open(os.path.join(ROOT, 'scenes', 'blotted_out.jpg')), 'blotted_out')
+    c = crop_fit(im, 1.0)
+    four(c, 84, 84, 2).save(f'{OUT}/fallen_foe.png'); four(c, 62, 58, 2).save(f'{OUT}/ally_fallen.png')
     for n in ICONS:
         im = clean(Image.open(os.path.join(ROOT, 'icons', n + '.jpg')), n); c = crop_fit(im, 1.0, 0.04)
-        one(c, 24).save(f'{OUT}/icon24_{n}.png'); four(c, 48, 48, 1).save(f'{OUT}/icon48_{n}.png'); four(c, 36, 36, 1).save(f'{OUT}/icon36_{n}.png'); four(c, 96, 96, 2).save(f'{OUT}/icon96_{n}.png')
+        one(c, 18).save(f'{OUT}/icon18_{n}.png'); one(c, 26).save(f'{OUT}/icon26_{n}.png'); one(c, 24).save(f'{OUT}/icon24_{n}.png'); four(c, 48, 48, 1).save(f'{OUT}/icon48_{n}.png'); four(c, 36, 36, 1).save(f'{OUT}/icon36_{n}.png'); four(c, 96, 96, 2).save(f'{OUT}/icon96_{n}.png')
 if __name__ == '__main__':
     main()

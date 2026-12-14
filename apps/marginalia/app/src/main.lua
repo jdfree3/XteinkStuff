@@ -59,6 +59,8 @@ function on_input(c, ev)
         local g = ev.gesture
         if held then held = false
         elseif g == 'long' or g == 'hold' then handled = U.long(x, y)
+        elseif g == 'swipe_down' then handled = U.swipe(1)       -- drag the map down: look ahead
+        elseif g == 'swipe_up' then handled = U.swipe(-1)
         elseif g == 'tap' or g == 'double_tap' or g == nil then
           local t = now()
           if down_at and t and down_at.t and t - down_at.t > 650 then handled = U.long(x, y) else handled = U.tap(x, y) end
@@ -70,12 +72,15 @@ function on_input(c, ev)
     end
   end)
   if not ok then ERR = tostring(e); handled = true end
+  -- the touch itself is always taken (0.3.4: answering false to pointer down left the menu needing a
+  -- second tap on the device); only the redraw and the save wait for something handled
   if handled then
     U.inputs = U.inputs + 1
     local ok2, e2 = pcall(function() U.save() end)
     if not ok2 then ERR = tostring(e2) end
     pcall(function() ctx:invalidate() end)
   end
+  if ev.type == 'pointer' or ev.type == 'touch' then return true end
   return handled
 end
 
@@ -84,7 +89,7 @@ function on_load(c)
   if not ok then ERR = tostring(e) end
 end
 
-function on_leave() pcall(function() U.save() end); pcall(function() require('art').close() end) end
+function on_leave() pcall(function() U.save() end); pcall(function() require('art').close() end); pcall(function() require('layer').close() end) end
 
 -- test hook: only the PC harness sets __TEST, never the device
 if rawget(_G, '__TEST') then
