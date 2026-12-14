@@ -170,12 +170,15 @@ function Run.reachable(X)
 end
 
 ------------------------------------------------------------------ a new run
-function Run.new(seed)
-  local X = { v = 2, seed = seed, rng = R.new(seed), hp = D.HERO.hp, max = D.HERO.hp, leaf = 60,
+-- hero: a key of D.HEROES; second: the second ink (milestone 3)
+function Run.new(seed, hero, second)
+  D.set_hero(hero or 'escargot', second)
+  local X = { v = 3, seed = seed, rng = R.new(seed), hp = D.HERO.hp, max = D.HERO.hp, leaf = 60,
+              hero = D.HERO.key, second = D.SECOND,
               deck = {}, relics = {}, vials = {}, volume = 1, floor = 0, at = nil, phase = 'map',
               removals = 0, rare_bonus = 0, vial_chance = 40, last_enc = 0, last_elite = 0, seen = {},
               stats = { fights = 0, elites = 0, turns = 0, cards = 0 }, slain = {} }
-  for _, k in ipairs(D.STARTER) do X.deck[#X.deck + 1] = { key = k, up = false } end
+  for _, k in ipairs(D.starter(D.HERO.ink, D.SECOND)) do X.deck[#X.deck + 1] = { key = k, up = false } end
   X.map = Run.gen_map(X)
   X.boss = pick(X, D.BOSSES[1])
   return X
@@ -196,7 +199,7 @@ end
 ------------------------------------------------------------------ fights
 local function fight(X, foes, kind, name, deck)
   X.stats.fights = X.stats.fights + 1
-  X.fight = C.new({ deck = deck or X.deck, foes = foes, seed = R.next(X.rng), hero = { hp = X.hp, max = X.max },
+  X.fight = C.new({ deck = deck or X.deck, foes = foes, seed = R.next(X.rng), hero = { hp = X.hp, max = X.max }, hero_key = X.hero,
                     relics = relic_set(X), vials = X.vials, kind = kind, name = name, slain = X.slain })
   X.phase = 'combat'
 end
@@ -232,15 +235,23 @@ local function roll_rarity(X, odds)
   return 'c'
 end
 
+-- the ink of one reward card: about 60 percent the hero's ink, 30 the second ink, 10 neutral
+local function roll_ink(X)
+  local r = rint(X, 1, 100)
+  if r <= 60 then return D.HERO.ink elseif r <= 90 then return D.SECOND else return 'neu' end
+end
+
 local function card_offer(X, kind, n)
   local odds = D.ODDS[kind] or D.ODDS.skirmish
   local out, got_rare = {}, false
-  for _ = 1, n do
+  for i = 1, n do
     local key
     for _try = 1, 20 do
       local rar = roll_rarity(X, odds)
-      local pool = card_pool(rar)
-      if #pool == 0 then pool = card_pool('c') end
+      local ink = (i == 1) and D.HERO.ink or roll_ink(X)          -- every reward has a hero ink card
+      local pool = card_pool(rar, ink)
+      if #pool == 0 then pool = card_pool('c', ink) end
+      if #pool == 0 then pool = card_pool(rar) end
       key = pick(X, pool)
       local dup = false
       for _, o in ipairs(out) do if o == key then dup = true end end
@@ -248,6 +259,8 @@ local function card_offer(X, kind, n)
     end
     out[#out + 1] = key
   end
+  -- shuffle so the hero ink card is not always first
+  R.shuffle(X.rng, out)
   if got_rare then X.rare_bonus = 0 else X.rare_bonus = X.rare_bonus + 1 end
   return out
 end
@@ -569,7 +582,7 @@ function Run.choose(X, action)
   elseif action == 'duel' then
     local deck = {}
     for _, c in ipairs(X.deck) do
-      for _, s in ipairs(D.STARTER) do if c.key == s then deck[#deck + 1] = c; break end end
+      for _, s in ipairs(D.starter(D.HERO.ink, D.SECOND)) do if c.key == s then deck[#deck + 1] = c; break end end
     end
     if #deck == 0 then deck = { { key = 'strike' }, { key = 'parry' } } end
     ev.stage = 'fight'

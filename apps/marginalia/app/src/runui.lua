@@ -674,14 +674,14 @@ function RU.save()
   pcall(function() ctx.storage:write('run', s) end)
   RU.last_written = s
   K.U.saves = K.U.saves + 1
-  RU.peeked = { where = RU.where(X), hp = X.hp, max = X.max }
+  RU.peeked = { where = RU.where(X), hp = X.hp, max = X.max, hero = X.hero or 'escargot' }
 end
 -- what the title shows of the saved run (read once)
 RU.peeked = nil
 function RU.peek()
   if RU.peeked == nil then
     local X = RU.saved()
-    RU.peeked = X and { where = RU.where(X), hp = X.hp, max = X.max } or false
+    RU.peeked = X and { where = RU.where(X), hp = X.hp, max = X.max, hero = X.hero or 'escargot' } or false
   end
   return RU.peeked or nil
 end
@@ -694,11 +694,11 @@ function RU.saved()
   return nil
 end
 
-function RU.new_run()
+function RU.new_run(hero, second)
   local seed = (S.seed * 48271 + (K.clock() % 9973)) % 2147483647
   if seed <= 0 then seed = 17 end
   S.seed = seed
-  S.run = Run.new(seed % 16777213 + 1)
+  S.run = Run.new(seed % 16777213 + 1, hero or S.pick_hero or 'escargot', second or S.pick_ink)
   S.run.path = {}
   S.fight, S.view, S.rv, S.msel, S.rsel, S.psel, S.pmsg = nil, nil, nil, nil, nil, nil, nil
   S.screen = 'run'
@@ -709,10 +709,77 @@ function RU.resume()
   local X = RU.saved()
   if not X then return false end
   S.run = X
+  X.hero = X.hero or 'escargot'                       -- saves from before milestone 3: Sir Escargot, Verdigris
+  X.second = X.second or 'verd'
+  D.set_hero(X.hero, X.second)
   S.fight = X.phase == 'combat' and X.fight or nil
   S.view, S.rv, S.msel, S.rsel, S.psel, S.sel, S.vsel = nil, nil, nil, nil, nil, nil, nil
   S.screen = 'run'
   return true
+end
+
+------------------------------------------------------------------ choosing a hero and a second ink
+-- S.screen 'heroes': the five heroes in a row, the chosen one large with its power and trait;
+-- S.screen 'inks': two of the other four inks at random, each with its starter ally
+function RU.draw_heroes()
+  K.center(0, W, 8, 'Choose your hero', 32)
+  S.pick_hero = S.pick_hero or 'escargot'
+  for i, k in ipairs(D.HERO_ORDER) do
+    local x = 8 + (i - 1) * 94
+    local nm = 'd_' .. k .. '_head72'
+    if not L.try_sprite(nm, x + 11, 62) then K.center(x, 94, 90, D.HEROES[k].name, 18) end
+    if S.pick_hero == k then K.vec(function(gg) V.rect(gg, x + 5, 56, 84, 84, 3) end)
+    else K.vec(function(gg) V.rect(gg, x + 8, 59, 78, 78, 1) end) end
+    local kk = k
+    K.hit(x, 50, 94, 96, function() S.pick_hero = kk end)
+  end
+  local h = D.HEROES[S.pick_hero]
+  if K.art_ok(h.key .. '_196') then K.pic(h.key .. '_196', 8, 160) end
+  local x, y = 214, 160
+  K.text(x, y, h.name, 25, { bold = true }); y = y + 32
+  K.text(x, y, h.title, 18); y = y + 30
+  L.try_sprite('d_icon26_' .. D.INK_ICON[h.ink], x, y)
+  K.text(x + 32, y + 2, D.INK_NAME[h.ink] .. ', ' .. h.hp .. ' health', 20); y = y + 38
+  y = y + K.rich(x, y, '*' .. h.power.name .. '* (' .. h.power.cost .. ' ink): ' .. h.power.text, 18, 256, nil, 21) + 10
+  y = y + K.rich(x, y, '*' .. h.trait.name .. ':* ' .. h.trait.text, 18, 256, nil, 21) + 10
+  K.rich(16, 446, D.INK_IDEA[h.ink], 18, 448, nil, 21)
+  K.rich(16, 500, 'Starts with 4 Strike, 4 Parry, the ' .. D.CARDS[D.STARTER_ALLY[h.ink]].name .. ' and the starter ally of the second ink you choose next.', 18, 448, nil, 21)
+  K.button(90, 640, 300, 56, 'Choose a second ink', function()
+    -- two of the other four inks, at random
+    local others = {}
+    for _, ink in ipairs(D.INKS) do if ink ~= h.ink then others[#others + 1] = ink end end
+    local g = require('rng').new((S.seed or 1) * 31 + K.clock() % 997)
+    require('rng').shuffle(g, others)
+    S.ink_offer = { others[1], others[2] }
+    S.pick_ink = nil
+    S.screen = 'inks'
+  end, true)
+  K.button(90, 710, 300, 50, 'Back', function() S.screen = 'title' end)
+end
+
+function RU.draw_inks()
+  local h = D.HEROES[S.pick_hero or 'escargot']
+  K.center(0, W, 8, 'Choose a second ink', 32)
+  K.center(0, W, 46, h.name .. ' brings ' .. D.INK_NAME[h.ink] .. '.', 18)
+  K.center(0, W, 66, 'The ink you choose adds about a third of your card rewards.', 18)
+  for i, ink in ipairs(S.ink_offer or { 'verd', 'gilt' }) do
+    local y = 90 + (i - 1) * 270
+    local sel = S.pick_ink == ink
+    L.try_sprite('d_icon36_' .. D.INK_ICON[ink], 20, y + 10)
+    K.text(66, y + 14, D.INK_NAME[ink], 25, { bold = true })
+    K.rich(20, y + 56, D.INK_IDEA[ink], 18, 300, nil, 21)
+    K.text(20, y + 120, 'Its starter ally:', 18)
+    local key = D.STARTER_ALLY[ink]
+    K.hand_card(340, y + 10, { id = i, key = key, up = false })
+    K.rich(20, y + 146, D.CARDS[key].name .. ': ' .. D.CARDS[key].text, 18, 300, nil, 21)
+    K.vec(function(gg) V.rect(gg, 10, y, 460, 250, sel and 3 or 1) end)
+    local ik = ink
+    K.hit(10, y, 460, 250, function() S.pick_ink = ik end)
+  end
+  if S.pick_ink then
+    K.button(90, 640, 300, 56, 'Begin the run', function() S.screen = 'run'; RU.new_run(S.pick_hero, S.pick_ink) end, true)
+  else K.center(0, W, 656, 'Tap an ink to choose it.', 20) end
+  K.button(90, 710, 300, 50, 'Back', function() S.screen = 'heroes' end)
 end
 
 ------------------------------------------------------------------ the router

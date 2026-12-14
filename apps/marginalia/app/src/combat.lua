@@ -44,7 +44,28 @@ C.copy = deepcopy
 local function has(S, relic) return S.relics[relic] == true end
 C.has = has
 
+-- the hero of this fight (milestone 3: five heroes)
+local function hero(S) return D.HEROES[S.hero.key or 'escargot'] or D.HEROES.escargot end
+C.hero_def = hero
+local function trait(S, k) return (S.hero.key or 'escargot') == k end
+-- Fervor: at or below half health (Mother Cinnabar: 60 percent)
+function C.fervor(S)
+  local h = S.hero
+  local pct = trait(S, 'cinnabar') and 60 or 50
+  return h.hp * 100 <= h.max * pct
+end
+-- the sum of a charm's numbers (each copy adds its own)
+local function charm_n(S, k) return (S.charmn and S.charmn[k]) or 0 end
+
 ------------------------------------------------------------------ piles
+local on_erase            -- Palimpsest triggers, defined with the allies
+local function erase(S, c)
+  S.erased[#S.erased + 1] = c
+  S.erased_n = (S.erased_n or 0) + 1
+  if on_erase then on_erase(S) end
+end
+C.erase = erase
+
 local function draw(S, n)
   for _ = 1, n do
     local c
@@ -58,7 +79,7 @@ local function draw(S, n)
       c = table.remove(S.draw)
       if c.key == 'smudge' then
         -- a Smudge is erased as it is drawn and costs a card next turn; it does not use up this draw
-        S.erased[#S.erased + 1] = c
+        erase(S, c)
         S.smudged = (S.smudged or 0) + 1
         log(S, 'A Smudge is erased. Next turn you draw 1 fewer.')
         c = nil
@@ -109,6 +130,7 @@ local function hurt_hero(S, n, no_ward)
   fx(S, { k = 'hero', n = n, w = w })
   if n > 0 then
     h.hp = h.hp - n
+    if S.myturn and h.hp > 0 then S.wrath = (S.wrath or 0) + 1 end       -- Red Wrath answers after
     if h.hp <= 0 then
       if has(S, 'wax_seal') and not S.wax_used then
         S.wax_used = true; h.hp = 1
@@ -135,6 +157,21 @@ local function foe_dies(S, l)
   S.foes[l] = false
   log(S, f.name .. ' is blotted out.')
   if not f.phase2 then fallen(S, 'foe', l, f.name) end
+  -- Mother Cinnabar: each foe blotted out heals her 3
+  if trait(S, 'cinnabar') and S.hero.hp > 0 and S.hero.hp < S.hero.max then
+    S.hero.hp = math.min(S.hero.max, S.hero.hp + 3); log(S, 'Burning Hand: you heal 3.')
+  end
+  -- the Scraper: the fallen foe's Blot moves to the nearest foe
+  if trait(S, 'scraper') and f.blot > 0 then
+    for d = 1, 2 do
+      local m = (l - d >= 1 and S.foes[l - d]) and l - d or ((l + d <= 3 and S.foes[l + d]) and l + d or nil)
+      if m then
+        local g = S.foes[m]
+        if not g.noblot then g.blot = g.blot + f.blot; log(S, 'Its Blot spreads to ' .. g.name .. ': ' .. f.blot .. '.') end
+        break
+      end
+    end
+  end
   if f.boss and S.stolen and S.stolen > 0 then log(S, 'You take back ' .. S.stolen .. ' leaf.'); S.stolen = 0 end
   if not f.boss and not f.elite and not f.summoned then S.slain[#S.slain + 1] = f.key end
   -- the Wyvern Twins: the head that is left rages
@@ -222,14 +259,25 @@ local function attack_foe(S, l, n, what, faded)
   log(S, what .. ' hits ' .. f.name .. ' for ' .. dealt .. why_less(blocked, faded))
 end
 
+local blot_all, burn_add, ward_hero      -- defined below
 local function ally_leaves(S, l, how, keep)
   local a = S.allies[l]
   if not a then return end
   S.allies[l] = false
-  if a.card then S.discard[#S.discard + 1] = a.card end
+  if a.card then
+    if a.phoenix and #S.hand < HAND_MAX then
+      -- the Phoenix comes back to the hand, dearer each time
+      a.card.tax = (a.card.tax or 0) + 1
+      S.hand[#S.hand + 1] = a.card
+      log(S, a.name .. ' returns to your hand in a burst of red.')
+    else S.discard[#S.discard + 1] = a.card end
+  end
   log(S, a.name .. (how or ' is blotted out.'))
   if not keep then fallen(S, 'ally', l, a.name) end
   if a.lastword and a.lastword > 0 then draw(S, a.lastword) end
+  if (a.lw_ward or 0) > 0 then ward_hero(S, a.lw_ward) end
+  if (a.lw_burn or 0) > 0 then burn_add(S, a.lw_burn) end
+  if (a.lw_blot or 0) > 0 then blot_all(S, a.lw_blot) end
 end
 
 local function hit_ally(S, l, n)
@@ -254,7 +302,8 @@ local function strike(S, l)
   local a = S.allies[l]
   if not a or S.over then return end
   local targets = {}
-  if a.sweep then
+  local fv = C.fervor(S)
+  if a.sweep or (a.fervor_sweep and fv) then
     for k = 1, 3 do if S.foes[k] then targets[#targets + 1] = k end end
   else
     targets[1] = C.strike_target(S, l)
@@ -262,8 +311,9 @@ local function strike(S, l)
   for _, t in ipairs(targets) do
     local f = S.foes[t]
     if f and S.allies[l] == a and not S.over then
-      local dealt, blocked = hit_foe(S, t, a.atk)
+      local dealt, blocked = hit_foe(S, t, a.atk + ((a.fervor_atk and fv) and a.fervor_atk or 0))
       log(S, a.name .. ' strikes ' .. f.name .. ' for ' .. dealt .. why_less(blocked, false))
+      if (a.blotstrike or 0) > 0 and S.foes[t] == f and not f.noblot then f.blot = f.blot + a.blotstrike end
       if f.barbed > 0 and S.allies[l] then hit_ally(S, l, f.barbed) end
     end
   end
@@ -284,9 +334,13 @@ local function place(S, l, key, card)
   if S.allies[l] then ally_leaves(S, l, ' is overwritten.', true) end
   S.seq = S.seq + 1
   local kw = d.kw or {}
+  local swift = kw.swift or (card and C.charm(S, 'wild_hunt') > 0) or (key == 'kit' and trait(S, 'thistle'))
   local a = { uid = S.seq, key = key, name = d.name, card = card or false, atk = d.atk, hp = d.hp, max = d.hp,
-              wet = true, guard = kw.guard or false, barbed = kw.barbed or 0, flourish = kw.flourish or 0,
-              lion = kw.lion or false, lastword = kw.lastword or 0, sweep = kw.sweep or false, blot = 0 }
+              wet = not swift, guard = kw.guard or false, barbed = kw.barbed or 0, flourish = kw.flourish or 0,
+              lion = kw.lion or false, lastword = kw.lastword or 0, sweep = kw.sweep or false, blot = 0,
+              blotstrike = kw.blotstrike or 0, fervor_atk = kw.fervor_atk or false, fervor_sweep = kw.fervor_sweep or false,
+              lw_ward = kw.lw_ward or 0, lw_burn = kw.lw_burn or 0, lw_blot = kw.lw_blot or 0, phoenix = kw.phoenix or false,
+              owl = kw.owl or false, owl_bonus = 0, drawturn = kw.drawturn or 0, palimp_grow = kw.palimp_grow or 0 }
   local hr = C.charm(S, 'heraldry')
   if card and hr > 0 then a.atk = a.atk + hr; a.hp = a.hp + hr; a.max = a.max + hr end
   if has(S, 'brass_clasp') then a.hp = a.hp + 2; a.max = a.max + 2 end
@@ -344,8 +398,9 @@ function C.new(opts)
               enc = opts.name or '', stolen = 0, smudged = 0, pumice_used = false, wax_used = false, stylus = false,
               slain = {}, index_pool = deepcopy(opts.slain or {}), tax_next = 0, errata_next = 0, strike_next = false,
               last_spell = false, fallen = { foe = {}, ally = {} },
-              hero = { hp = opts.hero and opts.hero.hp or D.HERO.hp, max = opts.hero and opts.hero.max or D.HERO.hp,
+              hero = { key = opts.hero_key or D.HERO.key, hp = opts.hero and opts.hero.hp or D.HERO.hp, max = opts.hero and opts.hero.max or D.HERO.hp,
                        ward = 0, ink = 0, inkmax = 5, power = false, faded = 0, blot = 0 },
+              charmn = {}, burn = 0, spells_turn = 0, myturn = false, erased_n = 0, ink_next = 0, free_spell = false,
               draw = {}, hand = {}, discard = {}, erased = {}, foes = { false, false, false }, allies = { false, false, false } }
   for _, c in ipairs(opts.deck) do
     local key, up = c, false
@@ -378,7 +433,21 @@ function C.start_turn(S)
       if m and m.t < S.turn - 1 then S.fallen[side][l] = nil end
     end
   end
-  if not S.charms.bulwark then h.ward = h.ward // 2 end       -- Slow and Steady
+  -- Ward ends as your turn starts (Sir Escargot keeps half; Bulwark keeps it all)
+  if not S.charms.bulwark then h.ward = trait(S, 'escargot') and h.ward // 2 or 0 end
+  -- Burn: damage to each foe, then it ends
+  if (S.burn or 0) > 0 then
+    local b = S.burn
+    S.burn = 0
+    for l = 1, 3 do
+      if S.foes[l] and not S.over then
+        local f = S.foes[l]
+        local dealt = hit_foe(S, l, b)
+        log(S, f.name .. ' burns for ' .. dealt .. '.')
+      end
+    end
+    if S.over then return end
+  end
   if h.blot > 0 then hurt_hero(S, h.blot, true); h.blot = h.blot - 1 end
   if S.over then return end
   for l = 1, 3 do
@@ -392,11 +461,21 @@ function C.start_turn(S)
       end
     end
   end
-  h.ink = math.min(S.turn + 1, 5) + (S.ink_bonus or 0)
+  h.ink = math.min(S.turn + 1, 5) + (S.ink_bonus or 0) + (S.ink_next or 0)
+  S.ink_next = 0
   h.power = false
-  local n = (has(S, 'chained_tome') and 6 or 5) - (S.smudged or 0)
+  S.spells_turn, S.free_spell = 0, false
+  for l = 1, 3 do local a = S.allies[l]; if a and (a.owl_bonus or 0) > 0 then a.atk = a.atk - a.owl_bonus; a.owl_bonus = 0 end end
+  local n = (has(S, 'chained_tome') and 6 or 5) - (S.smudged or 0) + charm_n(S, 'folio')
+  for l = 1, 3 do local a = S.allies[l]; if a then n = n + (a.drawturn or 0) end end
   S.smudged = 0
   draw(S, math.max(0, n))
+  if charm_n(S, 'cathedral') > 0 then ward_hero(S, charm_n(S, 'cathedral')); log(S, 'The Cathedral gives ' .. charm_n(S, 'cathedral') .. ' Ward.') end
+  if C.charm(S, 'crimson_vow') > 0 and C.fervor(S) then
+    h.ink = h.ink + C.charm(S, 'crimson_vow'); draw(S, C.charm(S, 'crimson_vow'))
+    log(S, 'The Crimson Vow: ink and a card.')
+  end
+  S.myturn = true
   for l = 1, 3 do local a = S.allies[l]; if a and (a.torn or 0) > 0 then a.torn = a.torn - 1 end end
   -- the Mad Abbot's curse: cards in the new hand cost 1 more for the rest of the fight
   for _ = 1, S.tax_next or 0 do
@@ -422,13 +501,26 @@ function C.start_turn(S)
     end
   end
   S.errata_next = 0
+  -- the Codex: Proofread 2 (per copy) and draw 1 as the turn starts
+  local cx = C.charm(S, 'codex')
+  if cx > 0 then
+    local cards = {}
+    if #S.draw == 0 and #S.discard > 0 then S.draw, S.discard = S.discard, {}; R.shuffle(S.rng, S.draw) end
+    for _ = 1, 2 * cx do if #S.draw > 0 then cards[#cards + 1] = table.remove(S.draw) end end
+    if #cards > 0 then S.pending = { kind = 'proofread', cards = cards, marked = {}, after = cx } end
+  end
 end
 
 ------------------------------------------------------------------ playing cards
 function C.cost(S, c)
   local d = D.def(c)
   if S.stylus and not d.unplayable then return 0 end
-  return d.cost + (c.tax or 0)
+  local cost = d.cost
+  if d.fervor_cost and C.fervor(S) then cost = d.fervor_cost end
+  if S.free_spell and d.type == 'spell' then cost = 0 end
+  cost = cost + (c.tax or 0)
+  if c.ret and c.ret == S.turn and trait(S, 'gloss') then cost = cost - 1 end      -- Marginal Notes
+  return math.max(0, cost)
 end
 
 function C.playable(S, i)
@@ -449,6 +541,16 @@ function C.playable(S, i)
     if not any then return false, 'No foe to target.' end
   end
   if d.fx == 'redraft' and #S.discard == 0 then return false, 'Your discard is empty.' end
+  if d.target == 'unwrite' then
+    local any = false
+    for l = 1, 3 do local f = S.foes[l]; if f and (f.hp <= 15 or f.blot >= f.hp) then any = true end end
+    if not any then return false, 'No foe is weak enough.' end
+  end
+  if d.target == 'empty' then
+    local any = false
+    for l = 1, 3 do if not S.allies[l] then any = true end end
+    if not any then return false, 'Needs an empty lane.' end
+  end
   return true
 end
 
@@ -464,12 +566,64 @@ function C.targets_for(S, target)
     if target == 'ally' and S.allies[l] then out[l] = true end
     if target == 'lane' then out[l] = true end
     if target == 'empty' and not S.allies[l] then out[l] = true end
+    if target == 'unwrite' and S.foes[l] and (S.foes[l].hp <= 15 or S.foes[l].blot >= S.foes[l].hp) then out[l] = true end
   end
   if target == 'none' or target == nil then return nil end
-  return out, target == 'empty' and 'lane' or target
+  return out, (target == 'empty' and 'lane') or (target == 'unwrite' and 'foe') or target
 end
 
 local function ward(S, n) S.hero.ward = S.hero.ward + n; fx(S, { k = 'hero', ward = n }) end
+function ward_hero(S, n) ward(S, n) end
+function burn_add(S, n) S.burn = (S.burn or 0) + n; log(S, 'Burn ' .. S.burn .. ' waits for your next turn.') end
+local function blot_foe(S, l, n)
+  local f = S.foes[l]
+  if not f then return end
+  if f.noblot then log(S, f.name .. ' is all ink: Blot does not stick.') return end
+  f.blot = f.blot + n
+end
+function blot_all(S, n)
+  for l = 1, 3 do blot_foe(S, l, n) end
+  log(S, 'Every foe takes ' .. n .. ' Blot.')
+end
+local function deal_all(S, n, what)
+  for l = 1, 3 do
+    local f = S.foes[l]
+    if f and not S.over then
+      local m = f.spellhalf and n // 2 or n
+      local dealt = hit_foe(S, l, m)
+      log(S, what .. ' hits ' .. f.name .. ' for ' .. dealt .. '.')
+    end
+  end
+end
+local function random_foe(S)
+  local ls = {}
+  for l = 1, 3 do if S.foes[l] then ls[#ls + 1] = l end end
+  return #ls > 0 and ls[R.int(S.rng, 1, #ls)] or nil
+end
+local function lose_hp(S, n, what)
+  hurt_hero(S, n, true)
+  log(S, what .. ': you lose ' .. n .. ' health.')
+end
+local function proofread(S, n, after)
+  local cards = {}
+  if #S.draw == 0 and #S.discard > 0 then S.draw, S.discard = S.discard, {}; R.shuffle(S.rng, S.draw) end
+  for _ = 1, n do if #S.draw > 0 then cards[#cards + 1] = table.remove(S.draw) end end
+  if #cards > 0 then S.pending = { kind = 'proofread', cards = cards, marked = {}, after = after or 0 }
+  elseif (after or 0) > 0 then draw(S, after) end
+end
+C.proofread = proofread
+-- Palimpsest: whenever you Erase a card
+function on_erase(S)
+  local v = charm_n(S, 'vellum')
+  if v > 0 and not S.over then
+    ward(S, v)
+    deal_all(S, 2 * C.charm(S, 'vellum'), 'Vellum')
+  end
+  for l = 1, 3 do
+    local a = S.allies[l]
+    if a and (a.palimp_grow or 0) > 0 then a.atk = a.atk + a.palimp_grow; a.hp = a.hp + a.palimp_grow; a.max = a.max + a.palimp_grow end
+  end
+end
 
 local FX = {}
 function FX.strike(S, l, d)
@@ -516,6 +670,115 @@ function FX.burrow(S, l, d)
   ward(S, d.n)
 end
 function FX.stampede(S) allies_strike(S, true) end
+local function nm(d) return d.name .. (d.plus and '+' or '') end
+local function gloss(S) return (S.spells_turn or 0) >= 2 end          -- this spell is already counted
+function FX.ink(S, l, d) S.hero.ink = S.hero.ink + d.n; log(S, nm(d) .. ': ' .. d.n .. ' ink.') end
+function FX.draw(S, l, d) draw(S, d.n) end
+function FX.strike_draw(S, l, d) FX.strike(S, l, d); draw(S, 1) end
+function FX.bastion(S, l, d)
+  local g = false
+  for k = 1, 3 do if S.allies[k] and S.allies[k].guard then g = true end end
+  ward(S, g and d.m or d.n)
+end
+function FX.strike_ward(S, l, d) FX.strike(S, l, d); ward(S, d.m) end
+function FX.illumine(S, l, d)
+  local a = S.allies[l]
+  a.atk = a.atk + d.n; a.hp = a.hp + d.n; a.max = a.max + d.n
+end
+function FX.oath(S, l, d)
+  local n = 0
+  for k = 1, 3 do if S.allies[k] and S.allies[k].guard then n = n + 1 end end
+  ward(S, n * d.n)
+end
+function FX.illumine_all(S, l, d)
+  for k = 1, 3 do local a = S.allies[k]; if a then a.atk = a.atk + d.n; a.hp = a.hp + d.n; a.max = a.max + d.n end end
+  ward(S, d.m)
+end
+function FX.sun_disk(S, l, d) attack_foe(S, l, S.hero.ward, nm(d), false) end
+function FX.pack_strike(S, l, d)
+  local n = 0
+  for k = 1, 3 do if S.allies[k] then n = n + 1 end end
+  if n > 0 then attack_foe(S, l, n * d.n, nm(d), false) else log(S, nm(d) .. ' finds no allies to rally.') end
+end
+function FX.moss(S, l, d) local a = S.allies[l]; a.flourish = a.flourish + d.n end
+function FX.fade(S, l, d)
+  local t = foe_guard(S, l)
+  local f = S.foes[t]
+  if f then f.faded = f.faded + d.n; log(S, f.name .. ' is Faded ' .. d.n .. '.') end
+end
+function FX.bloom(S, l, d)
+  for k = 1, 3 do local a = S.allies[k]; if a then a.atk = a.atk + d.n; a.hp = a.hp + d.n; a.max = a.max + d.n end end
+end
+function FX.scorch(S, l, d) deal_all(S, d.n, nm(d)) end
+function FX.bloodlet(S, l, d) lose_hp(S, d.m, nm(d)); S.hero.ink = S.hero.ink + d.n end
+function FX.underline(S, l, d)
+  local n = C.fervor(S) and d.m or d.n
+  if S.hero.faded > 0 then n = n * 3 // 4 end
+  attack_foe(S, l, n, nm(d), S.hero.faded > 0)
+end
+function FX.rubric(S, l, d) FX.strike(S, l, d); burn_add(S, d.m) end
+function FX.burn(S, l, d) burn_add(S, d.n) end
+function FX.red_ruling(S, l, d) FX.strike(S, l, d); lose_hp(S, d.m, nm(d)) end
+function FX.martyr(S, l, d) lose_hp(S, d.m, nm(d)); draw(S, d.n) end
+function FX.fire_line(S, l, d) deal_all(S, C.fervor(S) and d.m or d.n, nm(d)) end
+function FX.footnote(S, l, d) draw(S, gloss(S) and d.m or d.n) end
+function FX.quill_jab(S, l, d)
+  FX.strike(S, l, d)
+  if gloss(S) and not S.over then FX.strike(S, l, d) end
+end
+function FX.skim(S, l, d) proofread(S, d.n, 1) end
+function FX.cross_ref(S, l, d)
+  draw(S, d.n)
+  if gloss(S) then S.hero.ink = S.hero.ink + 1; log(S, nm(d) .. ', Gloss: 1 ink.') end
+end
+function FX.double_entry(S, l, d)
+  for _ = 1, gloss(S) and 3 or 2 do if not S.over then FX.strike(S, l, d) end end
+end
+function FX.recopy(S) if #S.hand > 0 then S.pending = { kind = 'pick_hand', mode = 'copy' } end end
+function FX.quick_study(S) draw(S, 1); S.free_spell = 'next' end
+function FX.rhetoric(S, l, d)
+  local n = S.spells_turn * d.n
+  if S.hero.faded > 0 then n = n * 3 // 4 end
+  attack_foe(S, l, n, nm(d), S.hero.faded > 0)
+end
+function FX.riddle(S, l, d) draw(S, d.n); S.ink_next = (S.ink_next or 0) + 1 end
+function FX.blot(S, l, d)
+  local t = foe_guard(S, l)
+  blot_foe(S, t, d.n)
+  if S.foes[t] and not S.foes[t].noblot then log(S, S.foes[t].name .. ' takes ' .. d.n .. ' Blot.') end
+end
+function FX.pumice(S, l, d)
+  FX.strike(S, l, d)
+  if #S.hand > 0 then S.pending = { kind = 'pick_hand', mode = 'erase' } end
+end
+function FX.smear(S, l, d)
+  FX.strike(S, l, d)
+  local t = foe_guard(S, l)
+  if S.foes[t] then blot_foe(S, t, d.m) end
+end
+function FX.blot_all(S, l, d) blot_all(S, d.n) end
+function FX.scrape_clean(S, l, d)
+  if #S.hand > 0 then S.pending = { kind = 'pick_hand', mode = 'erase', after = d.n } else draw(S, d.n) end
+end
+function FX.spread(S, l, d)
+  local t = foe_guard(S, l)
+  local f = S.foes[t]
+  if f and not f.noblot then f.blot = f.blot * 2; log(S, f.name .. "'s Blot doubles to " .. f.blot .. '.') end
+end
+function FX.decay(S, l, d)
+  local t = foe_guard(S, l)
+  local f = S.foes[t]
+  if f then attack_foe(S, t, f.blot * d.n, nm(d), false) end
+end
+function FX.unwrite(S, l, d)
+  local f = S.foes[l]
+  if f then
+    log(S, nm(d) .. ' scrapes ' .. f.name .. ' off the page.')
+    f.hp = 0
+    fx(S, { k = 'foe', l = l, n = 0, dead = true })
+    foe_dies(S, l)
+  end
+end
 
 function C.play(S, i, l)
   local ok, why = C.playable(S, i)
@@ -535,9 +798,16 @@ function C.play(S, i, l)
     fx(S, { k = 'hero', note = 'Struck through' })
     return true
   end
-  if d.type == 'spell' then S.last_spell = { fx = d.fx, n = d.n or 0, name = D.card_name(c) } end
+  if d.type == 'spell' then
+    S.last_spell = { fx = d.fx, n = d.n or 0, name = D.card_name(c) }
+    S.spells_turn = (S.spells_turn or 0) + 1
+    if S.free_spell == 'next' then S.free_spell = true elseif S.free_spell == true then S.free_spell = false end
+    for k = 1, 3 do local a = S.allies[k]; if a and a.owl then a.atk = a.atk + 1; a.owl_bonus = (a.owl_bonus or 0) + 1 end end
+  end
   if d.type == 'curse' then
+    S.erased_n = (S.erased_n or 0) + 1
     S.erased[#S.erased + 1] = c
+    on_erase(S)
     log(S, 'The ' .. d.name .. ' is erased.')
     return true
   end
@@ -550,28 +820,97 @@ function C.play(S, i, l)
       for k = 1, 3 do if k ~= l and S.allies[k] then n = n + 1 end end
       a.atk = a.atk + n * d.n; a.hp = a.hp + n * d.n; a.max = a.max + n * d.n
     end
+    if d.fw == 'rally' or d.fw == 'herd' then
+      for k = 1, 3 do
+        local o = S.allies[k]
+        if k ~= l and o then
+          o.atk = o.atk + d.n
+          if d.fw == 'herd' then o.hp = o.hp + d.n; o.max = o.max + d.n end
+        end
+      end
+    end
+    if d.fw == 'imp' then
+      local t = C.strike_target(S, l)
+      if t then attack_foe(S, t, d.n, d.name, false) end
+    end
+    if d.fw == 'scorch' then deal_all(S, d.n, d.name) end
+    if d.fw == 'draw' then draw(S, d.n) end
+    if d.fw == 'proofread' then proofread(S, d.n, 0) end
+    S.myturn = true
     return true
   end
   if d.type == 'charm' then
     S.charms[d.charm] = C.charm(S, d.charm) + 1      -- charms stack (0.3.4): two Greenings are Flourish 2
+    S.charmn = S.charmn or {}
+    S.charmn[d.charm] = (S.charmn[d.charm] or 0) + (d.n or 1)
     S.charmcards[#S.charmcards + 1] = c
     log(S, d.name .. ' is in effect.')
     return true
   end
   FX[d.fx](S, l, d)
-  if d.erase then S.erased[#S.erased + 1] = c else S.discard[#S.discard + 1] = c end
+  -- the Lectern: the first spell each turn happens twice (not the ones that ask you to choose)
+  if d.type == 'spell' and S.spells_turn == 1 and C.charm(S, 'lectern') > 0 and not S.pending and not S.over then
+    if not (d.target == 'foe' and not S.foes[l]) and not (d.target == 'ally' and not S.allies[l]) then
+      log(S, 'The Lectern repeats ' .. D.card_name(c) .. '.')
+      FX[d.fx](S, l, d)
+    end
+  end
+  -- Commentary: a spell after your first this turn deals damage to a random foe
+  if d.type == 'spell' and S.spells_turn >= 2 and charm_n(S, 'commentary') > 0 and not S.over then
+    local t = random_foe(S)
+    if t then attack_foe(S, t, charm_n(S, 'commentary'), 'Commentary', false) end
+  end
+  if d.erase then erase(S, c) else S.discard[#S.discard + 1] = c end
+  C.after_play(S)
   return true
 end
 
-function C.power_ok(S)
-  return not S.over and not S.pending and not S.hero.power and S.hero.ink >= D.HERO.power.cost
+-- after anything you do on your turn: Red Wrath answers each loss of health
+function C.after_play(S)
+  local n = S.wrath or 0
+  S.wrath = 0
+  local w = charm_n(S, 'red_wrath')
+  if w > 0 and n > 0 then
+    for _ = 1, n do
+      local t = random_foe(S)
+      if t and not S.over then attack_foe(S, t, w, 'Red Wrath', false) end
+    end
+  end
 end
-function C.power(S)
+
+function C.power_ok(S)
+  local p = hero(S).power
+  if S.over or S.pending or S.hero.power or S.hero.ink < p.cost then return false end
+  if p.target == 'foe' then
+    local any = false
+    for l = 1, 3 do if S.foes[l] then any = true end end
+    if not any then return false end
+  elseif p.target == 'empty' then
+    local any = false
+    for l = 1, 3 do if not S.allies[l] then any = true end end
+    if not any then return false end
+  end
+  return true
+end
+-- the hero power; l is the lane for powers with a target
+function C.power(S, l)
   if not C.power_ok(S) then return false end
-  S.hero.ink = S.hero.ink - D.HERO.power.cost
+  local p = hero(S).power
+  local tg = C.targets_for(S, p.target)
+  if tg and not tg[l] then return false end
+  S.hero.ink = S.hero.ink - p.cost
   S.hero.power = true
-  ward(S, 5)
-  log(S, 'Shell Up: 5 Ward.')
+  local k = S.hero.key or 'escargot'
+  if k == 'escargot' then ward(S, 5); log(S, 'Shell Up: 5 Ward.')
+  elseif k == 'thistle' then place(S, l, 'kit', nil); log(S, 'Warren Call: a Kit runs into the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane.')
+  elseif k == 'cinnabar' then attack_foe(S, l, 5, 'Red Letter', false); lose_hp(S, 1, 'Red Letter')
+  elseif k == 'gloss' then log(S, 'Annotate: Proofread 2, then draw 1.'); proofread(S, 2, 1)
+  elseif k == 'scraper' then
+    local t = foe_guard(S, l)
+    blot_foe(S, t, 3)
+    if S.foes[t] then log(S, 'Scrape: ' .. S.foes[t].name .. ' takes 3 Blot.') end
+  end
+  C.after_play(S)
   return true
 end
 
@@ -582,7 +921,7 @@ end
 function C.pumice(S, i)
   if not C.pumice_ok(S, i) then return false end
   local c = table.remove(S.hand, i)
-  S.erased[#S.erased + 1] = c
+  erase(S, c)
   S.pumice_used = true
   log(S, 'The Pumice Stone erases ' .. D.card_name(c) .. '.')
   draw(S, 1)
@@ -624,7 +963,7 @@ function C.use_vial(S, slot, l)
   elseif v == 'clear_water' then
     local keep, n = {}, 0
     for _, c in ipairs(S.hand) do
-      if c.key == 'stain' then S.erased[#S.erased + 1] = c; n = n + 1 else keep[#keep + 1] = c end
+      if c.key == 'stain' then erase(S, c); n = n + 1 else keep[#keep + 1] = c end
     end
     S.hand = keep
     draw(S, n)
@@ -645,6 +984,24 @@ function C.resolve(S, pick)
       log(S, D.card_name(c) .. ' returns to your hand.')
     end
     S.pending = nil
+    return
+  end
+  if p.kind == 'pick_hand' then
+    -- Recopy (a copy of the picked card joins the hand) or Pumice and Scrape Clean (it is Erased)
+    local c = pick and S.hand[pick]
+    S.pending = nil
+    if c then
+      if p.mode == 'copy' then
+        local cp = newcard(S, c.key, c.up)
+        if #S.hand < HAND_MAX then S.hand[#S.hand + 1] = cp; log(S, 'A copy of ' .. D.card_name(c) .. ' joins your hand.') end
+      else
+        table.remove(S.hand, pick)
+        log(S, D.card_name(c) .. ' is erased.')
+        erase(S, c)
+      end
+    end
+    if p.after and p.after > 0 then draw(S, p.after) end
+    C.after_play(S)
     return
   end
   for k = #p.cards, 1, -1 do
@@ -864,6 +1221,7 @@ end
 -- character that just acted. end_phase runs all the steps at once (the preview, the bots).
 function C.begin(S, keep_i)
   if S.over or S.pending or S.res then return false end
+  S.myturn = false
   S.res = { stage = 1, l = 0, i = 0, keep = keep_i, act = nil, fx = {}, lines = {}, log1 = 0, turn = S.turn }
   -- health before, for the turn summary
   local b = { hero = S.hero.hp, allies = {}, foes = {} }
@@ -929,9 +1287,12 @@ function C.step(S)
     local keep = {}
     local marked = r.keep and has(S, 'ribbon_bookmark') and S.hand[r.keep] or nil
     for _, c in ipairs(S.hand) do
-      if D.def(c).retain or c == marked then keep[#keep + 1] = c else S.discard[#S.discard + 1] = c end
+      if D.def(c).retain or c == marked then keep[#keep + 1] = c; c.ret = S.turn + 1 else S.discard[#S.discard + 1] = c end
     end
     S.hand = keep
+    -- Night Ink: Blot on every foe for each card Erased this fight
+    local ni = C.charm(S, 'night_ink') * (S.erased_n or 0)
+    if ni > 0 then blot_all(S, ni) end
     if S.hero.faded > 0 then S.hero.faded = S.hero.faded - 1 end
     if S.over then r.stage = 9 return false end
     for l = 1, 3 do local f = S.foes[l]; if f then f.block = 0 end end   -- block ends as their turn starts

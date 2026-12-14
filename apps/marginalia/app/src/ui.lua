@@ -120,9 +120,12 @@ end
 local function new_deck()
   local g = R.new(S.seed * 7 + 3)
   local deck = {}
-  for _, k in ipairs(D.STARTER) do deck[#deck + 1] = k end
+  for _, k in ipairs(D.starter(D.HERO.ink, D.SECOND)) do deck[#deck + 1] = k end
   local pool = {}
-  for _, k in ipairs(D.POOL) do pool[#pool + 1] = k end
+  for _, k in ipairs(D.POOL) do
+    local ink = D.CARDS[k].ink
+    if ink == D.HERO.ink or ink == D.SECOND or ink == 'neu' then pool[#pool + 1] = k end
+  end
   R.shuffle(g, pool)
   for i = 1, 6 do deck[#deck + 1] = pool[i] end
   return deck
@@ -145,6 +148,7 @@ end
 local function start_fight(enc)
   S.seed = (S.seed * 48271 + (U.clock() % 9973)) % 2147483647
   if S.seed <= 0 then S.seed = 17 end
+  D.set_hero(S.pick_hero or 'escargot', S.pick_ink)
   S.deck = new_deck()
   local list = fight_list()
   if not enc then
@@ -154,7 +158,7 @@ local function start_fight(enc)
   end
   local e = list[enc]
   S.enc = e.name
-  S.fight = C.new({ deck = S.deck, foes = e.foes, seed = S.seed, kind = e.kind, name = e.name })
+  S.fight = C.new({ deck = S.deck, foes = e.foes, seed = S.seed, kind = e.kind, name = e.name, hero_key = D.HERO.key })
   S.sel, S.view = nil, nil
   if e.kind == 'boss' then                                           -- the boss portrait opens the fight
     for l = 3, 1, -1 do if e.foes[l] then S.view = { kind = 'foe', lane = l } end end
@@ -228,7 +232,9 @@ end
 
 -- play the selected card, or use the selected Vial, at a lane (nil for no target)
 function U.act(F, lane)
-  if S.vsel then
+  if S.psel then
+    if C.power(F, lane) then S.psel = nil end
+  elseif S.vsel then
     if C.use_vial(F, S.vsel, lane) then S.vsel = nil end
   elseif S.sel then
     if C.play(F, S.sel, lane) then S.sel = nil end
@@ -269,12 +275,12 @@ local function draw_title()
   local pk = RU.peek()
   if pk then
     center(106, 300, 419, 'Continue', 25, true)
-    center(106, 300, 447, 'Volume ' .. pk.where .. ', ' .. pk.hp .. ' of ' .. pk.max .. ' health', 18)
+    center(106, 300, 447, D.HEROES[pk.hero or 'escargot'].name .. ', ' .. pk.where .. ', ' .. pk.hp .. ' of ' .. pk.max, 18)
     hit(106, 410, 300, 70, function() if not RU.resume() then RU.new_run() end end)
   else
     center(106, 300, 419, 'Begin a Run', 25, true)
-    center(106, 300, 447, 'Sir Escargot, Volume I', 18)
-    hit(106, 410, 300, 70, function() RU.new_run() end)
+    center(106, 300, 447, 'Choose a hero and two inks', 18)
+    hit(106, 410, 300, 70, function() S.screen = 'heroes' end)
   end
   center(106, 300, 496 + (50 - L.lh(25)) // 2, 'Practice Fight', 25)
   hit(106, 496, 300, 50, function() S.screen = 'encounters' end)
@@ -282,7 +288,7 @@ local function draw_title()
   hit(106, 558, 145, 50, function() S.screen = 'settings'; S.from = 'title' end)
   center(261, 145, 558 + (50 - L.lh(20)) // 2, 'Device Test', 20)
   hit(261, 558, 145, 50, function() S.screen = 'test' end)
-  center(86, 340, 642, 'Gilt and Verdigris cards', 18)
+  center(86, 340, 642, 'Five heroes, five inks', 18)
   local vs = 'Version ' .. VERSION
   text(410 - L.width(vs, 16), 728, vs, 16)
 end
@@ -347,7 +353,7 @@ local function hand_card(x, y, card, opts)
   ink_mark(d.ink, x + 50, y - 2, 18)
   center(x - 4, 30, y + 1, tostring(d.cost), 20, true)
   local nm = D.card_name(card)
-  local nsize = L.width(nm, 18) > 94 and 16 or 18
+  local nsize = L.width(nm, 18) > 96 and 16 or 18
   center(x + 4, 106, y + 24 + (nsize == 16 and 1 or 0), nm, nsize)
   -- the engraving for the card: by its own key first, then by its picture (allies 60 x 44 at x + 27,
   -- spells and charms 84 x 42 at x + 14); the line vignette when it cannot be read
@@ -355,10 +361,14 @@ local function hand_card(x, y, card, opts)
   if not A.has(hp) then hp = 'd_handpic_' .. (ART_KEY[d.pic] or d.pic) end
   local ally = d.type == 'ally'
   if not (A.has(hp) and L.try_sprite(hp, x + (ally and 27 or 14), y + (ally and 47 or 48))) then
-    L.sprite('vig_' .. d.pic, x + 12, y + 50)
+    if L.has_sprite('vig_' .. d.pic) then L.sprite('vig_' .. d.pic, x + 12, y + 50)
+    elseif D.INK_ICON[d.ink] then L.try_sprite('d_icon36_' .. D.INK_ICON[d.ink], x + 38, y + (ally and 50 or 52))
+    else L.sprite('i_diamond', x + 50, y + 62) end
   end
+  local ks = 20
   local kw = icon_text_w(d.key, 20, true)
-  icon_text(x + 4 + (106 - kw) // 2, ally and y + 92 or y + 108, d.key, 20, true)
+  if kw > 100 then ks = 18; kw = icon_text_w(d.key, 18, true) end
+  icon_text(x + 4 + (106 - kw) // 2, (ally and y + 92 or y + 108) + (20 - ks) // 2, d.key, ks, true)
   if ally then
     L.clear(x + 5, y + 115, 22, 22); L.clear(x + 85, y + 115, 22, 22)
     center(x + 4, 24, y + 115, tostring(d.atk), 20, true)
@@ -462,7 +472,8 @@ local function draw_card_view(def, title, notes, ally, shown_name)
   center(cx + 46, 236, cy + 22 + (ns == 25 and 4 or 0), dn, ns)
   local ca = (def.ckey and art_ok(card_art(def.ckey))) and card_art(def.ckey) or card_art(def.pic)
   if art_ok(ca) then pic(ca, cx + 82, cy + 66)
-  else L.sprite('art_' .. def.pic, cx + 66, cy + 88) end
+  elseif L.has_sprite('art_' .. def.pic) then L.sprite('art_' .. def.pic, cx + 66, cy + 88)
+  elseif D.INK_ICON[def.ink] and art_ok('icon96_' .. D.INK_ICON[def.ink]) then pic('icon96_' .. D.INK_ICON[def.ink], cx + 102, cy + 86) end
   local typ = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[def.type]
   local rr = def.type ~= 'curse' and not def.token and ({ c = 'Common', u = 'Uncommon', r = 'Rare', s = 'Starter' })[def.rar]
   center(cx, 300, cy + 210, rr and (typ .. ' · ' .. rr) or typ, 20)
@@ -576,6 +587,24 @@ local function draw_redraft(F)
   end
   if S.rdsel and F.discard[S.rdsel] then
     button(90, 660, 300, 54, 'Return to hand', function() C.resolve(F, S.rdsel); S.rdsel = nil; S.rdpage = nil; S.sel = nil end, true)
+  end
+end
+
+-- Recopy, Pumice and Scrape Clean: pick a card in your hand to copy or to Erase
+local function draw_pick_hand(F)
+  local copy = F.pending.mode == 'copy'
+  center(0, W, 50, copy and 'Recopy' or 'Erase a card', 32)
+  center(0, W, 96, copy and 'Tap a card in your hand to copy it.' or 'Tap a card in your hand to Erase it for this fight.', 18)
+  for j = 0, math.min(#F.hand, 12) - 1 do
+    local idx = j + 1
+    local x, y = 4 + (j % 4) * 120, 130 + (j // 4) * 150
+    hand_card(x, y, F.hand[idx], {})
+    if S.pksel == idx then vec(function(gg) V.rect(gg, x - 3, y - 3, 118, 146, 3) end) end
+    hit(x, y, 112, 140, function() S.pksel = idx end)
+  end
+  if #F.hand == 0 then C.resolve(F, nil) end
+  if S.pksel and F.hand[S.pksel] then
+    button(90, 660, 300, 54, copy and 'Copy it' or 'Erase it', function() C.resolve(F, S.pksel); S.pksel = nil; S.sel = nil end, true)
   end
 end
 
@@ -751,7 +780,9 @@ local function draw_combat()
   if S.view and S.view.kind == 'menu' then draw_menu() return end
   if F.over and not F.res then draw_result(F) return end
   if F.pending then
-    if F.pending.kind == 'redraft' then draw_redraft(F) else draw_proofread(F) end
+    if F.pending.kind == 'redraft' then draw_redraft(F)
+    elseif F.pending.kind == 'pick_hand' then draw_pick_hand(F)
+    else draw_proofread(F) end
     return
   end
   if S.view then
@@ -781,8 +812,9 @@ local function draw_combat()
       local h = F.hero
       center(0, W, 40, D.HERO.name, 32)
       center(0, W, 78, D.HERO.title, 18)
-      local big = art_ok('escargot_196')
-      if big then pic('escargot_196', 14, 104) else pic('escargot_head72', 76, 160) end
+      local hk = D.HERO.key
+      local big = art_ok(hk .. '_196')
+      if big then pic(hk .. '_196', 14, 104) else pic(hk .. '_head72', 76, 160) end
       local x, y = 226, 108
       local function stat(label, val)
         text(x, y, label, 18); text(x + 98, y - 2, val, 20, { bold = true }); y = y + 28
@@ -885,7 +917,9 @@ local function draw_combat()
   local vkey = S.vsel and F.vials[S.vsel]
   if not vkey then S.vsel = nil end
   local vdef = vkey and D.VIALS[vkey]
-  if card and C.playable(F, S.sel) then tg, tkind = C.targets(F, S.sel)
+  if S.sel or S.vsel or (S.psel and not C.power_ok(F)) then S.psel = nil end
+  if S.psel then tg, tkind = C.targets_for(F, D.HERO.power.target)
+  elseif card and C.playable(F, S.sel) then tg, tkind = C.targets(F, S.sel)
   elseif vdef and C.vial_ok(F, S.vsel) then tg, tkind = C.targets_for(F, vdef.target) end
   local pv = C.preview(F)
 
@@ -959,7 +993,10 @@ local function draw_combat()
     if a then
       badge_row(x0, 226, 'sword', tostring(a.atk), ally_chips(a), 26)
       local an = 'd_' .. ally_art(a.key)
-      if not (A.has(an) and L.try_sprite(an, x0 + 49, 256)) then L.sprite('ally_' .. (D.PORTRAIT[a.key] or 'kit'), x0 + 49, 256) end
+      if not (A.has(an) and L.try_sprite(an, x0 + 49, 256)) then
+        if D.PORTRAIT[a.key] then L.sprite('ally_' .. D.PORTRAIT[a.key], x0 + 49, 256)
+        else L.try_sprite('d_icon36_' .. (D.INK_ICON[D.CARDS[a.key].ink] or 'sun'), x0 + 62, 266) end
+      end
       local t = fxs['ally' .. l]
       local wd, ws = nil, 20
       if t then wd, ws = fx_words(t, 156) end
@@ -967,7 +1004,7 @@ local function draw_combat()
       else
         local nm = a.name
         local nw = 18 + L.width(nm, 20)
-        L.sprite('i_' .. ({ gilt = 'sun', verd = 'leaf', neu = 'diamond' })[D.CARDS[a.key].ink], x0 + (160 - nw) // 2, 319)
+        L.sprite('i_' .. (D.INK_ICON[D.CARDS[a.key].ink] or 'diamond'), x0 + (160 - nw) // 2, 319)
         text(x0 + (160 - nw) // 2 + 18, 314, nm, 20)
       end
       if pv.falls[l] and not res then
@@ -995,7 +1032,7 @@ local function draw_combat()
         L.sprite('i_plus', x0 + 69, 244)
         center(x0, 160, 268, 'Open lane', 20, true)
         center(x0, 160, 292, 'Tap to play', 18)
-        center(x0, 160, 312, (cdef or vdef).name, 18)
+        center(x0, 160, 312, (S.psel and D.HERO.power or cdef or vdef).name, 18)
       end
       hit(x0, 220, 160, 136, function() U.act(F, lane) end,
         a and function() S.view = { kind = 'ally', lane = lane } end or nil)
@@ -1026,7 +1063,7 @@ local function draw_combat()
 
   -- the hero plate
   local h = F.hero
-  pic('escargot_head72', 21, 371)
+  pic(D.HERO.key .. '_head72', 21, 371)
   -- a thin rule between the ally lanes and the hero (0.2.4)
   vec(function(gg) V.line(gg, 8, 359, W - 8, 359, 1) end)
   vec(function(gg) V.rect(gg, 16, 366, 82, 82, 2); V.rect(gg, 19, 369, 76, 76, 1) end)
@@ -1070,10 +1107,17 @@ local function draw_combat()
   local pok = C.power_ok(F)
   L.sprite('seal28', 340, 371)
   center(340, 28, 372, tostring(D.HERO.power.cost), 20, true)
-  text(374, 372, D.HERO.power.name, 20)
-  vec(function(gg) V.rect(gg, 334, 366, 134, 40, pok and 2 or 1) end)
+  local pn = D.HERO.power.name
+  local ps = L.width(pn, 20) <= 94 and 20 or (L.width(pn, 18) <= 94 and 18 or 16)
+  text(372, 372 + (20 - ps) // 2, pn, ps)
+  vec(function(gg) V.rect(gg, 334, 366, 134, 40, (S.psel and 4) or (pok and 2 or 1)) end)
   if F.hero.power then vec(function(gg) V.line(gg, 372, 386, 462, 386, 1) end) end
-  hit(334, 366, 134, 40, function() C.power(F); S.sel = nil end)
+  hit(334, 366, 134, 40, function()
+    S.sel, S.vsel = nil, nil
+    if D.HERO.power.target == 'none' then C.power(F); S.psel = nil
+    elseif S.psel then S.psel = nil
+    elseif C.power_ok(F) then S.psel = true end            -- then tap a lane
+  end)
   center(334, 134, 420, res and (res.summary and 'Your turn' or 'Next') or 'End Turn', 20, true)
   vec(function(gg) V.double(gg, 334, 412, 134, 42) end)
   hit(334, 412, 134, 42, function() local keep = S.sel; S.sel = nil; S.vsel = nil; U.end_turn(keep) end)
@@ -1084,7 +1128,11 @@ local function draw_combat()
   local l1, l2 = '', ''
   local playbtn = false
   local erasebtn = false
-  if vdef then
+  if S.psel then
+    local p = D.HERO.power
+    l1 = '*' .. p.name .. ':* ' .. p.text
+    l2 = p.target == 'foe' and 'Tap a foe. Tap the power again to cancel.' or 'Tap an empty lane. Tap the power again to cancel.'
+  elseif vdef then
     l1 = '*' .. vdef.name .. ':* ' .. vdef.text
     local ok, why = C.vial_ok(F, S.vsel)
     if not ok then l2 = why
@@ -1321,6 +1369,8 @@ function U.draw(gg)
   elseif S.screen == 'test' then draw_test()
   elseif S.screen == 'gallery' then draw_gallery()
   elseif S.screen == 'settings' then draw_settings()
+  elseif S.screen == 'heroes' then RU.draw_heroes()
+  elseif S.screen == 'inks' then RU.draw_inks()
   elseif S.screen == 'run' then if not RU.draw() then draw_combat() end
   else S.screen = 'title'; draw_title() end
   local names = {}
@@ -1380,6 +1430,8 @@ end
 function U.back()
   if resolving() then advance() return true end
   if S.screen == 'gallery' then S.screen = 'test' return true end
+  if S.screen == 'heroes' then S.screen = 'title' return true end
+  if S.screen == 'inks' then S.screen = 'heroes' return true end
   if S.screen == 'settings' then S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title') return true end
   if S.screen == 'run' and not in_fight() then return RU.back() end
   if S.screen == 'run' then

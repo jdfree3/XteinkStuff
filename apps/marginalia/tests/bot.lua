@@ -10,7 +10,24 @@ function bot_turn(S)
     acted = false
     if S.pending then
       if S.pending.kind == 'redraft' then C.resolve(S, #S.discard)
+      elseif S.pending.kind == 'pick_hand' then
+        -- erase a curse if there is one, else the cheapest card; copy the dearest
+        local pick = 1
+        for k, c in ipairs(S.hand) do
+          local d = D.def(c)
+          if S.pending.mode ~= 'copy' and d.type == 'curse' then pick = k end
+          if S.pending.mode == 'copy' and d.cost > D.def(S.hand[pick]).cost then pick = k end
+        end
+        C.resolve(S, pick)
       else for k = 1, #S.pending.cards do S.pending.marked[k] = (D.def(S.pending.cards[k]).type == 'curse') end C.resolve(S) end
+    end
+    -- the hero power first, once a turn, when it helps
+    if not S.pending and C.power_ok(S) then
+      local p = C.hero_def(S).power
+      local lane = nil
+      for l = 1, 3 do if (p.target == 'foe' and S.foes[l]) or (p.target == 'empty' and not S.allies[l]) then lane = l break end end
+      local ok_hp = not (S.hero.key == 'cinnabar' and S.hero.hp * 100 < S.hero.max * 30)
+      if ok_hp and (p.target ~= 'none' or C.preview(S).loss > 0 or S.hero.key == 'gloss') then C.power(S, lane) end
     end
     local best, bi, bl = -1, nil, nil
     local pv = C.preview(S)
@@ -23,17 +40,27 @@ function bot_turn(S)
           if not lane then for l = 1, 3 do if not S.allies[l] then lane = l break end end end
           if lane then score = 50 + d.cost end
         elseif d.type == 'charm' then score = 40
-        elseif d.target == 'foe' then
-          local lo = 999 for l = 1, 3 do local f = S.foes[l] if f and f.hp < lo then lo = f.hp lane = l end end
+        elseif d.target == 'foe' or d.target == 'unwrite' then
+          local tg = C.targets(S, i)
+          local lo = 999 for l = 1, 3 do local f = S.foes[l] if f and f.hp < lo and (not tg or tg[l]) then lo = f.hp lane = l end end
           score = 30
         elseif d.target == 'ally' then for l = 1, 3 do if S.allies[l] then lane = l break end end; if lane then score = 20 end
+        elseif d.target == 'empty' then for l = 1, 3 do if not S.allies[l] then lane = l break end end; if lane then score = 45 end
         elseif d.type == 'curse' then score = 5
         else score = (pv.loss > 0) and 35 or 10 end
+        -- cards that cost health wait while health is low
+        if (d.fx == 'bloodlet' or d.fx == 'martyr' or d.fx == 'red_ruling') and S.hero.hp * 100 < S.hero.max * 45 then score = -1 end
         if score > best then best, bi, bl = score, i, lane end
       end
     end
     if bi then if C.play(S, bi, bl) then acted = true end end
-    if not acted and C.power_ok(S) and C.preview(S).loss > 0 then C.power(S) acted = true end
+    if not acted and C.power_ok(S) then
+      local p = C.hero_def(S).power
+      local lane = nil
+      for l = 1, 3 do if (p.target == 'foe' and S.foes[l]) or (p.target == 'empty' and not S.allies[l]) then lane = l break end end
+      local ok_hp = not (S.hero.key == 'cinnabar' and S.hero.hp * 100 < S.hero.max * 30)
+      if ok_hp and (p.target ~= 'none' or C.preview(S).loss > 0 or S.hero.key == 'gloss') and C.power(S, lane) then acted = true end
+    end
     if not acted and #S.vials > 0 and pv.loss > 6 then
       for v = 1, #S.vials do
         local vd = D.VIALS[S.vials[v]]
@@ -49,8 +76,13 @@ end
 local RANK = { r = 3, u = 2, c = 1, s = 0 }
 
 -- one whole run; returns the run table and a table of per fight records
+-- heroes take turns (seed mod 5), each with a second ink picked from the seed
+BOT_HERO = nil
 function run_one(seed, saveload)
-  local X = Run.new(seed)
+  local hk = BOT_HERO or D.HERO_ORDER[seed % 5 + 1]
+  local others = {}
+  for _, ink in ipairs(D.INKS) do if ink ~= D.HEROES[hk].ink then others[#others + 1] = ink end end
+  local X = Run.new(seed, hk, others[(seed // 5) % 4 + 1])
   local recs = {}
   local steps = 0
   while X.phase ~= 'dead' and X.phase ~= 'won' and steps < 1500 do
@@ -88,6 +120,7 @@ function run_one(seed, saveload)
       if rw.cards then
         local bi, br = nil, 0
         for i, k in ipairs(rw.cards) do if RANK[D.CARDS[k].rar] > br then bi, br = i, RANK[D.CARDS[k].rar] end end
+        if BOT_PICK == 'first' then bi = 1 end
         if bi then Run.take_card(X, bi) end
       end
       Run.finish_reward(X)
@@ -121,10 +154,15 @@ end
 
 function run_many(n, seed0)
   local agg, clears, deaths, at, reach = {}, 0, 0, {}, { 0, 0, 0 }
-  local names = {}
+  local names, hw = {}, {}
   for r = 1, n do
-    local X, recs = run_one(seed0 * 1000 + r, r % 5 == 0)
+    local X, recs = run_one(seed0 * 1000 + r, r % 7 == 0)
     for v = 1, (X.volume or 1) do reach[v] = reach[v] + 1 end
+    local hs = hw[X.hero] or { runs = 0, won = 0, v3 = 0 }
+    hs.runs = hs.runs + 1
+    if X.phase == 'won' then hs.won = hs.won + 1 end
+    if (X.volume or 1) >= 3 then hs.v3 = hs.v3 + 1 end
+    hw[X.hero] = hs
     if X.phase == 'won' then clears = clears + 1 else
       deaths = deaths + 1
       local key = 'V' .. (X.volume or 1) .. ' f' .. X.floor
@@ -139,6 +177,10 @@ function run_many(n, seed0)
     end
   end
   local out = { string.format('runs %d  won %d  died %d  reached Vol II %d, Vol III %d', n, clears, deaths, reach[2], reach[3]) }
+  for _, k in ipairs(D.HERO_ORDER) do
+    local hs = hw[k]
+    if hs then out[#out + 1] = string.format('  %-9s runs %3d  won %3d  reached Vol III %3d', k, hs.runs, hs.won, hs.v3) end
+  end
   local df = {}
   for f, k in pairs(at) do df[#df + 1] = 'floor ' .. f .. ': ' .. k end
   table.sort(df)

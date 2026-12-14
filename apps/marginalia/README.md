@@ -10,6 +10,32 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.4.0 (milestone 3, second part: five heroes and five inks)
+
+* **Heroes:** Begin a Run opens hero select (all five heroes shown, unlocks come with milestone 4),
+  then a choice of two random second inks. Each hero has a four tone portrait, a power and a trait:
+  * Sir Escargot (Gilt, 80): Shell Up, 1 ink, gain 5 Ward. Slow and Steady: keep half your Ward.
+  * Thistle (Verdigris, 74): Warren Call, 1 ink, a Kit in an empty lane. Her Kits are Swift.
+  * Mother Cinnabar (Vermilion, 78): Red Letter, 1 ink, deal 5 to a foe and lose 1 health. Burning
+    Hand: Fervor at 60 percent health, and each foe blotted out heals her 3.
+  * Brother Gloss (Gall, 74): Annotate, free, Proofread 2 then draw 1. Marginal Notes: cards you
+    Retain cost 1 less next turn.
+  * The Scraper (Lampblack, 76): Scrape, 1 ink, 3 Blot on a foe. Spreading Stain: a fallen foe's Blot
+    moves to the nearest foe.
+  Targeted powers: tap the power, then a foe or an empty lane; tap the power again to cancel.
+* **Inks and cards:** 102 cards (18 per ink, 12 neutral), new cards in `app/src/cards3.lua`. New
+  words: Fervor, Burn, Gloss, Swift, Palimpsest. Starter deck: 4 Strike, 4 Parry, the hero ink's
+  starter ally (Squire, Hedgehog, Red Imp, Copyist, Wasp) and the second ink's. Card rewards: 60
+  percent hero ink (always the first card offered), 30 percent second ink, 10 percent neutral.
+* New cards without an engraving show their ink symbol in the picture space; names, keys and power
+  names shrink to fit.
+* **Balance (bot, 200 runs, 40 per hero):** Escargot 20 wins, Thistle 22, Scraper 11, Cinnabar 4,
+  Gloss 4. The bot plays the power first each turn and never plans Retain or Gloss chains, so Gall and
+  Vermilion read weaker for it than they should for a person.
+* Tests: `tests/cards.py` plays every card, plain and upgraded, for every hero; `tests/heroes.py`
+  renders each hero's fight, power targeting and hero page; the bots cycle the heroes and report wins
+  per hero.
+
 ## 0.3.4 (Josh's run on 0.3.2 and 0.3.3)
 
 * **Memory:** every sprite now lives in the package data section (`data/sprites.txt`, made by

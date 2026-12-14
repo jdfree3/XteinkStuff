@@ -7,10 +7,38 @@
 -- up (fields that change when Revised), and flags.
 local D = {}
 
-D.HERO = { key = 'escargot', name = 'Sir Escargot', title = 'The Snail Knight', ink = 'gilt', hp = 80,
-  power = { name = 'Shell Up', cost = 1, text = 'Gain 5 Ward.' },
-  trait = { name = 'Slow and Steady', text = 'At the start of your turn, keep half of your Ward.' } }
+-- the five heroes (milestone 3); power.target: none | foe | empty (a lane without an ally)
+D.HEROES = {
+  escargot = { key = 'escargot', name = 'Sir Escargot', title = 'The Snail Knight', ink = 'gilt', hp = 80,
+    power = { name = 'Shell Up', cost = 1, target = 'none', text = 'Gain 5 Ward.' },
+    trait = { name = 'Slow and Steady', text = 'At the start of your turn, keep half of your Ward.' } },
+  thistle = { key = 'thistle', name = 'Thistle', title = 'The Hare Militant', ink = 'verd', hp = 74,
+    power = { name = 'Warren Call', cost = 1, target = 'empty', text = 'Summon a 1/1 Kit in an empty lane.' },
+    trait = { name = "Thistle's Muster", text = 'Your Kits are Swift: they strike the turn they arrive.' } },
+  cinnabar = { key = 'cinnabar', name = 'Mother Cinnabar', title = 'The Rubricator', ink = 'verm', hp = 78,
+    power = { name = 'Red Letter', cost = 1, target = 'foe', text = 'Deal 5 to a foe. Lose 1 health.' },
+    trait = { name = 'Burning Hand', text = 'Fervor works at 60 percent health instead of half. Each foe blotted out heals you 3.' } },
+  gloss = { key = 'gloss', name = 'Brother Gloss', title = 'The Annotator', ink = 'gall', hp = 74,
+    power = { name = 'Annotate', cost = 0, target = 'none', text = 'Proofread 2, then draw 1.' },
+    trait = { name = 'Marginal Notes', text = 'Cards you Retain cost 1 less on your next turn.' } },
+  scraper = { key = 'scraper', name = 'The Scraper', title = 'A Palimpsest Ghost', ink = 'lamp', hp = 76,
+    power = { name = 'Scrape', cost = 1, target = 'foe', text = 'Apply 3 Blot to a foe.' },
+    trait = { name = 'Spreading Stain', text = 'When a foe with Blot falls, its Blot moves to the nearest foe.' } },
+}
+D.HERO_ORDER = { 'escargot', 'thistle', 'cinnabar', 'gloss', 'scraper' }
+-- the hero and second ink of the run being played (set by D.set_hero at the start of a run or fight)
+D.HERO = D.HEROES.escargot
 D.SECOND = 'verd'
+function D.set_hero(key, second)
+  D.HERO = D.HEROES[key or 'escargot'] or D.HEROES.escargot
+  D.SECOND = second or (D.HERO.ink == 'verd' and 'gilt' or 'verd')
+end
+D.INKS = { 'gilt', 'verm', 'gall', 'verd', 'lamp' }
+-- each ink's starter ally (in every starting deck of that ink) and a line on how it plays
+D.STARTER_ALLY = { gilt = 'squire', verd = 'hedgehog', verm = 'red_imp', gall = 'copyist', lamp = 'wasp' }
+D.INK_IDEA = { gilt = 'Order and protection: Ward, Guard and Illumine.', verm = 'Fury and fire: direct damage, Burn, and Fervor at low health.',
+  gall = 'Scholarship: cheap spells, Gloss chains, Proofread and Retain.', verd = 'Beasts and growth: Kits, Pack, Flourish and Barbed.',
+  lamp = 'Erasure and decay: stacking Blot and Palimpsest.' }
 -- the ink symbols of the title medallion, also on the top of each card (0.3.4)
 D.INK_ICON = { gilt = 'sun', verm = 'flame', gall = 'quill', verd = 'leaf', lamp = 'drop' }
 D.INK_NAME = { gilt = 'Gilt', verd = 'Verdigris', neu = 'Neutral', verm = 'Vermilion', gall = 'Gall', lamp = 'Lampblack' }
@@ -97,6 +125,8 @@ D.CARDS = {
   sapling = { name = 'Sapling', ink = 'verd', type = 'ally', cost = 0, rar = 'c', target = 'lane', pic = 'greening', atk = 3, hp = 3, token = true,
     kw = {}, text = 'A 3/3 ally grown from a Green Vial.', key = { { t = 'Sapling' } } },
 }
+for k, v in pairs(require('cards3')) do D.CARDS[k] = v end
+for k, v in pairs(D.CARDS) do v.pic = v.pic or k end
 -- allies on the board use these portraits (sprite ally_<name>)
 D.PORTRAIT = { squire = 'squire', hedgehog = 'hedgehog', paladin = 'paladin', gilt_lion = 'gilt_lion', hart = 'hart',
   old_oak = 'old_oak', bookworm = 'bookworm', kit = 'kit', gargoyle = 'gargoyle', drake = 'drake', sapling = 'sapling' }
@@ -121,9 +151,20 @@ end
 function D.can_revise(c) return not c.up and D.CARDS[c.key].up ~= nil end
 function D.card_name(c) return D.CARDS[c.key].name .. (c.up and '+' or '') end
 
-D.STARTER = { 'strike', 'strike', 'strike', 'strike', 'parry', 'parry', 'parry', 'parry', 'squire', 'hedgehog' }
-D.POOL = { 'candle', 'bookworm', 'gild', 'lantern', 'shield_wall', 'paladin', 'heraldry', 'gilt_lion', 'bulwark',
-  'warren', 'bramble', 'burrow', 'hart', 'greening', 'old_oak', 'stampede', 'gargoyle', 'redraft', 'drake' }
+-- the starting deck: 4 Strike, 4 Parry and the two inks' starter allies
+function D.starter(hero_ink, second)
+  local out = { 'strike', 'strike', 'strike', 'strike', 'parry', 'parry', 'parry', 'parry' }
+  out[#out + 1] = D.STARTER_ALLY[hero_ink]
+  out[#out + 1] = D.STARTER_ALLY[second]
+  return out
+end
+D.STARTER = D.starter('gilt', 'verd')
+-- every card a reward or Pedlar can offer: all but starters, curses and tokens
+D.POOL = {}
+for k, v in pairs(D.CARDS) do
+  if v.rar ~= 's' and v.type ~= 'curse' and not v.token then D.POOL[#D.POOL + 1] = k end
+end
+table.sort(D.POOL)
 
 ------------------------------------------------------------------ foes
 -- pattern entries: attack {dmg, hits, blot, pierce, volley}, defend {n}, grow {n}, hex {stain},
@@ -381,9 +422,16 @@ D.GLOSS = {
   pierce = 'Pierce: this attack ignores allies and hits the hero.',
   gilded = 'Gilded: this unit deals that much more damage with each attack.',
   revised = 'Revised: an upgraded card, made at a Candle. A + follows its name.',
+  fervor = 'Fervor: bonus text that works while your health is at or below half.',
+  burn = 'Burn: deal that much damage to each foe at the start of your next turn, then Burn ends.',
+  gloss = 'Gloss: bonus text that works if you already played a spell this turn.',
+  swift = 'Swift: this ally ignores Wet Ink and strikes the turn it arrives.',
+  palimpsest = 'Palimpsest: happens whenever you Erase a card.',
+  torn = 'Torn: takes 50 percent more damage while it lasts.',
   curse = 'Curse: a card that clogs your hand. Pedlars remove cards for leaf.',
 }
--- which glossary entries each card shows in the full card view
+-- which glossary entries each card shows in the full card view (cards not listed get theirs from
+-- the bold words of their text)
 D.CARD_GLOSS = {
   strike = {}, parry = { 'ward' }, candle = { 'proofread', 'erase' }, bookworm = { 'lastword', 'wet' },
   squire = { 'guard', 'wet' }, gild = { 'illumine', 'ward' }, lantern = { 'ward', 'retain' }, shield_wall = { 'ward', 'guard' },
@@ -393,5 +441,26 @@ D.CARD_GLOSS = {
   gargoyle = { 'guard', 'wet' }, redraft = { 'erase' }, drake = { 'wet' }, regret = { 'curse' }, smudge = { 'erase', 'curse' },
   sapling = { 'wet' },
 }
+
+local AUTO = { Guard = 'guard', Ward = 'ward', Barbed = 'barbed', Flourish = 'flourish', Illumine = 'illumine',
+  ['Last Word'] = 'lastword', ['First Word'] = 'firstword', Proofread = 'proofread', Retain = 'retain', Erase = 'erase',
+  Erased = 'erase', Blot = 'blot', Faded = 'faded', Pack = 'pack', Fervor = 'fervor', Burn = 'burn', Gloss = 'gloss',
+  Swift = 'swift', Palimpsest = 'palimpsest' }
+for k, v in pairs(D.CARDS) do
+  if not D.CARD_GLOSS[k] then
+    local g, seen = {}, {}
+    for w in (v.text or ''):gmatch('%*([^*]+)%*') do
+      local ws = w:gsub('[%.:,]', ' ')
+      for part in ws:gmatch('%a[%a ]*%a') do
+        local e = AUTO[part] or AUTO[part:match('^(%a+)')]
+        if not e then for word in part:gmatch('%a+') do e = e or AUTO[word] end end
+        if e and not seen[e] then seen[e] = true; g[#g + 1] = e end
+      end
+    end
+    if v.type == 'charm' and not seen.charm then g[#g + 1] = 'charm' end
+    if v.type == 'ally' and not (v.kw and v.kw.swift) then g[#g + 1] = 'wet' end
+    D.CARD_GLOSS[k] = g
+  end
+end
 
 return D

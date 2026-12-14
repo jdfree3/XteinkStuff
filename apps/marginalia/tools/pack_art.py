@@ -83,8 +83,10 @@ def sprite_1bit(name):
 def collect():
     import make_bosses as MB
     pics = []   # (name, PIL image)
-    pics.append(('escargot_head72', Image.open(os.path.join(ROOT, 'art', 'four_tone', 'escargot_head72.png'))))
-    pics.append(('escargot_196', Image.open(os.path.join(ROOT, 'art', 'four_tone', 'escargot_196.png'))))   # hero page in combat (0.2.2)
+    # the five heroes (tools/make_heroes.py): the combat plate head and the hero page (0.4.0: all five)
+    for h in ('escargot', 'thistle', 'cinnabar', 'gloss', 'scraper'):
+        pics.append((h + '_head72', Image.open(os.path.join(ROOT, 'art', 'four_tone', h + '_head72.png'))))
+        pics.append((h + '_196', Image.open(os.path.join(ROOT, 'art', 'four_tone', h + '_196.png'))))
     for n in MB.FOUR:
         pics.append(('big_' + n, MB.make4(n, 220)))
         pics.append(('lane_' + n, MB.make4(n, 96)))
@@ -125,7 +127,7 @@ def main():
     pics = collect()
     lines, idx = [], []
     work = [(name, im, 2) for name, im in pics]
-    work += [('d_' + name, im, 1) for name, im in pics if name.startswith(ONE_BIT)]
+    work += [('d_' + name, im, 1) for name, im in pics if name.startswith(ONE_BIT) or name.endswith('_head72')]
     for name, im, depth in work:
         w, h, raw = to2(im) if depth == 2 else to1(im)
         b = base64.b64encode(raw).decode()

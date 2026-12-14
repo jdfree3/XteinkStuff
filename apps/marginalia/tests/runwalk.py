@@ -34,7 +34,10 @@ def ev(s): return h.L.eval(s)
 lua('X = nil; function RX() return __TEST.api.S.run end')
 lua('__TEST.api.D.AMBUSH = 0')                    # events stay events here; ambushes are tested below
 shot('title')
-h.tap(256, 445); shot('map')                       # Begin a Run
+h.tap(256, 445); shot('heroes')                    # Begin a Run: choose a hero
+h.tap(240, 668); shot('inks')                      # Choose a second ink
+h.tap(240, 150); shot('ink_chosen'); h.tap(240, 668)   # the first ink, then Begin the run
+shot('map')
 assert ev('__TEST.api.S.screen') == 'run'
 
 

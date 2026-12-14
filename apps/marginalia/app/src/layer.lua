@@ -230,7 +230,8 @@ local function put(W, base, p, byte)
   else
     local k = off - 16
     W[idx] = W[idx] | (byte >> k)
-    W[idx + 1] = W[idx + 1] | ((byte & ((1 << k) - 1)) << (24 - k))
+    local lo = byte & ((1 << k) - 1)
+    if lo ~= 0 and W[idx + 1] then W[idx + 1] = W[idx + 1] | (lo << (24 - k)) end   -- nothing spills past the right edge
   end
 end
 
