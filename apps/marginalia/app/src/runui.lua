@@ -734,7 +734,9 @@ function RU.draw_heroes()
     K.hit(x, 50, 94, 96, function() S.pick_hero = kk end)
   end
   local h = D.HEROES[S.pick_hero]
-  if K.art_ok(h.key .. '_196') then K.pic(h.key .. '_196', 8, 160) end
+  -- the portrait goes into the paper layer as a 1 bit copy: the four tone picture did not show on the
+  -- device on this screen (0.4.1, Dec 14 2026) while the 1 bit heads did
+  if not L.try_sprite('d_' .. h.key .. '_196', 8, 160) and K.art_ok(h.key .. '_196') then K.pic(h.key .. '_196', 8, 160) end
   local x, y = 214, 160
   K.text(x, y, h.name, 25, { bold = true }); y = y + 32
   K.text(x, y, h.title, 18); y = y + 30

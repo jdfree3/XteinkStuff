@@ -10,6 +10,13 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.4.2 (hero portraits missing on hero select in 0.4.1)
+
+* On the device the 1 bit hero heads showed on hero select but the large four tone portrait did not.
+  The portraits (`<hero>_196`) now also get 1 bit `d_` copies (2 x 2 pattern for the greys, as the
+  card engravings) drawn into the paper layer, on hero select and on the hero page; the four tone
+  picture stays as a fallback. `data/art2.txt` 481 KB.
+
 ## 0.4.1 (no art on the device in 0.4.0)
 
 * The four new hero portraits took `data/art.txt` from 972 KB to 1.06 MB, past 1 MiB, and the device

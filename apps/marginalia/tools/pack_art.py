@@ -133,7 +133,7 @@ def main():
     pics = collect()
     files, idx = [[]], []
     work = [(name, im, 2) for name, im in pics]
-    work += [('d_' + name, im, 1) for name, im in pics if name.startswith(ONE_BIT) or name.endswith('_head72')]
+    work += [('d_' + name, im, 1) for name, im in pics if name.startswith(ONE_BIT) or name.endswith(('_head72', '_196'))]
     for name, im, depth in work:
         w, h, raw = to2(im) if depth == 2 else to1(im)
         b = base64.b64encode(raw).decode()

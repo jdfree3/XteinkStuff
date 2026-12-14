@@ -813,8 +813,10 @@ local function draw_combat()
       center(0, W, 40, D.HERO.name, 32)
       center(0, W, 78, D.HERO.title, 18)
       local hk = D.HERO.key
-      local big = art_ok(hk .. '_196')
-      if big then pic(hk .. '_196', 14, 104) else pic(hk .. '_head72', 76, 160) end
+      local big = A.has('d_' .. hk .. '_196') or art_ok(hk .. '_196')
+      if not L.try_sprite('d_' .. hk .. '_196', 14, 104) then
+        if art_ok(hk .. '_196') then pic(hk .. '_196', 14, 104) else L.try_sprite('d_' .. hk .. '_head72', 76, 160) end
+      end
       local x, y = 226, 108
       local function stat(label, val)
         text(x, y, label, 18); text(x + 98, y - 2, val, 20, { bold = true }); y = y + 28

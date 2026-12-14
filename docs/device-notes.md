@@ -110,6 +110,10 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   972 KB (worked) to 1.06 MB and no picture from it showed at all. 0.4.1 splits it into two files of
   627 KB and 433 KB; to be confirmed on the device. `tools/build_app.py` refuses a data file of 1 MiB
   or more.
+* **Marginalia 0.4.1 (Dec 14 2026, Josh's photo):** after the split, the 1 bit `d_` hero heads (read
+  from both art files, drawn into the paper layer) showed on hero select, so the split brought the
+  reads back; the 196 x 274 four tone portrait (an 8 bit BMP of about 54 KB) still did not show.
+  0.4.2 draws a 1 bit copy in the paper layer instead. Cause of the four tone failure not known.
 * **Code section: 512 KB** (512 x 1024 = 524,288 bytes of `index.lua` after bundling). `xtpack.py`
   refuses bigger. Move text and tables to `data/` when it gets close. Rim Runner's `prebuild.py`
   moves its long story strings (about 62 KB) into `data/eptext.txt`, cut into lines of at most
