@@ -184,13 +184,16 @@ D.RELICS = {
   brass_clasp = { name = 'Brass Clasp', rar = 'u', text = 'Allies enter with +0/+2.' },
   pumice_stone = { name = 'Pumice Stone', rar = 'u', text = 'Once each fight, *Erase* a card from your hand and draw 1: select the card, then tap Erase.' },
   wax_seal = { name = 'Wax Seal', rar = 'r', text = 'The first time each fight you would drop below 1 health, stay at 1.' },
+  reading_lamp = { name = 'Reading Lamp', rar = 'u', text = 'Its light reaches into the margins: a Marginal Note is never an ambush.' },
   -- boss relics
   iron_gall_inkhorn = { name = 'Iron Gall Inkhorn', rar = 'b', text = '+1 ink each turn. Card rewards show 2 cards instead of 3.' },
   black_candle = { name = 'Black Candle', rar = 'b', text = '+1 ink each turn. Candles can no longer heal.' },
   cracked_lens = { name = 'Cracked Lens', rar = 'b', text = '+1 ink each turn. Foe intents show the action but not the number.' },
   chained_tome = { name = 'Chained Tome', rar = 'b', text = 'Draw 6 cards each turn instead of 5. Start each fight with a Stain in hand.' },
 }
-D.RELIC_POOL = { 'pressed_flower', 'bookweight', 'silver_stylus', 'ribbon_bookmark', 'brass_clasp', 'pumice_stone', 'wax_seal' }
+D.RELIC_POOL = { 'pressed_flower', 'bookweight', 'silver_stylus', 'ribbon_bookmark', 'brass_clasp', 'pumice_stone', 'wax_seal', 'reading_lamp' }
+-- the chance (percent) that a Marginal Note is an ambush: a skirmish instead of an event
+D.AMBUSH = 25
 D.BOSS_RELICS = { 'iron_gall_inkhorn', 'black_candle', 'cracked_lens', 'chained_tome' }
 D.RELIC_PRICE = { c = 150, u = 200, r = 300 }
 

@@ -416,7 +416,7 @@ function C.play(S, i, l)
   end
   if d.type == 'ally' then
     local a = place(S, l, c.key, c)
-    log(S, d.name .. ' takes the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane. It strikes from next turn.')
+    log(S, d.name .. ' takes the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane, ready next turn.')
     if d.fw == 'ward' then ward(S, d.n) end
     if d.fw == 'pack' then
       local n = 0

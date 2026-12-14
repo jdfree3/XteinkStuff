@@ -34,7 +34,13 @@ end
 local VEC = {}          -- vector calls to make after the layer: functions taking gg
 local PICS = {}         -- four tone pictures: { name, x, y }
 local function vec(f) VEC[#VEC + 1] = f end
-local function pic(name, x, y) PICS[#PICS + 1] = { name, x, y } end
+-- a four tone picture; skipped while the picture data cannot be read or this picture just failed
+-- (its 1 bit fallback is drawn instead), so a failure never makes the screen redraw again and again
+local function pic(name, x, y)
+  local data = A.has(name) or name:sub(1, 2) == 'S|'
+  if data and (A.failed(name) or not A.ok()) then return end
+  PICS[#PICS + 1] = { name, x, y }
+end
 
 local function text(x, y, s, size, opts) return L.text(x, y, s, size or 20, opts) end
 local function center(x, w, y, s, size, bold) return L.text(x, y, s, size or 20, { align = 'center', w = w, bold = bold }) end
@@ -43,10 +49,10 @@ local function center(x, w, y, s, size, bold) return L.text(x, y, s, size or 20,
 local ART_KEY = { bookworm = 'book_worm' }
 local function ally_art(key) return 'ally_' .. (ART_KEY[key] or key) end
 local function card_art(key) return 'cardview_' .. (ART_KEY[key] or key) end
-local function art_ok(name) return A.has(name) and A.ok() end
+local function art_ok(name) return A.has(name) and A.ok() and not A.failed(name) end
 
 -- rich text: *bold* segments, wrapped to maxw; returns the height used
-local function rich(x, y, s, size, maxw, align, lh)
+local function rich(x, y, s, size, maxw, align, lh, maxlines)
   size = size or 20
   lh = lh or L.lh(size)
   local words, bold = {}, false
@@ -63,6 +69,7 @@ local function rich(x, y, s, size, maxw, align, lh)
     line[#line + 1] = { wd[1], wd[2], ww }
   end
   if #line > 0 then lines[#lines + 1] = { line, lw } end
+  while maxlines and #lines > maxlines do table.remove(lines) end
   for i, ln in ipairs(lines) do
     local cx = x
     if align == 'center' then cx = x + (maxw - ln[2]) // 2 end
@@ -314,6 +321,10 @@ local function hand_card(x, y, card, opts)
     vec(function(gg) V.atk(gg, x + 4, y + 114, 24); V.hp(gg, x + 84, y + 114, 24) end)
   end
   if d.retain then L.sprite('ribbon', x + 80, y - 4) end
+  -- rarity seal at the foot: open common, half uncommon, full rare (starters and tokens have none)
+  if (d.rar == 'c' or d.rar == 'u' or d.rar == 'r') and d.type ~= 'curse' and not d.token then
+    L.sprite('rar_' .. d.rar .. '13', x + 50, y + 128)
+  end
   if opts and opts.sel then
     vec(function(gg) V.rect(gg, x - 6, y - 6, 124, 152, 3) end)
   end
@@ -405,7 +416,9 @@ local function draw_card_view(def, title, notes, ally, shown_name)
   if def.type == 'ally' and art_ok(card_art(def.pic)) then pic(card_art(def.pic), cx + 82, cy + 66)
   else L.sprite('art_' .. def.pic, cx + 66, cy + 88) end
   local typ = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[def.type]
-  center(cx, 300, cy + 210, typ, 20)
+  local rr = def.type ~= 'curse' and not def.token and ({ c = 'Common', u = 'Uncommon', r = 'Rare', s = 'Starter' })[def.rar]
+  center(cx, 300, cy + 210, rr and (typ .. ' · ' .. rr) or typ, 20)
+  if rr and def.rar ~= 's' then L.sprite('rar_' .. def.rar .. '20', cx + 140, cy + 394) end
   local atk, hp = def.atk, def.hp
   if ally then atk, hp = ally.atk, ally.hp end
   rich(cx + 26, cy + 238, def.text, 20, 248, 'center')
@@ -439,31 +452,31 @@ local function combat_head(F)
   local X = S.run
   if X and X.fight == F then
     local wh = RU.where(X)
-    text(10, 4, wh, 20)
+    text(10, 1, wh, 25)
     -- Vial slots: tap one to use it
-    local vx = 22 + L.width(wh, 20)
+    local vx = 20 + L.width(wh, 25)
     for i = 1, D.VIAL_SLOTS do
       local v = F.vials[i]
-      local x = vx + (i - 1) * 26
-      L.sprite(v and 'i_vial' or 'i_vial_empty', x, 8)
+      local x = vx + (i - 1) * 28
+      L.sprite(v and 'b_vial' or 'b_vial_empty', x, 5)
       if v then
         local slot = i
-        if S.vsel == i then vec(function(gg) V.rect(gg, x - 4, 3, 24, 26, 2) end) end
-        hit(x - 5, 0, 26, 32, function() S.sel = nil; S.vsel = (S.vsel ~= slot) and slot or nil end,
+        if S.vsel == i then vec(function(gg) V.rect(gg, x - 3, 2, 28, 29, 2) end) end
+        hit(x - 4, 0, 28, 32, function() S.sel = nil; S.vsel = (S.vsel ~= slot) and slot or nil end,
           function() S.sel = nil; S.vsel = slot end)
       end
     end
   else
-    text(10, 4, 'Practice', 20)
+    text(10, 1, 'Practice', 25)
   end
-  center(0, W, 4, 'Turn ' .. F.turn, 20)
-  L.sprite('i_deck', 366, 8)
-  text(386, 4, tostring(#F.draw + #F.discard + #F.hand), 20)
-  L.sprite('i_menu', 449, 8)
-  text(304, 5, 'Log', 18)
-  vec(function(gg) V.rect(gg, 440, 3, 34, 26, 1); V.rect(gg, 298, 3, 42, 26, 1); V.line(gg, 0, 32, W, 32, 1) end)
+  center(170, 120, 1, 'Turn ' .. F.turn, 25)
+  text(304, 4, 'Log', 20)
+  L.sprite('b_deck', 358, 5)
+  text(383, 1, tostring(#F.draw + #F.discard + #F.hand), 25)
+  L.sprite('b_menu', 446, 5)
+  vec(function(gg) V.rect(gg, 436, 2, 40, 28, 1); V.rect(gg, 296, 2, 50, 28, 1); V.line(gg, 0, 32, W, 32, 1) end)
   hit(430, 0, 50, 32, function() if X and X.fight == F then S.rv = { kind = 'menu' } else S.view = { kind = 'menu' } end end)
-  hit(292, 0, 54, 32, function() S.view = { kind = 'lastturn' } end)
+  hit(290, 0, 60, 32, function() S.view = { kind = 'lastturn' } end)
 end
 
 local function draw_menu()
@@ -683,23 +696,45 @@ local function draw_combat()
         draw_card_view(D.CARDS[a.key], C.lane_name(v.lane) .. ' lane · ' .. a.name .. ' · tap to close', notes, a)
       end
     elseif v.kind == 'hero' then
+      -- the hero page: full engraving, current numbers, then what is always in effect
       local h = F.hero
-      center(0, W, 60, D.HERO.name, 32)
-      pic('escargot_head72', 204, 110)
-      center(0, W, 196, h.hp .. ' of ' .. h.max .. ' health', 20)
-      local lines = {}
-      if h.ward > 0 then lines[#lines + 1] = '*Ward ' .. h.ward .. ':* blocks that much damage to you. ' .. D.HERO.trait.name .. ' keeps half of it when your turn starts.' end
-      if h.faded > 0 then lines[#lines + 1] = '*Faded for ' .. h.faded .. (h.faded == 1 and ' turn' or ' turns') .. ':* your attacks deal 25 percent less. Strike deals 4.' end
-      if h.blot > 0 then lines[#lines + 1] = '*Blot ' .. h.blot .. ':* you lose that much health at the start of your turn, then Blot falls by 1.' end
-      lines[#lines + 1] = '*' .. D.HERO.power.name .. ':* ' .. D.HERO.power.text
-      if #lines == 1 then table.insert(lines, 1, '*No effects on you.*') end
-      local y = 240
-      for _, s in ipairs(lines) do
-        L.sprite('slip', 20, y)
-        rich(40, y + 10, s, 18, 400, nil, 20)
-        y = y + 82
+      center(0, W, 40, D.HERO.name, 32)
+      center(0, W, 78, D.HERO.title, 18)
+      local big = art_ok('escargot_196')
+      if big then pic('escargot_196', 14, 104) else pic('escargot_head72', 76, 160) end
+      local x, y = 226, 108
+      local function stat(label, val)
+        text(x, y, label, 18); text(x + 98, y - 2, val, 20, { bold = true }); y = y + 28
       end
-      center(0, W, y + 10, 'Tap to close', 20)
+      stat('Health', h.hp .. ' of ' .. h.max)
+      stat('Ward', tostring(h.ward))
+      stat('Ink', h.ink .. ' of ' .. h.inkmax)
+      stat('Hand', tostring(#F.hand))
+      stat('Draw pile', tostring(#F.draw))
+      stat('Discard', tostring(#F.discard))
+      if h.faded > 0 then stat('Faded', h.faded .. (h.faded == 1 and ' turn' or ' turns')) end
+      if h.blot > 0 then stat('Blot', tostring(h.blot)) end
+      if h.faded == 0 and h.blot == 0 then text(x, y, 'No effects on you now.', 18); y = y + 28 end
+      local lines = {}
+      if h.faded > 0 then lines[#lines + 1] = '*Faded:* your attacks deal 25 percent less. Strike deals 4.' end
+      if h.blot > 0 then lines[#lines + 1] = '*Blot:* you lose that much health at the start of your turn, then Blot falls by 1.' end
+      lines[#lines + 1] = '*' .. D.HERO.trait.name .. ':* ' .. D.HERO.trait.text
+      lines[#lines + 1] = '*' .. D.HERO.power.name .. ' (' .. D.HERO.power.cost .. ' ink):* ' .. D.HERO.power.text
+      local rel = {}
+      for k in pairs(F.relics or {}) do if D.RELICS[k] then rel[#rel + 1] = k end end
+      table.sort(rel)
+      for _, k in ipairs(rel) do lines[#lines + 1] = '*' .. D.RELICS[k].name .. ':* ' .. D.RELICS[k].text end
+      for k in pairs(F.charms or {}) do
+        local cd = D.CARDS[k]
+        lines[#lines + 1] = '*' .. (cd and cd.name or k) .. ' (charm, this fight):* ' .. (cd and cd.text or '')
+      end
+      local ty = math.max(big and 388 or 250, y + 6)
+      text(14, ty, 'Always in effect', 20, { bold = true }); ty = ty + 26
+      for i, s0 in ipairs(lines) do
+        if ty > 748 then text(20, ty, 'and ' .. (#lines - i + 1) .. ' more', 18); break end
+        ty = ty + rich(20, ty, s0, 18, 440, nil, 21) + 4
+      end
+      center(0, W, 770, 'Tap to close', 18)
       hit(0, 32, W, H - 32, function() S.view = nil end, function() S.view = nil end)
     elseif v.kind == 'foe' then
       local f = F.foes[v.lane]
@@ -712,6 +747,7 @@ local function draw_combat()
           ty = 100 + h + 6
         elseif f.boss and L.has_sprite('bossbig_' .. f.key) then
           L.sprite('bossbig_' .. f.key, 130, 100); ty = 326
+        elseif L.has_sprite('boss_' .. f.key) then L.sprite('boss_' .. f.key, 192, 104)
         else L.sprite('foe_' .. f.key, 198, 110) end
         center(0, W, ty, f.hp .. ' of ' .. f.max .. ' health', 20)
         local _, _, desc = C.intent(f)
@@ -762,7 +798,10 @@ local function draw_combat()
       else fall = false end
     end
   end
-  if fall and #fitems > 0 then pic(A.strip_name(W, 96, fitems), 0, 66) end
+  if fall and #fitems > 0 then
+    local nm = A.strip_name(W, 96, fitems)
+    if A.failed(nm) then fall = false else pic(nm, 0, 66) end
+  end
   for l = 1, 3 do
     local f, x0 = F.foes[l], LANE_X[l]
     if f then
@@ -801,9 +840,9 @@ local function draw_combat()
   local aok = A.ok()
   for l = 1, 3 do local a = F.allies[l]; if a and not A.has(ally_art(a.key)) then aok = false end end
   if aok then
-    local run = nil
+    local run, runs = nil, {}
     local function close_run()
-      if run then pic(A.strip_name(160 * (run.b - run.a + 1), 58, run.items), LANE_X[run.a], 256) end
+      if run then runs[#runs + 1] = { A.strip_name(160 * (run.b - run.a + 1), 58, run.items), LANE_X[run.a] } end
       run = nil
     end
     for l = 1, 3 do
@@ -815,6 +854,8 @@ local function draw_combat()
       elseif tg and tg[l] and (tkind == 'lane' or tkind == 'ally') then close_run() end
     end
     close_run()
+    for _, r in ipairs(runs) do if A.failed(r[1]) then aok = false end end
+    if aok then for _, r in ipairs(runs) do pic(r[1], r[2], 256) end end
   end
   for l = 1, 3 do
     local a, x0 = F.allies[l], LANE_X[l]
@@ -960,7 +1001,7 @@ local function draw_combat()
   end
   local maxw = (playbtn or erasebtn) and 368 or 400
   local lines = {}
-  local h1 = rich(10, 462, l1, 18, maxw, nil, 21)
+  local h1 = rich(10, 462, l1, 18, maxw, nil, 21, 2)
   if h1 <= 21 then rich(10, 483, l2, 18, maxw, nil, 21) end
   if playbtn then
     button(388, 464, 84, 38, vdef and 'Use' or 'Play', function() U.act(F, nil) end, true, 20)
@@ -1159,7 +1200,8 @@ local function card_strips()
         local over = c.pic and { { c.pic, 31, 0 } } or { { '1:' .. c.vig, 16, 3 } }
         items[#items + 1] = { '1:' .. c.frame, c.x - 4 - x0, 0, 51, 44, over }
       end
-      pic(A.strip_name(x1 - x0, 44, items), x0, y + 47)
+      local nm = A.strip_name(x1 - x0, 44, items)
+      if not A.failed(nm) then pic(nm, x0, y + 47) end
     end
   end
 end
@@ -1180,12 +1222,12 @@ function U.draw(gg)
   for _, p in ipairs(PICS) do names[#names + 1] = p[1] end
   A.keep(names)
   L.flush(gg)
+  local missed = false
   for _, p in ipairs(PICS) do
-    if not A.draw(gg, p[1], p[2], p[3]) then
-      local n = p[1]
-      pcall(function() gg:rect(p[2], p[3], 40, 20, { line_width = 1 }) end)
-    end
+    if not A.draw(gg, p[1], p[2], p[3]) then missed = true end
   end
+  -- a picture that could not be built: draw the frame again, now with the 1 bit fallbacks
+  if missed then pcall(function() ctx:invalidate() end) end
   for _, f in ipairs(VEC) do f(gg) end
   if S.screen == 'combat' or S.screen == 'run' then arm() end
   return #VEC

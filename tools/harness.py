@@ -61,6 +61,9 @@ class Harness:
         g.pyopen = self._open_text
         self.data = self._load_data(build_dir)
         self.no_seek = False                    # True: emulate a package whose seek does nothing
+        self.max_opens = None                   # a number: open_text fails after that many opens (a leaking reader)
+        self.opens = 0
+        self.read_fail = False                  # True: every read_line fails (a reader gone bad)
         self.L.execute(CTX)
         self.L.execute("dofile('%s/index.lua')" % os.path.abspath(build_dir).replace('\\', '/'))
         self.G = g
@@ -82,10 +85,14 @@ class Harness:
         blob = self.data.get(name)
         if blob is None:
             return None
+        self.opens += 1
+        if self.max_opens is not None and self.opens > self.max_opens:
+            return None
         st = {'pos': 0}
         h = self
 
         def read_line(_self=None):
+            if h.read_fail: return None
             if st['pos'] >= len(blob): return None
             j = blob.find('\n', st['pos'])
             if j < 0: j = len(blob)

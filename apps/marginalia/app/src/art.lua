@@ -50,6 +50,13 @@ local function marker(n)
   return M:sub(a + 1, a + 1) .. M:sub(b + 1, b + 1) .. M:sub(c + 1, c + 1)
 end
 
+-- One reader stays open and is reused for every picture (seek to the record). Opening a reader per
+-- picture ran out on the device in 0.2.0 (art vanished after a while, Dec 13 2026). A failed read is
+-- retried once with a fresh reader and never turns the art off for good: A.ok() stays true until
+-- 12 reads in a row have failed.
+A.fails, A.streak, A.err = 0, 0, nil
+local reader = nil
+
 local function open_art()
   local P = ctx and ctx.package
   if not P then return nil, 'no ctx.package' end
@@ -59,6 +66,7 @@ local function open_art()
 end
 
 local function close(r) pcall(function() r:close() end) end
+function A.close() if reader then close(reader); reader = nil end end
 
 -- n lines that must carry the markers of records first .. first + n - 1
 local function read_records(r, first, n)
@@ -71,8 +79,39 @@ local function read_records(r, first, n)
   return table.concat(parts)
 end
 
-local raw_cache, raw_order = {}, {}   -- small pictures (lane sprites) stay decoded as raw pixels
-local RAW_KEEP = 24
+local function try_read(d)
+  if not reader then
+    local r, why = open_art()
+    if not r then return nil, why end
+    reader = r
+  end
+  local r = reader
+  if A.seek ~= false then
+    if pcall(function() r:seek(d[3] * IDX._stride) end) then
+      local s = read_records(r, d[3], d[4])
+      if s then A.seek = true; return s end
+    end
+    if A.seek == nil then A.seek = false end
+  end
+  if A.seek == false then
+    -- no seeking: read from the top with a fresh reader (slow for late pictures, but it works)
+    A.close()
+    local r2, why = open_art()
+    if not r2 then return nil, why end
+    for _ = 1, d[3] do
+      local ok, l = pcall(function() return r2:read_line() end)
+      if not ok or l == nil then break end
+    end
+    local s = read_records(r2, d[3], d[4])
+    close(r2)
+    return s, s == nil and 'bad records' or nil
+  end
+  return nil, 'bad records'
+end
+
+local raw_cache, raw_order = {}, {}   -- small pictures (lane sprites, card pictures) stay decoded
+local RAW_KEEP = 32
+local failed = {}
 
 -- name -> w, h, raw (2 bits a pixel, rows padded to whole bytes); nil when it cannot be read
 function A.raw(name)
@@ -80,36 +119,28 @@ function A.raw(name)
   if not d then return nil end
   local c = raw_cache[name]
   if c then return d[1], d[2], c end
-  if A.status ~= 'not tried' and A.status ~= 'ok' then return nil end
+  if A.status == 'no ctx.package' then return nil end
   local t0 = now()
-  local r, why = open_art()
-  if not r then A.status = why; return nil end
-  local s
-  if A.seek ~= false then
-    if pcall(function() r:seek(d[3] * IDX._stride) end) then s = read_records(r, d[3], d[4]) end
-    if s then A.seek = true
-    else
-      A.seek = false
-      close(r)
-      r = open_art()
-      if not r then A.status = 'reopen failed'; return nil end
-    end
+  local s, why = try_read(d)
+  if not s then
+    A.close()                                   -- a fresh reader, then once more
+    s, why = try_read(d)
   end
   if not s then
-    -- no seeking: read from the top (slow for late pictures, but it works)
-    for _ = 1, d[3] do
-      local ok, l = pcall(function() return r:read_line() end)
-      if not ok or l == nil then break end
-    end
-    s = read_records(r, d[3], d[4])
+    A.fails = A.fails + 1
+    A.streak = A.streak + 1
+    A.err = name .. ': ' .. tostring(why)
+    if why == 'no ctx.package' then A.status = why
+    elseif A.streak >= 12 then A.status = 'failing' end
+    return nil
   end
-  close(r)
-  if not s then A.status = 'bad records at ' .. name; return nil end
+  if A.streak > 0 then failed = {} end           -- pictures that failed before may build now
+  A.streak = 0
   local raw = B.decode(s)
   s = nil
   A.status = 'ok'
   A.last_ms = now() - t0
-  if d[1] * d[2] <= 9216 then        -- lane sized: keep for the strips
+  if d[1] * d[2] <= 9216 then
     raw_cache[name] = raw
     raw_order[#raw_order + 1] = name
     if #raw_order > RAW_KEEP then raw_cache[table.remove(raw_order, 1)] = nil end
@@ -118,8 +149,17 @@ function A.raw(name)
 end
 
 -- true when the picture data can be read (tried once with the hero portrait)
+local probe = 0
 function A.ok()
   if A.status == 'not tried' then A.raw('escargot_head72') end
+  if A.status == 'failing' then
+    -- now and then, try a fresh reader again
+    probe = probe + 1
+    if probe % 40 == 0 then
+      A.close()
+      if try_read(IDX.escargot_head72) then A.status = 'ok'; A.streak = 0; failed = {} end
+    end
+  end
   return A.status == 'ok'
 end
 
@@ -273,7 +313,7 @@ function A.ramp_bmp(bpp)
 end
 
 ------------------------------------------------------------------ the decoded image cache
-local cache, failed = {}, {}
+local cache = {}
 local function decode(bytes)
   local ok, im = pcall(function() return ctx.image:decode(bytes) end)
   if ok and im then return im end
@@ -283,7 +323,7 @@ end
 -- name -> image, built once; nil when the device refused it or the data could not be read
 function A.get(name)
   if cache[name] then return cache[name] end
-  if failed[name] then return nil end
+  if A.failed(name) then return nil end
   pcall(function() ctx.budget:extend() end)
   local bytes
   if name == 'ramp8' then bytes = A.ramp_bmp(8)
@@ -294,11 +334,18 @@ function A.get(name)
   local im = bytes and decode(bytes)
   bytes = nil
   pcall(function() require('layer').gc() end)
-  if im then cache[name] = im else failed[name] = true end
+  if im then cache[name] = im else failed[name] = now() end
   return im
 end
 
-function A.failed(name) return failed[name] end
+-- a picture that failed is left to its 1 bit fallback for a few seconds, then tried again
+function A.failed(name)
+  local t = failed[name]
+  if not t then return false end
+  if now() - t < 5000 then return true end
+  failed[name] = nil
+  return false
+end
 
 -- release pictures no longer shown (call at the start of a frame, never mid frame)
 local keep_set = {}

@@ -78,7 +78,7 @@ function on_load(c)
   if not ok then ERR = tostring(e) end
 end
 
-function on_leave() pcall(function() U.save() end) end
+function on_leave() pcall(function() U.save() end); pcall(function() require('art').close() end) end
 
 -- test hook: only the PC harness sets __TEST, never the device
 if rawget(_G, '__TEST') then

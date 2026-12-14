@@ -73,14 +73,14 @@ local function sprite(name)
   local s = sprites[name]
   if s then return s end
   local d = SD[name]
-  if not d then error('no sprite ' .. tostring(name)) end
+  if not d then return nil end          -- a missing sprite draws nothing rather than stopping the game
   s = { w = d[1], h = d[2], bw = (d[1] + 7) // 8, bits = B.unzero(B.decode(d[3])) }
   if #s.bits <= 6000 then sprites[name] = s end   -- big ones (title frame, full cards) are decoded per build
   return s
 end
 function L.sprite_size(name) local d = SD[name]; return d[1], d[2] end
 -- a 1 bit sprite's pixels (rows MSB left, bw bytes a row), for pictures that composite it
-function L.bits(name) local sp = sprite(name); return sp.w, sp.h, sp.bw, sp.bits end
+function L.bits(name) local sp = sprite(name); if not sp then error('no sprite ' .. tostring(name)) end; return sp.w, sp.h, sp.bw, sp.bits end
 function L.has_sprite(name) return SD[name] ~= nil end
 function L.forget_sprite(name) sprites[name] = nil end
 
@@ -119,6 +119,7 @@ end
 
 function L.sprite(name, x, y)
   local s = sprite(name)
+  if not s then return end
   x, y = math.floor(x), math.floor(y)
   key('s' .. name .. ',' .. x .. ',' .. y)
   q({ x = x, y = y, h = s.h, bw = s.bw, bits = s.bits, off = 0 })

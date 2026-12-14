@@ -13,7 +13,7 @@ The base64 decoder skips the markers and padding; the game checks the markers to
 seeking works on the device. artindex.lua maps each name to { w, h, first record, record count }.
 
 Sources:
-  heroes   art/four_tone/escargot_head72.png
+  heroes   art/four_tone/escargot_head72.png (combat plate) and escargot_196.png (196 x 274, the hero page)
   bosses   art/bosses/*.jpg through make_bosses.make4: big_NAME 220 px, lane_NAME 96 px, four tone;
            the Blot stays 1 bit (make_bosses.make), stored with only black and white
   foes     art/prepped/lane_NAME.png (84 square, elites 72 x 96) and big_NAME.png (220 wide)
@@ -82,6 +82,7 @@ def collect():
     import make_bosses as MB
     pics = []   # (name, PIL image)
     pics.append(('escargot_head72', Image.open(os.path.join(ROOT, 'art', 'four_tone', 'escargot_head72.png'))))
+    pics.append(('escargot_196', Image.open(os.path.join(ROOT, 'art', 'four_tone', 'escargot_196.png'))))   # hero page in combat (0.2.2)
     for n in MB.FOUR:
         pics.append(('big_' + n, MB.make4(n, 220)))
         pics.append(('lane_' + n, MB.make4(n, 96)))

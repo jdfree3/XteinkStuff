@@ -24,7 +24,7 @@ end
 local NODE = {
   S = { 'Skirmish', '1 to 3 common foes. Leaf, a card from 3, sometimes a Vial.' },
   E = { 'Elite', 'A hard fight. A relic, more leaf and better cards.' },
-  N = { 'Marginal Note', 'An event page with 2 or 3 choices.' },
+  N = { 'Marginal Note', 'An event page with 2 or 3 choices. About 1 in 4 hides a fight.' },
   C = { 'Candle', 'Rest to heal 30 percent of your health, or Revise a card.' },
   P = { 'Pedlar', 'Buy cards, relics and Vials, or pay to remove a card.' },
   T = { 'Reliquary', 'A free relic.' },
@@ -34,20 +34,27 @@ RU.NODE = NODE
 -- Marginal Notes have no pictures yet (Josh: no stand in art); they are text and choices only
 
 ------------------------------------------------------------------ the bar on every run page
+-- the bar is 44 px high: 25 px text and 22 px icons, laid out left to right from their widths
+local HEAD = 44
 local function head(X)
-  local wh = RU.where(X)
-  local hx = math.max(74, 22 + L.width(wh, 20))
-  K.text(10, 4, wh, 20)
-  L.sprite('i_heart', hx, 8); K.text(hx + 19, 4, X.hp .. '/' .. X.max, 20)
-  L.sprite('i_leaf', 168 + hx - 74, 8); K.text(187 + hx - 74, 4, tostring(X.leaf), 20)
-  for i = 1, D.VIAL_SLOTS do L.sprite(X.vials[i] and 'i_vial' or 'i_vial_empty', 236 + (i - 1) * 20, 8) end
-  L.sprite('i_relic', 304, 8); K.text(322, 4, tostring(#X.relics), 20)
-  L.sprite('i_deck', 366, 8); K.text(386, 4, tostring(#X.deck), 20)
-  L.sprite('i_menu', 449, 8)
-  K.vec(function(gg) V.rect(gg, 440, 3, 34, 26, 1); V.line(gg, 0, 32, W, 32, 1) end)
-  K.hit(296, 0, 60, 32, function() S.rv = { kind = 'relics' } end)
-  K.hit(356, 0, 70, 32, function() S.rv = { kind = 'deck', mode = 'view', page = 1 } end)
-  K.hit(430, 0, 50, 32, function() S.rv = { kind = 'menu' } end)
+  local x = 10
+  local function item(icon, t)
+    if icon then L.sprite(icon, x, 11); x = x + 25 end
+    K.text(x, 7, t, 25)
+    x = x + L.width(t, 25) + 14
+  end
+  item(nil, RU.where(X))
+  item('b_heart', X.hp .. '/' .. X.max)
+  item('b_leaf', tostring(X.leaf))
+  local vx = x
+  item('b_vial', #X.vials .. '/' .. D.VIAL_SLOTS)
+  K.hit(vx - 4, 0, x - vx, HEAD, function() S.rv = { kind = 'relics' } end)
+  local dx = x
+  item('b_deck', tostring(#X.deck))
+  K.hit(dx - 4, 0, x - dx, HEAD, function() S.rv = { kind = 'deck', mode = 'view', page = 1 } end)
+  L.sprite('b_menu', 446, 11)
+  K.vec(function(gg) V.rect(gg, 436, 5, 40, 34, 1); V.line(gg, 0, HEAD, W, HEAD, 1) end)
+  K.hit(426, 0, 54, HEAD, function() S.rv = { kind = 'menu' } end)
 end
 RU.head = head
 
@@ -64,7 +71,7 @@ end
 
 ------------------------------------------------------------------ the map
 local function node_pos(X, id)
-  if id == 'boss' then return 240, 110 end
+  if id == 'boss' then return 240, 122 end
   local n = X.map.nodes[id]
   return n.x, n.y
 end
@@ -78,16 +85,16 @@ end
 
 local function draw_map(X)
   head(X)
-  K.center(0, W, 38, 'Volume I · The Illuminated Wilds', 20)
+  K.center(0, W, 50, 'Volume I · The Illuminated Wilds', 20)
   local reach = Run.reachable(X)
   local path = X.path or {}
   local onpath = {}
   for i, id in ipairs(path) do onpath[id] = i end
   -- the boss at the top, from the start
   local boss = D.FOES[X.boss]
-  if A.has('lane_' .. X.boss) and A.ok() then K.pic('lane_' .. X.boss, 192, 62)
-  elseif L.has_sprite('boss_' .. X.boss) then L.sprite('boss_' .. X.boss, 192, 62) end
-  K.rich(300, 92, '*' .. boss.name .. '*, ' .. boss.hp .. ' health', 18, 170, nil, 21)
+ if A.has('lane_' .. X.boss) and A.ok() and not A.failed('lane_' .. X.boss) then K.pic('lane_' .. X.boss, 192, 74)
+  elseif L.has_sprite('boss_' .. X.boss) then L.sprite('boss_' .. X.boss, 192, 74) end
+  K.rich(300, 100, '*' .. boss.name .. '*, ' .. boss.hp .. ' health', 18, 170, nil, 21)
   -- paths, then nodes
   local edges = {}
   for _, id in ipairs(X.map.order) do
@@ -117,12 +124,12 @@ local function draw_map(X)
     end, function() S.msel = nid end)
   end
   if reach.boss then
-    K.vec(function(gg) gg:circle(240, 110, 56, { line_width = 2 }) end)
+    K.vec(function(gg) gg:circle(240, 122, 56, { line_width = 2 }) end)
   end
-  K.hit(180, 50, 120, 120, function()
+  K.hit(180, 66, 120, 112, function()
     if reach.boss and S.msel == 'boss' then S.msel = nil; RU.enter(X, 'boss') else S.msel = 'boss' end
   end, function() S.msel = 'boss' end)
-  if S.msel == 'boss' then K.vec(function(gg) gg:circle(240, 110, 60, { line_width = 3 }) end) end
+  if S.msel == 'boss' then K.vec(function(gg) gg:circle(240, 122, 60, { line_width = 3 }) end) end
   -- what the chosen page holds
   K.vec(function(gg) V.line(gg, 0, 704, W, 704, 1) end)
   local sel = S.msel
@@ -131,7 +138,10 @@ local function draw_map(X)
     if sel == 'boss' then name, desc = 'Boss', boss.name .. ', ' .. boss.hp .. ' health. Beat it to finish Volume I.'
     else
       local n = X.map.nodes[sel]
-      if n then name, desc = NODE[n.t][1], NODE[n.t][2] end
+      if n then
+        name, desc = NODE[n.t][1], NODE[n.t][2]
+        if n.t == 'N' and Run.owned(X, 'reading_lamp') then desc = 'An event page with 2 or 3 choices. Your Reading Lamp shows it holds no fight.' end
+      end
     end
     if name then
       local can = reach[sel]
@@ -169,8 +179,8 @@ end
 local function draw_reward(X)
   head(X)
   local rw = X.reward
-  K.center(0, W, 44, rw.title or 'Victory', 32)
-  local y = 88
+  K.center(0, W, 54, rw.title or 'Victory', 32)
+  local y = 98
   for _, s in ipairs(rw.lines) do K.center(0, W, y, s, 18); y = y + 22 end
   y = y + 6
   if rw.leaf then y = y + row(y, 40, rw.leaf .. ' gold leaf, taken.') + 8 end
@@ -228,15 +238,15 @@ end
 local function draw_chest(X)
   head(X)
   local ch = X.chest
-  K.center(0, W, 60, 'Reliquary', 32)
-  K.center(0, W, 104, 'A chest in the margin, its clasp already open.', 18)
+  K.center(0, W, 66, 'Reliquary', 32)
+  K.center(0, W, 110, 'A chest in the margin, its clasp already open.', 18)
   if ch.relic then
     local rd = D.RELICS[ch.relic]
     row(160, 70, '*' .. rd.name .. ':* ' .. rd.text, not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
   else
     row(160, 50, ch.leaf .. ' gold leaf: you hold every relic the chest could give.', not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
   end
-  if ch.taken then K.center(0, W, 250, 'Taken.', 20) end
+  if ch.taken then K.center(0, W, 260, 'Taken.', 20) end
   K.button(90, 730, 300, 54, ch.taken and 'Continue' or 'Leave it', function() Run.leave(X) end, ch.taken)
 end
 
@@ -244,24 +254,27 @@ end
 local function draw_candle(X)
   head(X)
   local cd = X.candle
-  K.center(0, W, 50, 'Candle', 32)
-  L.sprite('art_candle', 156, 100)
-  K.rich(30, 204, 'A candle burns low in the gutter of the page. Rest, or Revise one card.', 18, 420, 'center', 21)
+  K.center(0, W, 58, 'Candle', 32)
+  L.sprite('art_candle', 156, 104)
   if cd.done then
-    K.center(0, W, 260, cd.what or 'Done.', 20)
+    -- the page says the visit is over: the candle is out, and what you did by it
+    K.center(0, W, 212, 'The candle gutters out.', 25, true)
+    K.rich(30, 250, cd.what or '', 20, 420, 'center', 24)
+    K.center(0, W, 320, 'Nothing more to do here.', 18)
     K.button(90, 730, 300, 54, 'Continue', function() Run.leave(X) end, true)
     return
   end
+  K.rich(30, 212, 'A candle burns low in the gutter of the page. Rest, or Revise one card.', 18, 420, 'center', 21)
   local heal = math.min(X.max - X.hp, X.max * 3 // 10)
-  if X.no_rest then row(260, 60, '*Rest:* the Black Candle will not let you heal.')
+  if X.no_rest then row(268, 60, '*Rest:* the Black Candle will not let you heal.')
   else
-    row(260, 60, '*Rest:* heal ' .. heal .. ' (30 percent of your maximum health).', 'Rest', function()
+    row(268, 60, '*Rest:* heal ' .. heal .. ' (30 percent of your maximum health).', 'Rest', function()
       local h = Run.rest(X)
-      cd.what = 'You rest and heal ' .. h .. '.'
+      cd.what = 'You rested and healed ' .. h .. '.'
     end, true)
   end
   local n = #Run.revisable(X)
-  row(332, 60, '*Revise:* rewrite one card as its better version. ' .. n .. (n == 1 and ' card can' or ' cards can') .. ' be Revised.',
+  row(340, 60, '*Revise:* rewrite one card as its better version. ' .. n .. (n == 1 and ' card can' or ' cards can') .. ' be Revised.',
     n > 0 and 'Revise' or nil, function() S.rv = { kind = 'deck', mode = 'revise', page = 1 } end, true)
   K.button(90, 730, 300, 54, 'Leave', function() Run.leave(X) end)
 end
@@ -270,12 +283,12 @@ end
 local function draw_pedlar(X)
   head(X)
   local sh = X.shop
-  K.text(20, 38, 'The Pedlar', 25, { bold = true })
-  K.text(196, 44, 'Tap a ware, then Buy.', 16)
+  K.text(20, 50, 'The Pedlar', 25, { bold = true })
+  K.text(196, 56, 'Tap a ware, then Buy.', 16)
   -- cards: 4 on the first shelf, the fifth below
   for i, it in ipairs(sh.cards) do
     local x = (i <= 4) and (4 + (i - 1) * 120) or 4
-    local y = (i <= 4) and 74 or 254
+    local y = (i <= 4) and 86 or 262
     local c = { key = it.key, id = i }
     if it.sold then
       K.vec(function(gg) V.rect(gg, x, y, 112, 140, 1) end)
@@ -288,7 +301,7 @@ local function draw_pedlar(X)
     K.center(x, 112, y + 144, it.sold and '' or (it.price .. ' leaf' .. (it.sale and ', sale' or '')), 18, it.sale)
   end
   -- relics and Vials
-  local y = 254
+  local y = 262
   for i, it in ipairs(sh.relics) do
     local rd = D.RELICS[it.key]
     local ii = i
@@ -307,17 +320,17 @@ local function draw_pedlar(X)
     local ii = i
     local on = S.psel == ('v' .. i)
     local x = 20 + (i - 1) * 148
-    K.vec(function(gg) V.rect(gg, x, 430, 140, 50, on and 3 or 1) end)
-    L.sprite('i_vial', x + 8, 438)
-    K.text(x + 28, 434, vd.name:gsub(' Vial', ''), 18)
-    K.text(x + 28, 456, it.sold and 'Sold' or (it.price .. ' leaf'), 16)
-    if not it.sold then K.hit(x, 430, 140, 50, function() S.psel = 'v' .. ii end) end
+    K.vec(function(gg) V.rect(gg, x, 438, 140, 50, on and 3 or 1) end)
+    L.sprite('i_vial', x + 8, 446)
+    K.text(x + 28, 442, vd.name:gsub(' Vial', ''), 18)
+    K.text(x + 28, 464, it.sold and 'Sold' or (it.price .. ' leaf'), 16)
+    if not it.sold then K.hit(x, 438, 140, 50, function() S.psel = 'v' .. ii end) end
   end
   -- removal
   local rm = sh.removed and 'The Pedlar has removed a card this visit.' or ('Remove a card from your deck: ' .. sh.removal .. ' leaf.')
-  K.vec(function(gg) V.rect(gg, 20, 490, 440, 44, S.psel == 'remove' and 3 or 1) end)
-  K.text(32, 500, rm, 18)
-  if not sh.removed then K.hit(20, 490, 440, 44, function() S.psel = 'remove' end) end
+  K.vec(function(gg) V.rect(gg, 20, 498, 440, 44, S.psel == 'remove' and 3 or 1) end)
+  K.text(32, 508, rm, 18)
+  if not sh.removed then K.hit(20, 498, 440, 44, function() S.psel = 'remove' end) end
   -- the chosen ware
   local p = S.psel
   local desc, price, buy = nil, nil, nil
@@ -330,9 +343,9 @@ local function draw_pedlar(X)
     elseif p == 'remove' then desc = '*Removal:* pick a card from your deck; the Pedlar takes it away for good.'; price = sh.removal
       buy = function() S.rv = { kind = 'deck', mode = 'remove', page = 1 }; return true end end
   end
-  K.vec(function(gg) V.line(gg, 0, 546, W, 546, 1) end)
+  K.vec(function(gg) V.line(gg, 0, 554, W, 554, 1) end)
   if desc then
-    K.rich(20, 556, desc, 18, 440, nil, 21)
+    K.rich(20, 564, desc, 18, 440, nil, 21)
     if S.pmsg then K.text(20, 664, S.pmsg, 18, { bold = true }) end
     local afford = X.leaf >= price
     K.button(250, 690, 210, 50, (p == 'remove' and 'Choose, ' or 'Buy, ') .. price, function()
@@ -341,7 +354,7 @@ local function draw_pedlar(X)
       if ok and p ~= 'remove' then S.psel = nil end
     end, afford, 20)
   else
-    K.text(20, 560, 'You have ' .. X.leaf .. ' leaf.', 20)
+    K.text(20, 568, 'You have ' .. X.leaf .. ' leaf.', 20)
   end
   K.button(20, 690, 210, 50, 'Leave', function() S.psel = nil; S.pmsg = nil; Run.leave(X) end, false, 20)
 end
@@ -351,10 +364,10 @@ local function draw_event(X)
   head(X)
   local ev = X.event
   local E = D.EVENTS[ev.key]
-  K.center(0, W, 38, 'Marginal Note', 18)
-  K.center(0, W, 58, E.name, 25, true)
-  local y = 104
-  L.sprite('rule300', 90, 90)
+  K.center(0, W, 50, 'Marginal Note', 18)
+  K.center(0, W, 70, E.name, 25, true)
+  local y = 116
+  L.sprite('rule300', 90, 102)
   y = y + 18
   if ev.stage == 'choose' then
     y = y + K.rich(24, y, E.text, 18, 432, nil, 21) + 8
@@ -407,8 +420,10 @@ local function draw_deck(X, rv)
     local di = list[k]
     local c = X.deck[di]
     K.hand_card(x, y, c, { sel = rv.chosen[di] })
+    local dip = rv.mode == 'event' and X.event.pick.why == 'dip'
     K.hit(x, y, 112, 146, function()
       if rv.mode == 'view' then S.rv = { kind = 'card', card = c, back = rv }
+      elseif rv.mode == 'revise' or dip then S.rv = { kind = 'compare', di = di, back = rv, dip = dip }
       elseif rv.mode == 'event' then
         local need = X.event.pick.count
         if rv.chosen[di] then rv.chosen[di] = nil
@@ -427,11 +442,8 @@ local function draw_deck(X, rv)
   for di in pairs(rv.chosen) do sel = di end
   local y = 648
   K.vec(function(gg) V.line(gg, 0, y - 4, W, y - 4, 1) end)
-  if rv.mode == 'revise' and sel then
-    local c = X.deck[sel]
-    local up = D.def({ key = c.key, up = true })
-    K.rich(10, y, '*Now:* ' .. D.CARDS[c.key].text, 16, 460, nil, 19)
-    K.rich(10, y + 38, '*Revised:* ' .. up.text, 16, 460, nil, 19)
+  if rv.mode == 'revise' then
+    K.text(10, y, 'Tap a card to see it Revised before you choose.', 18)
   elseif rv.mode == 'remove' and sel then
     K.rich(10, y, 'The Pedlar takes *' .. D.card_name(X.deck[sel]) .. '* out of your deck for ' .. X.shop.removal .. ' leaf.', 18, 460, nil, 21)
   elseif rv.mode == 'event' then
@@ -454,7 +466,7 @@ local function draw_deck(X, rv)
     for _ in pairs(rv.chosen) do n = n + 1 end
     ready = n == X.event.pick.count
   end
-  if rv.mode ~= 'view' and ready then
+  if rv.mode ~= 'view' and rv.mode ~= 'revise' and ready then
     local label = ({ revise = 'Revise', remove = 'Remove', event = 'Choose' })[rv.mode]
     K.button(324, 730, 146, 54, label, function()
       if rv.mode == 'revise' then
@@ -472,6 +484,45 @@ local function draw_deck(X, rv)
       S.rv = nil
     end, true, 20)
   end
+end
+
+-- a card next to its Revised version, and a confirmation: nothing changes until Revise is tapped
+local function card_line(d)
+  local s = 'Cost ' .. d.cost .. '.'
+  if d.type == 'ally' then s = s .. ' Attack ' .. d.atk .. ', health ' .. d.hp .. '.' end
+  return s .. ' ' .. d.text
+end
+
+local function draw_compare(X, rv)
+  local c = X.deck[rv.di]
+  if not c then S.rv = rv.back return end
+  local up = { key = c.key, up = true, id = (c.id or 1) }
+  K.text(14, 6, 'Revise ' .. D.CARDS[c.key].name .. '?', 25, { bold = true })
+  K.center(40, 112, 52, 'Now', 20, true)
+  K.center(328, 112, 52, 'Revised', 20, true)
+  K.hand_card(40, 80, c)
+  K.hand_card(328, 80, up, { sel = true })
+  K.vec(function(gg)
+    V.line(gg, 170, 150, 302, 150, 3)
+    gg:polygon({ 302, 142, 314, 150, 302, 158 }, { line_width = 3 })
+  end)
+  K.hit(40, 80, 112, 140, function() S.rv = { kind = 'card', card = c, back = rv } end, function() S.rv = { kind = 'card', card = c, back = rv } end)
+  K.hit(328, 80, 112, 140, function() S.rv = { kind = 'card', card = up, back = rv } end, function() S.rv = { kind = 'card', card = up, back = rv } end)
+  local y = 244
+  y = y + K.rich(20, y, '*Now:* ' .. card_line(D.CARDS[c.key]), 18, 440, nil, 21) + 12
+  y = y + K.rich(20, y, '*Revised:* ' .. card_line(D.def(up)), 18, 440, nil, 21) + 12
+  K.rich(20, y, rv.dip and 'The Inkwell Spring costs 8 health for this.' or 'Tap a card to read it in full. Revising uses up this Candle.', 18, 440, nil, 21)
+  K.button(20, 730, 200, 54, 'Back', function() S.rv = rv.back end, false, 20)
+  K.button(236, 730, 224, 54, 'Revise', function()
+    if rv.dip then
+      X.event.pick.chosen = { [rv.di] = true }
+      Run.finish_pick(X)
+    else
+      local name = D.CARDS[c.key].name
+      if Run.revise(X, rv.di) then X.candle.done = true; X.candle.what = name .. ' is Revised: ' .. card_line(D.def(c)) end
+    end
+    S.rv = nil
+  end, true)
 end
 
 ------------------------------------------------------------------ relics, menu, the end
@@ -598,6 +649,7 @@ function RU.draw()
       K.hit(0, 0, W, 800, function() S.rv = back end, function() S.rv = back end)
       return true
     elseif rv.kind == 'deck' then draw_deck(X, rv) return true
+    elseif rv.kind == 'compare' then draw_compare(X, rv) return true
     elseif rv.kind == 'relics' then draw_relics(X) return true
     elseif rv.kind == 'menu' then draw_runmenu(X) return true end
   end

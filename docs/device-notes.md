@@ -152,6 +152,10 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   data section reads; seeking to N * 402 works; reading and base64 decoding one 72 px four tone picture
   took about 273 ms; `ctx:after` is present; the title (5 pictures) and the test page had no refused
   images. The 480 x 800 paper layer built in about 335 ms.
+* **Marginalia 0.2.0 on the device (Dec 13 2026):** after a while of play, picture reads from the data
+  section started failing (first an ally strip, then all four tone art). The game opened a new
+  `ctx.package:open_text` reader for every picture; the likely cause is that readers are limited or
+  not freed by `close`. 0.2.2 keeps one reader open and seeks within it. Not yet confirmed.
 
 ## Icons
 

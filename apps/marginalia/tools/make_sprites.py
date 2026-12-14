@@ -106,6 +106,20 @@ add('node_ring', 54, 54, '<svg width="54" height="54" viewBox="-27 -27 54 54" st
 add('i_vial', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M8 2H12M8.5 2V7Q4 9 4 13.5Q4 18 10 18Q16 18 16 13.5Q16 9 11.5 7V2" fill="none" stroke="#000" stroke-width="1.8"></path><path d="M5.5 12.5H14.5Q14.5 16.5 10 16.5Q5.5 16.5 5.5 12.5Z" fill="url(#xhatch)" stroke="none"></path></svg>')
 add('i_vial_empty', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M8 2H12M8.5 2V7Q4 9 4 13.5Q4 18 10 18Q16 18 16 13.5Q16 9 11.5 7V2" fill="none" stroke="#000" stroke-width="1.4" stroke-dasharray="2.5 2"></path></svg>')
 add('i_relic', 16, 16, '<svg width="16" height="16" viewBox="0 0 20 20" style="position:absolute;left:0;top:0"><path d="M10 2L17 7L14.5 17H5.5L3 7Z" fill="none" stroke="#000" stroke-width="1.8"></path><circle cx="10" cy="10" r="2.6" fill="#000"></circle></svg>')
+# ---------------------------------------------------------------- 0.2.2: the larger top bar and rarity seals
+for name in ['heart', 'leaf', 'deck', 'menu']:
+    add('b_' + name, 22, 22, K.icon(name, 22).replace('style="flex:none;"', 'style="position:absolute;left:0;top:0"'))
+_VIAL = '<path d="M8 2H12M8.5 2V7Q4 9 4 13.5Q4 18 10 18Q16 18 16 13.5Q16 9 11.5 7V2" fill="none" stroke="#000" stroke-width="1.8"></path><path d="M5.5 12.5H14.5Q14.5 16.5 10 16.5Q5.5 16.5 5.5 12.5Z" fill="url(#xhatch)" stroke="none"></path>'
+_VIALE = '<path d="M8 2H12M8.5 2V7Q4 9 4 13.5Q4 18 10 18Q16 18 16 13.5Q16 9 11.5 7V2" fill="none" stroke="#000" stroke-width="1.4" stroke-dasharray="2.5 2"></path>'
+add('b_vial', 22, 22, '<svg width="22" height="22" viewBox="0 0 20 20" style="position:absolute;left:0;top:0">%s</svg>' % _VIAL)
+add('b_vial_empty', 22, 22, '<svg width="22" height="22" viewBox="0 0 20 20" style="position:absolute;left:0;top:0">%s</svg>' % _VIALE)
+# rarity: open (common), half (uncommon), full (rare) seal, at hand card and full card size
+for sz in (13, 20):
+    r = sz / 2.0 - 1
+    c = sz / 2.0
+    add('rar_c%d' % sz, sz, sz, '<svg width="%d" height="%d" style="position:absolute;left:0;top:0"><circle cx="%s" cy="%s" r="%s" fill="#fff" stroke="#000" stroke-width="1.6"></circle></svg>' % (sz, sz, c, c, r))
+    add('rar_u%d' % sz, sz, sz, '<svg width="%d" height="%d" style="position:absolute;left:0;top:0"><circle cx="%s" cy="%s" r="%s" fill="#fff" stroke="#000" stroke-width="1.6"></circle><path d="M%s %sA%s %s 0 0 1 %s %sZ" fill="#000"></path></svg>' % (sz, sz, c, c, r, c, c - r, r, r, c, c + r))
+    add('rar_r%d' % sz, sz, sz, '<svg width="%d" height="%d" style="position:absolute;left:0;top:0"><circle cx="%s" cy="%s" r="%s" fill="#000" stroke="#000" stroke-width="1.6"></circle></svg>' % (sz, sz, c, c, r))
 add('pip_on', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6.5" fill="#000"></circle></svg>')
 add('pip_off', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6" fill="none" stroke="#000" stroke-width="1.5"></circle></svg>')
 add('pip_cap', 14, 14, '<svg width="14" height="14" viewBox="0 0 14 14" style="position:absolute;left:0;top:0"><circle cx="7" cy="7" r="6" fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="2 2"></circle></svg>')

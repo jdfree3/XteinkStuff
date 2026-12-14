@@ -357,7 +357,14 @@ function Run.enter(X, id)
     if X.last_elite == 0 then i = rint(X, 1, #D.ELITES) end
     X.last_elite = i
     fight(X, D.ELITES[i].foes, 'elite', D.ELITES[i].name)
-  elseif t == 'N' then Run.start_event(X)
+  elseif t == 'N' then
+    -- about 1 in 4 notes is an ambush, unless the Reading Lamp shows what is in the margin
+    if not owned(X, 'reading_lamp') and rint(X, 1, 100) <= D.AMBUSH then
+      skirmish(X, n.f)
+      X.fight.enc = 'Ambush'
+      C.log(X.fight, 'The Marginal Note was an ambush!')
+      X.stats.ambushes = (X.stats.ambushes or 0) + 1
+    else Run.start_event(X) end
   elseif t == 'C' then X.phase = 'candle'; X.candle = { done = false }
   elseif t == 'P' then Run.open_shop(X)
   elseif t == 'T' then

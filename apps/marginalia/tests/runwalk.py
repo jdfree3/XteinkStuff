@@ -32,6 +32,7 @@ def ev(s): return h.L.eval(s)
 
 
 lua('X = nil; function RX() return __TEST.api.S.run end')
+lua('__TEST.api.D.AMBUSH = 0')                    # events stay events here; ambushes are tested below
 shot('title')
 h.tap(256, 445); shot('map')                       # Begin a Run
 assert ev('__TEST.api.S.screen') == 'run'
@@ -42,8 +43,12 @@ def go_type(t, extra=''):
     lua('''local X = RX(); local Run = __TEST.api.Run
       local ids = {} for id in pairs(Run.reachable(X)) do ids[#ids+1] = id end
       table.sort(ids, function(a,b) return tostring(a) < tostring(b) end)
+      if ids[1] == 'boss' and '%s' ~= 'B' then
+        X.at = nil; ids = {} for id in pairs(Run.reachable(X)) do ids[#ids+1] = id end
+        table.sort(ids, function(a,b) return tostring(a) < tostring(b) end)
+      end
       NEXT = ids[1]
-      if NEXT ~= 'boss' then X.map.nodes[NEXT].t = '%s' end''' % t + extra)
+      if NEXT ~= 'boss' then X.map.nodes[NEXT].t = '%s' end''' % (t, t) + extra)
     x, y = (240, 110) if ev('NEXT') == 'boss' else (ev('RX().map.nodes[NEXT].x'), ev('RX().map.nodes[NEXT].y'))
     h.draw(); h.tap(x, y); h.draw(); h.tap(x, y)
 
@@ -56,6 +61,8 @@ def win():
 go_type('S')
 lua('RX().fight.vials = { "vermilion", "gall", "green" }')
 shot('combat')
+lua('__TEST.api.S.view = { kind = "hero" }'); shot('hero'); lua('__TEST.api.S.view = nil')
+lua('__TEST.api.S.view = { kind = "card", card = { id = 1, key = "hart" } }'); shot('cardview'); lua('__TEST.api.S.view = nil')
 h.tap(67, 16); shot('vial_selected')               # Vermilion: tap a foe
 fl = ev('(function() local F = RX().fight; for l=1,3 do if F.foes[l] then return l end end end)()')
 h.tap([80, 240, 400][fl - 1], 120); shot('vial_used')
@@ -77,16 +84,29 @@ for key in ['monk', 'misprint', 'spring', 'cage', 'margin']:
     go_type('N', '\n RX().seen = {} ; for _, k in ipairs(__TEST.api.D.EVENT_POOL) do if k ~= "%s" then RX().seen[k] = true end end' % key)
     shot('event_' + key)
     lua('X0 = RX().event.key')
-    h.tap(240, ev('''(function() return 0 end)()''') or 0)
     # choose the first available choice through Run.choose, then follow its stage in the UI
     lua('''local X = RX(); local E = __TEST.api.D.EVENTS[X.event.key]
       for _, ch in ipairs(E.choices) do if __TEST.api.Run.choice_ok(X, ch[3]) and ch[3] ~= 'leave' then __TEST.api.Run.choose(X, ch[3]); break end end''')
     if ev('RX().event and RX().event.stage') == 'pick':
         shot('event_%s_pick' % key); h.tap(240, 757); shot('event_%s_deck' % key)
-        h.tap(60, 110)
-        if ev('RX().event.pick.count') == 2: h.tap(180, 110)
-        h.tap(397, 757)
-    shot('event_%s_result' % key); h.tap(240, 757)
+        lua('''local X = RX(); local p = X.event.pick; p.chosen = {}
+          local n = 0
+          for i = 1, #X.deck do if n < p.count and __TEST.api.Run.pick_ok(X, p.why, i) then p.chosen[i] = true; n = n + 1 end end
+          __TEST.api.S.rv = nil; __TEST.api.Run.finish_pick(X)''')
+    shot('event_%s_result' % key)
+    lua('if RX().phase == "event" then __TEST.api.Run.leave(RX()) end')
+    if ev('RX().phase') != 'map': bad.append('event %s did not end' % key)
+# an ambush, then the Reading Lamp stops them
+lua('__TEST.api.D.AMBUSH = 100')
+lua('local X = RX(); for i = #X.relics, 1, -1 do if X.relics[i] == "reading_lamp" then table.remove(X.relics, i) end end')
+go_type('N'); shot('ambush')
+if ev('RX().phase') != 'combat': bad.append('no ambush at 100 percent')
+win(); h.draw(); h.tap(95, 757)
+lua('table.insert(RX().relics, "reading_lamp")')
+go_type('N'); shot('lamp_event')
+if ev('RX().phase') != 'event': bad.append('Reading Lamp did not stop the ambush')
+h.tap(240, 757); lua('__TEST.api.Run.leave(RX())')
+lua('__TEST.api.D.AMBUSH = 0')
 # the duel
 go_type('N', '\n RX().seen = {} ; for _, k in ipairs(__TEST.api.D.EVENT_POOL) do if k ~= "duel" then RX().seen[k] = true end end')
 lua('__TEST.api.Run.choose(RX(), "duel"); __TEST.api.S.fight = RX().fight')

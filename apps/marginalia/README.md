@@ -10,6 +10,31 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.2.2 (Josh's first run on the device)
+
+* **Art no longer drops out.** On the device the four tone art vanished mid run (allies first, then all
+  of it fell back to line drawings) and the Gryphon then stopped the game with "no sprite foe_gryphon".
+  Likely cause: a new `ctx.package` reader was opened for every picture. Now one reader is reused (seek
+  per picture), a failed read is retried with a fresh reader, a picture that fails falls back to its
+  1 bit sprite for 5 seconds and is then tried again, and the art only turns off after 12 failed reads
+  in a row (and is probed again now and then). A missing sprite draws nothing instead of stopping the
+  game; the foe view falls back from the large engraving to the boss or foe sprite. The Device Test
+  page shows the failure count and the last error. Harness: `max_opens`, `read_fail`; test `artfail.py`.
+* **Larger top bar:** 44 px with 25 px text and 22 px icons on run pages (Vials shown as a count, tap
+  it for relics and Vials); the combat bar uses 25 px text and 22 px icons in its 32 px.
+* **Candle:** after Rest or Revise the text under the candle changes to "The candle gutters out." with
+  what you did, so the visit reads as finished.
+* **Hero page** (hold the hero plate): the full 196 by 274 engraving, health, Ward, ink, hand, draw and
+  discard, Faded and Blot, then everything always in effect: Slow and Steady, Shell Up, every relic and
+  any charm in play.
+* **Rarity seals** at the foot of hand size cards: open common, half uncommon, full rare (starters,
+  curses and tokens none); the full card view adds the word (Ally · Uncommon) and a larger seal.
+* **Revise asks first:** tapping a card shows it next to its Revised version with both texts; nothing
+  changes until Revise is tapped (also for the Inkwell Spring's dip).
+* **Ambushes:** a Marginal Note is a skirmish 25 percent of the time (`D.AMBUSH`); the map says so.
+  New uncommon relic **Reading Lamp**: a Marginal Note is never an ambush.
+* The combat readout keeps to two lines; the placement line is now "Hart takes the left lane, ready next turn."
+
 ## 0.2.1
 
 * Marginal Notes show no picture (the 0.2.0 stand ins, such as the Mad Abbot for the Drowsy Monk, are gone).
