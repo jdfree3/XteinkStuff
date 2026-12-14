@@ -18,6 +18,9 @@ device test page (grey ramps, font sizes, layer build time).
 * **Candle page:** Josh's lit candle until a choice is made, then the snuffed candle with its smoke
   (150 x 180, one crop for both so the candle stays put). The page text moved down to make room.
 * **Icon:** the M is now IM Fell English SC, the title's font (`tools/make_icon.py`).
+* **Fix: Redraft** had no screen, so playing it stopped the game (found by the click fuzzer). It now
+  opens a pick screen of the discard pile, 12 to a page, newest first; tap a card, then Return to hand.
+  Test: `tests/redraft.py`.
 
 ## 0.2.3 (Josh's second run on the device)
 

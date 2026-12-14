@@ -511,6 +511,32 @@ local function draw_proofread(F)
   button(90, 440, 300, 54, 'Done', function() C.resolve(F); S.sel = nil end, true)
 end
 
+-- Redraft: pick a card from the discard pile to return to the hand (12 to a page, newest first)
+local function draw_redraft(F)
+  center(0, W, 50, 'Redraft', 32)
+  center(0, W, 96, 'Tap a card in your discard pile, then Return it to your hand.', 18)
+  local n = #F.discard
+  local pages = math.max(1, (n + 11) // 12)
+  S.rdpage = math.min(S.rdpage or 1, pages)
+  for j = 0, 11 do
+    local idx = n - ((S.rdpage - 1) * 12 + j)
+    if idx < 1 then break end
+    local x, y = 4 + (j % 4) * 120, 130 + (j // 4) * 150
+    hand_card(x, y, F.discard[idx], { sel = S.rdsel == idx })
+    if S.rdsel == idx then vec(function(gg) V.rect(gg, x - 3, y - 3, 118, 146, 3) end) end
+    local ii = idx
+    hit(x, y, 112, 140, function() S.rdsel = ii end)
+  end
+  if pages > 1 then
+    center(0, W, 600, 'Page ' .. S.rdpage .. ' of ' .. pages, 18)
+    if S.rdpage > 1 then button(20, 590, 120, 44, 'Back', function() S.rdpage = S.rdpage - 1; S.rdsel = nil end, false, 20) end
+    if S.rdpage < pages then button(340, 590, 120, 44, 'More', function() S.rdpage = S.rdpage + 1; S.rdsel = nil end, false, 20) end
+  end
+  if S.rdsel and F.discard[S.rdsel] then
+    button(90, 660, 300, 54, 'Return to hand', function() C.resolve(F, S.rdsel); S.rdsel = nil; S.rdpage = nil; S.sel = nil end, true)
+  end
+end
+
 local function draw_result(F)
   local win = F.over == 'win'
   center(0, W, 90, win and 'Victory' or 'Defeat', 32)
@@ -682,7 +708,10 @@ local function draw_combat()
   combat_head(F)
   if S.view and S.view.kind == 'menu' then draw_menu() return end
   if F.over and not F.res then draw_result(F) return end
-  if F.pending then draw_proofread(F) return end
+  if F.pending then
+    if F.pending.kind == 'redraft' then draw_redraft(F) else draw_proofread(F) end
+    return
+  end
   if S.view then
     local v = S.view
     if v.kind == 'lastturn' then draw_lastturn(F) return end
