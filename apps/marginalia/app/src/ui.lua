@@ -811,8 +811,8 @@ local function draw_combat()
           local w, h = A.size(big_art(f.key))
           pic(big_art(f.key), (W - w) // 2, 100)
           ty = 100 + h + 6
-        elseif f.boss and L.has_sprite('bossbig_' .. f.key) then
-          L.sprite('bossbig_' .. f.key, 130, 100); ty = 326
+        elseif f.boss and L.has_sprite('bossbig_' .. (f.key == 'unwriter' and 'blot' or f.key)) then
+          L.sprite('bossbig_' .. (f.key == 'unwriter' and 'blot' or f.key), 130, 100); ty = 326
         elseif L.has_sprite('boss_' .. f.key) then L.sprite('boss_' .. f.key, 192, 104)
         else L.sprite('foe_' .. f.key, 198, 110) end
         center(0, W, ty, f.hp .. ' of ' .. f.max .. ' health', 20)
@@ -886,7 +886,7 @@ local function draw_combat()
       local ic, t = C.intent(f)
       badge_row(x0, 41, ic, t, foe_chips(f))
       if not fall then
-        if f.boss and L.has_sprite('boss_' .. f.key) then L.sprite('boss_' .. f.key, x0 + 32, 66)
+        if f.boss and L.has_sprite('boss_' .. (f.key == 'unwriter' and 'blot' or f.key)) then L.sprite('boss_' .. (f.key == 'unwriter' and 'blot' or f.key), x0 + 32, 66)
         else L.sprite('foe_' .. f.key, x0 + 38, 72) end
       end
       local t = fxs['foe' .. l]

@@ -203,7 +203,7 @@ D.FOES = {
     pattern = { { k = 'summon', foe = 'slain', one = true }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 8, volley = true } } },
   blot = { name = 'The Blot', short = 'Blot', hp = 120, boss = true, phase2 = 'unwriter', first = 1,
     pattern = { { k = 'summon', foe = 'drip_small' }, { k = 'attack', dmg = 11, volley = true }, { k = 'attack', dmg = 17 }, { k = 'defend', n = 15 } } },
-  unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 90, boss = true, art = 'blot', rage = 1, first = 1,
+  unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 90, boss = true, rage = 1, first = 1,
     pattern = { { k = 'errata', n = 1, dmg = 9 }, { k = 'attack', dmg = 14 }, { k = 'attack', dmg = 9, volley = true } } },
 }
 
@@ -274,8 +274,8 @@ for k, b in pairs(D.BOSS) do
 end
 -- the picture for a foe or boss key: the lane and large engravings
 D.FOE_ART = { wyvern_left = 'wyvern_left', wyvern_right = 'wyvern_right', leviathan = 'leviathan_wide',
-  unwriter = 'blot', drip_small = 'drip' }
-D.FOE_BIG = { wyvern_left = 'wyvern_twins', wyvern_right = 'wyvern_twins', unwriter = 'blot', drip_small = 'drip' }
+  drip_small = 'drip' }
+D.FOE_BIG = { wyvern_left = 'wyvern_twins', wyvern_right = 'wyvern_twins', drip_small = 'drip' }
 D.VOL_NAME = { 'The Illuminated Wilds', 'The Bestiary', 'The Blotted Chapters' }
 D.ROMAN = { 'I', 'II', 'III' }
 -- Volume II commons the Bestiarist reads off his pages

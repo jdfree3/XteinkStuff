@@ -83,12 +83,12 @@ def make4(name, size):
     return Image.fromarray(out, 'L')
 
 
-def make4box(name, box, w, h):
+def make4box(name, box, w, h, lo=45, hi=210):
     """Four tone crop of part of an engraving (x0, y0, x1, y1 in source pixels) at w x h: the Wyvern
     heads for the outer lanes and the wide Leviathan across two lanes (milestone 3)."""
     im = Image.open(os.path.join(SRC, name + '.jpg')).convert('L').crop(box)
     im = ImageOps.autocontrast(im, cutoff=1).resize((w, h), Image.LANCZOS)
-    a = np.clip((np.asarray(im).astype(float) - 45) / (210 - 45) * 255, 0, 255)
+    a = np.clip((np.asarray(im).astype(float) - lo) / (hi - lo) * 255, 0, 255)
     out = fs4(a)
     out[:2, :] = 255; out[-2:, :] = 255; out[:, :2] = 255; out[:, -2:] = 255
     return Image.fromarray(out, 'L')
@@ -97,7 +97,11 @@ def make4box(name, box, w, h):
 # lane crops for bosses that do not fit one square lane
 CROPS = {'lane_wyvern_left': ('wyvern_twins', (60, 100, 540, 580), 96, 96),
          'lane_wyvern_right': ('wyvern_twins', (480, 90, 960, 570), 96, 96),
-         'lane_leviathan_wide': ('leviathan', (70, 170, 970, 770), 144, 96)}
+         'lane_leviathan_wide': ('leviathan', (70, 170, 970, 770), 144, 96),
+         # the Unwriter, the Blot's second phase (Josh's engraving, Dec 14 2026; 864 x 1152 source)
+         # its aged paper is darker than the other engravings: a lower white point keeps it white
+         'lane_unwriter': ('unwriter', (150, 300, 710, 860), 96, 96, 40, 165),
+         'big_unwriter': ('unwriter', (40, 140, 830, 930), 220, 220, 40, 165)}
 
 
 def pack4(im):

@@ -10,6 +10,13 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.3.3
+
+* **The Unwriter has its own engraving** (Josh's one eyed ink, `art/bosses/unwriter.jpg`): four tone,
+  96 px in its lane (eye and jaws) and 220 px in the foe view (the whole splash), with a lower white
+  point (165) because its aged paper is darker than the other engravings. The Blot stays 1 bit; the
+  Blot's sprites remain the Unwriter's fallback when pictures cannot be read.
+
 ## 0.3.2 (responsiveness: Josh's run on 0.3.1)
 
 * **Input:** only a finished tap, a hold or the back key does anything. Pointer down and finger
