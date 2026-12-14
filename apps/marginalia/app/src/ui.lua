@@ -309,13 +309,13 @@ local function hand_card(x, y, card, opts)
   local nsize = L.width(nm, 18) > 94 and 16 or 18
   center(x + 4, 106, y + 24 + (nsize == 16 and 1 or 0), nm, nsize)
   L.sprite('vig_' .. d.pic, x + 12, y + 50)
-  local hp = nil
-  if d.type == 'ally' then
-    hp = 'handpic_' .. (ART_KEY[d.ckey or d.pic] or d.ckey or d.pic)
-    if not A.has(hp) then hp = 'handpic_' .. (ART_KEY[d.pic] or d.pic) end
-  end
-  CARDROWS[#CARDROWS + 1] = { x = x, y = y, frame = frame, vig = 'vig_' .. d.pic, pic = hp and A.has(hp) and hp or nil }
+  -- the engraving for the card: by its own key first, then by its picture (allies 60 x 44 at x + 27,
+  -- spells and charms 84 x 42 at x + 14)
+  local hp = 'handpic_' .. (ART_KEY[d.ckey or d.pic] or d.ckey or d.pic)
+  if not A.has(hp) then hp = 'handpic_' .. (ART_KEY[d.pic] or d.pic) end
   local ally = d.type == 'ally'
+  CARDROWS[#CARDROWS + 1] = { x = x, y = y, frame = frame, vig = 'vig_' .. d.pic, pic = A.has(hp) and hp or nil,
+                              dx = ally and 31 or 18, dy = ally and 0 or 1 }
   local kw = icon_text_w(d.key, 20, true)
   icon_text(x + 4 + (106 - kw) // 2, ally and y + 92 or y + 108, d.key, 20, true)
   if ally then
@@ -419,7 +419,7 @@ local function draw_card_view(def, title, notes, ally, shown_name)
   local ns = L.width(dn, 32) > 200 and 25 or 32
   center(cx + 46, 236, cy + 22 + (ns == 25 and 4 or 0), dn, ns)
   local ca = (def.ckey and art_ok(card_art(def.ckey))) and card_art(def.ckey) or card_art(def.pic)
-  if def.type == 'ally' and art_ok(ca) then pic(ca, cx + 82, cy + 66)
+  if art_ok(ca) then pic(ca, cx + 82, cy + 66)
   else L.sprite('art_' .. def.pic, cx + 66, cy + 88) end
   local typ = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[def.type]
   local rr = def.type ~= 'curse' and not def.token and ({ c = 'Common', u = 'Uncommon', r = 'Rare', s = 'Starter' })[def.rar]
@@ -935,6 +935,8 @@ local function draw_combat()
   -- the hero plate
   local h = F.hero
   pic('escargot_head72', 21, 371)
+  -- a thin rule between the ally lanes and the hero (0.2.4)
+  vec(function(gg) V.line(gg, 8, 359, W - 8, 359, 1) end)
   vec(function(gg) V.rect(gg, 16, 366, 82, 82, 2); V.rect(gg, 19, 369, 76, 76, 1) end)
   do
     -- effects on the hero: icon and number after the name (hold the plate to read them)
@@ -1206,7 +1208,7 @@ local function card_strips()
       for _, c in ipairs(rows[y]) do x0 = math.min(x0, c.x - 4); x1 = math.max(x1, c.x + 112) end
       local items = {}
       for _, c in ipairs(rows[y]) do
-        local over = c.pic and { { c.pic, 31, 0 } } or { { '1:' .. c.vig, 16, 3 } }
+        local over = c.pic and { { c.pic, c.dx, c.dy } } or { { '1:' .. c.vig, 16, 3 } }
         items[#items + 1] = { '1:' .. c.frame, c.x - 4 - x0, 0, 51, 44, over }
       end
       local nm = A.strip_name(x1 - x0, 44, items)
@@ -1283,7 +1285,7 @@ function U.back()
 end
 
 U.HITS = function() return HITS end
-RU.init({ S = S, L = L, V = V, A = A, text = text, center = center, rich = rich, button = button, hit = hit, pic = pic,
+RU.init({ S = S, L = L, V = V, A = A, text = text, center = center, rich = rich, button = button, hit = hit, pic = pic, art_ok = art_ok,
   vec = vec, hand_card = hand_card, draw_card_view = draw_card_view, card_notes = card_notes, clock = U.clock })
 U.RU = RU
 return U

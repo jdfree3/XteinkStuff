@@ -10,6 +10,15 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.2.4
+
+* **Thin rule** between the ally lanes and the hero on the combat screen (y 359).
+* **Engravings on spell cards:** Strike (dagger), Parry (shield), Candle, Lantern, Bramble (thorn branch)
+  and Warren, 84 x 42 on hand size cards and 136 square in the full card view.
+* **Candle page:** Josh's lit candle until a choice is made, then the snuffed candle with its smoke
+  (150 x 180, one crop for both so the candle stays put). The page text moved down to make room.
+* **Icon:** the M is now IM Fell English SC, the title's font (`tools/make_icon.py`).
+
 ## 0.2.3 (Josh's second run on the device)
 
 * **Foes no longer follow a fixed order.** Every foe, bosses included, picks its next move at random from

@@ -5,7 +5,8 @@ Reads art/foes, art/allies, art/icons (only the names listed below), writes art/
 Subjects are auto cropped to their ink bounding box (frame lines painted out first) with a small margin,
 so small subjects such as the Drip and the icons fill their slot.
 Sizes: foe lane 84 square (Leucrota 72 x 96), foe large 220 wide (Leucrota 220 x 296); ally lane 62 x 58,
-ally card 92 square, 136 square for the full card view and 60 by 44 for hand size cards; icons 24 px 1 bit, 36, 48 and 96 px four tone (36 is the title medallion size)."""
+ally card 92 square, 136 square for the full card view and 60 by 44 for hand size cards; icons 24 px 1 bit, 36, 48 and 96 px four tone (36 is the title medallion size); spell cards 136 square
+and 84 x 42; the Candle page 150 x 180 (lit and snuffed)."""
 import os, sys, numpy as np
 from PIL import Image, ImageOps, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +16,11 @@ OUT = os.path.join(ROOT, 'prepped'); os.makedirs(OUT, exist_ok=True)
 FOES = ['sciapod', 'manticore_cub', 'cloister_shade', 'leucrota', 'drip', 'strikethrough', 'erratum', 'ink_hound', 'the_unwritten', 'the_smear']
 ALLIES = ['squire', 'hedgehog', 'paladin', 'hart', 'old_oak', 'gilt_lion', 'red_imp', 'wasp', 'grave_moth', 'owl_scribe', 'copyist', 'book_worm', 'gargoyle', 'drake', 'kit']   # kit: Dec 13 2026, the Warren token
 ICONS = ['sun', 'flame', 'quill', 'leaf', 'drop']
+# spell and charm cards (Dec 13 2026): 136 square for the full card view, 84 x 42 for hand size cards
+SPELLS = ['strike', 'parry', 'candle', 'lantern', 'bramble', 'warren']
+# the Candle page: the lit candle before a choice, the snuffed one after; one crop for both so the
+# candle stays put when it goes out
+CANDLE = ('spells/candle', 'scenes/candle_out')
 
 # Printed frames: inner picture box (left, top, right, bottom) inside the frame line, in source pixels.
 FRAMED = {'kit': (68, 76, 764, 1172), 'sciapod': (94, 94, 931, 931), 'manticore_cub': (98, 98, 926, 926), 'cloister_shade': (106, 106, 918, 918),
@@ -90,6 +96,20 @@ def main():
         four(crop_fit(im, 1.0), 92, 92, 2).save(f'{OUT}/card_{n}.png')
         four(crop_fit(im, 1.0), 136, 136, 2).save(f'{OUT}/cardview_{n}.png')   # the full card view (0.1.6)
         four(crop_fit(im, 60 / 44.), 60, 44, 1).save(f'{OUT}/handpic_{n}.png')   # hand size cards (0.2.0)
+    for n in SPELLS:
+        im = clean(Image.open(os.path.join(ROOT, 'spells', n + '.jpg')), n)
+        four(crop_fit(im, 1.0), 136, 136, 2).save(f'{OUT}/cardview_{n}.png')
+        four(crop_fit(im, 84 / 42.), 84, 42, 1).save(f'{OUT}/handpic_{n}.png')
+    ims = [clean(Image.open(os.path.join(ROOT, p + '.jpg')), 'candle') for p in CANDLE]
+    bs = [bbox(im) for im in ims]
+    x0, y0 = min(b[0] for b in bs), min(b[1] for b in bs); x1, y1 = max(b[2] for b in bs), max(b[3] for b in bs)
+    w, h = (x1 - x0) * 1.08, (y1 - y0) * 1.08
+    if w / h < 150 / 180.: w = h * 150 / 180.
+    else: h = w * 180 / 150.
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    for im, nm in zip(ims, ('scene_candle_lit', 'scene_candle_out')):
+        c = im.crop((int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2)))
+        four(c, 150, 180, 2).save(f'{OUT}/{nm}.png')
     for n in ICONS:
         im = clean(Image.open(os.path.join(ROOT, 'icons', n + '.jpg')), n); c = crop_fit(im, 1.0, 0.04)
         one(c, 24).save(f'{OUT}/icon24_{n}.png'); four(c, 48, 48, 1).save(f'{OUT}/icon48_{n}.png'); four(c, 36, 36, 1).save(f'{OUT}/icon36_{n}.png'); four(c, 96, 96, 2).save(f'{OUT}/icon96_{n}.png')

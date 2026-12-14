@@ -255,26 +255,28 @@ local function draw_candle(X)
   head(X)
   local cd = X.candle
   K.center(0, W, 58, 'Candle', 32)
-  L.sprite('art_candle', 156, 104)
+  -- Josh's engraving: lit until a choice is made, then snuffed (the 1 bit candle when pictures fail)
+  local scene = cd.done and 'scene_candle_out' or 'scene_candle_lit'
+  if K.art_ok(scene) then K.pic(scene, 165, 100) else L.sprite('art_candle', 156, 144) end
   if cd.done then
     -- the page says the visit is over: the candle is out, and what you did by it
-    K.center(0, W, 212, 'The candle gutters out.', 25, true)
-    K.rich(30, 250, cd.what or '', 20, 420, 'center', 24)
-    K.center(0, W, 320, 'Nothing more to do here.', 18)
+    K.center(0, W, 290, 'The candle gutters out.', 25, true)
+    K.rich(30, 328, cd.what or '', 20, 420, 'center', 24)
+    K.center(0, W, 398, 'Nothing more to do here.', 18)
     K.button(90, 730, 300, 54, 'Continue', function() Run.leave(X) end, true)
     return
   end
-  K.rich(30, 212, 'A candle burns low in the gutter of the page. Rest, or Revise one card.', 18, 420, 'center', 21)
+  K.rich(30, 290, 'A candle burns low in the gutter of the page. Rest, or Revise one card.', 18, 420, 'center', 21)
   local heal = math.min(X.max - X.hp, X.max * 3 // 10)
-  if X.no_rest then row(268, 60, '*Rest:* the Black Candle will not let you heal.')
+  if X.no_rest then row(346, 60, '*Rest:* the Black Candle will not let you heal.')
   else
-    row(268, 60, '*Rest:* heal ' .. heal .. ' (30 percent of your maximum health).', 'Rest', function()
+    row(346, 60, '*Rest:* heal ' .. heal .. ' (30 percent of your maximum health).', 'Rest', function()
       local h = Run.rest(X)
       cd.what = 'You rested and healed ' .. h .. '.'
     end, true)
   end
   local n = #Run.revisable(X)
-  row(340, 60, '*Revise:* rewrite one card as its better version. ' .. n .. (n == 1 and ' card can' or ' cards can') .. ' be Revised.',
+  row(418, 60, '*Revise:* rewrite one card as its better version. ' .. n .. (n == 1 and ' card can' or ' cards can') .. ' be Revised.',
     n > 0 and 'Revise' or nil, function() S.rv = { kind = 'deck', mode = 'revise', page = 1 } end, true)
   K.button(90, 730, 300, 54, 'Leave', function() Run.leave(X) end)
 end
