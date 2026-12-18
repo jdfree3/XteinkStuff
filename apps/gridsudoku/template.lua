@@ -10,13 +10,16 @@ local PER = 160
 
 local TOP = 8
 local GX, GY, CELL = 15, 64 + TOP, 50          -- grid 450 x 450
-local PAD_Y, PAD_W, PAD_H, PAD_GAP = GY + 450 + 14, 46, 62, 4
+local PAD_Y, PAD_W, PAD_H, PAD_GAP = GY + 450 + 12, 46, 56, 4
 local PAD_X = (480 - (9 * PAD_W + 8 * PAD_GAP)) // 2
-local ACT_Y, ACT_H = PAD_Y + PAD_H + 12, 54
-local LV_Y, LV_H = ACT_Y + ACT_H + 12, 54
+local ACT_Y, ACT_H = PAD_Y + PAD_H + 10, 48
+local FLAG_Y, FLAG_H = ACT_Y + ACT_H + 8, 48
+local LV_Y, LV_H = FLAG_Y + FLAG_H + 8, 42
 
+-- S.flag = { cell, cells (board before the flagged move), ulen (undo depth before it) } or nil
+-- S.arm = true after the Flag button is pressed, until the next digit is placed
 local S = { lv = 'easy', idx = 1, givens = nil, cells = nil, sel = nil, check = true,
-            solved = 0, elapsed = 0, done = false }
+            solved = 0, elapsed = 0, done = false, flag = nil, arm = false }
 local UNDO = {}
 local HITS = {}
 local G
@@ -92,6 +95,13 @@ local function save_state()
     t[#t + 1] = 'solved=' .. S.solved
     t[#t + 1] = 'elapsed=' .. S.elapsed
     t[#t + 1] = 'done=' .. tostring(S.done)
+    if S.flag then
+      t[#t + 1] = 'flag=' .. S.flag.cell .. ':' .. S.flag.ulen .. ':' .. S.flag.cells
+    end
+    t[#t + 1] = 'arm=' .. tostring(S.arm)
+    local u = {}
+    for k, m in ipairs(UNDO) do u[k] = m[1] .. ':' .. m[2] end
+    t[#t + 1] = 'undo=' .. table.concat(u, ',')
     for _, lv in ipairs(LEVELS) do t[#t + 1] = 'next_' .. lv .. '=' .. (S['next_' .. lv] or 1) end
     ctx.storage:write('state.txt', table.concat(t, '\n'))
   end)
@@ -113,6 +123,8 @@ local function start_puzzle(lv, idx)
   S.sel = nil
   S.elapsed = 0
   S.done = false
+  S.flag = nil
+  S.arm = false
   UNDO = {}
   t_mark = now_s()
   msg = nil
@@ -141,12 +153,24 @@ local function set_cell(i, d)
   if S.givens:sub(i, i) ~= '0' then msg = 'Given digit'; return end
   local old = S.cells:sub(i, i)
   if old == d then return end
+  local before = S.cells
+  local ulen = #UNDO
   UNDO[#UNDO + 1] = { i, old }
-  if #UNDO > 300 then table.remove(UNDO, 1) end
+  if #UNDO > 300 then
+    table.remove(UNDO, 1)
+    if S.flag then S.flag.ulen = S.flag.ulen - 1 end
+    ulen = ulen - 1
+  end
   S.cells = S.cells:sub(1, i - 1) .. d .. S.cells:sub(i + 1)
   msg = nil
+  if S.arm and d ~= '0' and not S.flag then
+    S.flag = { cell = i, cells = before, ulen = ulen }
+    S.arm = false
+  end
   if is_solved(S.cells) then
     S.done = true
+    S.flag = nil
+    S.arm = false
     S.solved = S.solved + 1
   end
 end
@@ -157,6 +181,34 @@ local function undo()
   if not m then msg = 'Nothing to undo'; return end
   S.cells = S.cells:sub(1, m[1] - 1) .. m[2] .. S.cells:sub(m[1] + 1)
   S.sel = m[1]
+  -- undoing the flagged move itself removes the flag
+  if S.flag and #UNDO <= S.flag.ulen then S.flag = nil end
+end
+
+local function flag_button()
+  if S.done or S.flag then return end
+  S.arm = not S.arm
+  msg = nil
+end
+
+-- keep the guess: drop the flag, change nothing else
+local function flag_clear()
+  S.flag = nil
+  S.arm = false
+  msg = nil
+end
+
+-- the guess failed: restore the board to before the flagged move, drop every undo entry
+-- since then, select the flagged square
+local function flag_rewind()
+  local f = S.flag
+  if not f or S.done then return end
+  S.cells = f.cells
+  while #UNDO > f.ulen do table.remove(UNDO) end
+  S.sel = f.cell
+  S.flag = nil
+  S.arm = false
+  msg = nil
 end
 
 ------------------------------------------------------------------ drawing
@@ -222,9 +274,17 @@ local function draw_grid()
       elseif d ~= '0' and d == seld then
         frame(x + 6, y + 6, CELL - 12, CELL - 12, 2)
       end
+      if S.flag and S.flag.cell == i then   -- pennant flag, bottom left
+        bar(x + 7, y + CELL - 19, 2, 13)
+        G:polygon({ x + 9, y + CELL - 19, x + 20, y + CELL - 14, x + 9, y + CELL - 9 }, { fill = true })
+      end
       if d ~= '0' then
         ctext(x + CELL // 2, y + CELL // 2 - 1, d, 'large')
         if not given then bar(x + CELL // 2 - 6, y + CELL - 11, 12, 3) end   -- entered digit: bar below
+        -- inside a flagged test: second bar under digits entered after the flag
+        if S.flag and i ~= S.flag.cell and S.flag.cells:sub(i, i) ~= d then
+          bar(x + CELL // 2 - 6, y + CELL - 6, 12, 2)
+        end
         if bad[i] then
           for o = 0, 2 do
             G:line(x + CELL - 15 + o, y + 6, x + CELL - 6 + o, y + 15)
@@ -250,7 +310,7 @@ local function button(x, y, w, h, label, fn, n, inverted)
   if fn then hit(x, y, w, h, fn) end
 end
 
-function on_draw(c, gg)
+local function draw_all(c, gg)
   G = gg or rawget(_G, 'g')
   if not G then return end
   HITS = {}
@@ -287,6 +347,18 @@ function on_draw(c, gg)
   for k, a in ipairs(acts) do
     button(GX + (k - 1) * (aw + 6), ACT_Y, aw, ACT_H, a[1], a[2])
   end
+  -- flag row: Flag, or while a flag is set: Clear flag and Rewind
+  local fw = 480 - 2 * GX
+  if S.flag then
+    local hw = (fw - 6) // 2
+    button(GX, FLAG_Y, hw, FLAG_H, 'Clear flag', flag_clear)
+    button(GX + hw + 6, FLAG_Y, hw, FLAG_H, 'Rewind', flag_rewind)
+  elseif S.arm then
+    button(GX, FLAG_Y, fw, FLAG_H, 'Place a digit to flag it', flag_button)
+    frame(GX + 5, FLAG_Y + 5, fw - 10, FLAG_H - 10, 2)
+  else
+    button(GX, FLAG_Y, fw, FLAG_H, 'Flag', flag_button)
+  end
   -- difficulty tabs
   local lw = (480 - 2 * GX - 2 * 6) // 3
   for k, lv in ipairs(LEVELS) do
@@ -297,13 +369,34 @@ function on_draw(c, gg)
     if on then frame(GX + (k - 1) * (lw + 6) + 5, LV_Y + 5, lw - 10, LV_H - 10, 2) end
   end
   -- footer
-  local fy = LV_Y + LV_H + 22
+  local fy = LV_Y + LV_H + 17
   if S.done then
     ctext(240, fy, 'Solved in ' .. fmt_time(S.elapsed) .. '. Tap New.', 'medium')
   elseif msg then
     ctext(240, fy, msg, 'medium')
+  elseif S.flag then
+    ctext(240, fy, 'Testing a guess. Rewind undoes it.', 'small')
+  elseif S.arm then
+    ctext(240, fy, 'Next digit you place sets the flag.', 'small')
   else
     ctext(240, fy, 'Solved: ' .. S.solved, 'small')
+  end
+end
+
+local err_text = nil
+function on_draw(c, gg)
+  local ok, e = pcall(draw_all, c, gg)
+  if ok then
+    if err_text then   -- an input error: keep it on screen for a device photo
+      pcall(function() G:text_box(10, 740, 460, 56, 'Error: ' .. err_text, { font = font('small') }) end)
+    end
+  else
+    err_text = tostring(e)
+    pcall(function()
+      G = gg or rawget(_G, 'g')
+      G:clear(0)
+      G:text_box(10, 10, 460, 700, 'Error: ' .. err_text, { font = font('small') })
+    end)
   end
 end
 
@@ -337,7 +430,7 @@ local function move(dr, dc)
   S.sel = ci(r, c)
 end
 
-function on_input(_, ev)
+local function input_all(_, ev)
   if type(ev) ~= 'table' then return false end
   if ev.type == 'key' and ev.key == 'back' then
     local st = ev.phase or ev.state
@@ -354,6 +447,14 @@ function on_input(_, ev)
     return true
   end
   save_state()
+  pcall(function() ctx:invalidate() end)
+  return true
+end
+
+function on_input(c, ev)
+  local ok, r = pcall(input_all, c, ev)
+  if ok then return r end
+  err_text = tostring(r)
   pcall(function() ctx:invalidate() end)
   return true
 end
@@ -380,6 +481,17 @@ function on_load(c)
     S.solved = math.tointeger(tonumber(t.solved)) or 0
     S.elapsed = tonumber(t.elapsed) or 0
     S.done = t.done == 'true'
+    UNDO = {}
+    for i, d in (t.undo or ''):gmatch('(%d+):(%d)') do
+      UNDO[#UNDO + 1] = { math.tointeger(tonumber(i)), d }
+    end
+    S.flag = nil
+    local fc, fu, fb = (t.flag or ''):match('^(%d+):(%d+):(%d+)$')
+    if fc and #fb == 81 and not S.done then
+      S.flag = { cell = math.tointeger(tonumber(fc)), ulen = math.tointeger(tonumber(fu)), cells = fb }
+      if S.flag.ulen > #UNDO then S.flag = nil end
+    end
+    S.arm = t.arm == 'true' and not S.flag and not S.done
     t_mark = now_s()
   else
     new_puzzle('easy')
@@ -389,4 +501,10 @@ end
 function on_leave()
   tick()
   save_state()
+end
+
+if rawget(_G, '__TEST') then
+  __TEST.api = { S = S, UNDO = function() return UNDO end, set_cell = set_cell, undo = undo,
+                 flag_button = flag_button, flag_clear = flag_clear, flag_rewind = flag_rewind,
+                 new_puzzle = new_puzzle, save_state = save_state, err = function() return err_text end }
 end
