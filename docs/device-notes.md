@@ -68,6 +68,8 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   BMP** decodes fast (about 31 ms, used by an offline map app). PNG decode is slow (about 0.2 s).
 * Rim Runner (0.14, Dec 2026) builds 8 bit paletted BMPs in Lua (black, grey 124, white) and the
   three tone portraits showed on the device. It falls back to 1 bit BMP, then to vector drawing.
+* A plain grey baseline JPEG (432x116, no dithering in advance) is dithered by the firmware and looks
+  good on the panel, a little darker than on a PC (Godfrey Gazette 0.4.0, Dec 21, 2026).
 * **At most 8 decoded images alive at once.** Release ones you no longer draw, but **never
   release an image before the frame that draws it has finished**: release at the start of the
   next frame or in a sweep at the end of `on_draw` for images not drawn this frame.

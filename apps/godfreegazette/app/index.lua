@@ -16,9 +16,11 @@ local TOP = 8                                -- blank pixels above every screen
 local MX = 24
 local BASE = 'https://raw.githubusercontent.com/jdfree3/x4-daily-paper/main/'
 local UA = 'GodfreeGazette/0.1'
+local VERSION = '0.5.0'
 local LH = { small = 20, medium = 24, large = 30 }
 local BODY_STEP = 28                       -- medium body text: 24 px line plus 4 px of leading
 local BODY_BOTTOM = H - 70                 -- the reading area ends here (progress bar below)
+local CAP_W = 58                           -- the boxed first letter of a story: 48 px and a gap
 local EXTRA_LINES = 1                      -- the last page keeps one line for the source note; its buttons sit in the bottom strip
 local FULL_EVERY = 6                       -- full e-ink refresh every N page turns
 
@@ -42,6 +44,9 @@ local S = {
   hits = {},
   turns = 0,
   want = nil,           -- key of the article being waited for
+  imgs = {},            -- decoded photos by cache name: { img, frame last drawn }
+  pic_bad = {},         -- photos that could not be fetched or decoded (tried again on Refresh)
+  frame = 0,
   failed = nil,
 }
 
@@ -233,7 +238,7 @@ local function clean_cache()
   for _, n in pairs(names) do
     local name = type(n) == 'table' and (n.name or n[1]) or n
     if type(name) == 'string' then
-      local k = name:match('^idx_(%d+_%d+_%d+)%.json$') or name:match('^art_(%d+_%d+_%d+)_')
+      local k = name:match('^idx_(%d+_%d+_%d+)%.json$') or name:match('^art_(%d+_%d+_%d+)_') or name:match('^pic_(%d+_%d+_%d+)_')
       if k and not keep[k] then pcall(function() ctx.storage:remove(name) end) end
     end
   end
@@ -267,7 +272,7 @@ pump = function()
           pcall(job.done, nil, code and ('HTTP ' .. code) or 'no answer')
         end
         pump()
-        refresh()
+        if not job.quiet then refresh() end             -- photos redraw only when they are on screen
       end)
   end)
   if not ok then
@@ -309,6 +314,125 @@ local function fetch_mast()
   end, false)
 end
 
+------------------------------------------------------------------ headline capitals
+
+local SMALL_WORDS = { a=1, an=1, the=1, ['and']=1, but=1, ['or']=1, ['for']=1, nor=1, on=1, at=1, to=1, by=1, of=1,
+  ['in']=1, up=1, as=1, vs=1, via=1, per=1, off=1, out=1, so=1, yet=1, from=1, with=1, into=1, over=1 }
+-- headline style capitalisation: small words stay lower case, except first, last and after a colon
+local function title_case(str)
+  local words = {}
+  for w in tostring(str):gmatch('%S+') do words[#words + 1] = w end
+  for i, w in ipairs(words) do
+    local core = w:gsub('^[%p]+', ''):gsub('[%p]+$', ''):lower()
+    local prev = words[i - 1]
+    local force = i == 1 or i == #words or (prev and prev:sub(-1) == ':')
+    if w:find('%u', 2) or w:find('%d') then
+      -- keep names like OpenAI, iPhone, X4 or $1,000 as written
+    elseif SMALL_WORDS[core] and not force then
+      words[i] = w:lower()
+    else
+      words[i] = w:gsub('^([%p]*)(%l)', function(pre, c) return pre .. c:upper() end)
+        :gsub('%-(%l)', function(c) return '-' .. c:upper() end)
+    end
+  end
+  return table.concat(words, ' ')
+end
+
+------------------------------------------------------------------ photos
+
+-- index.json carries picture = { file, w, h, credit } on stories and sections that have a photo. The
+-- files are plain grey JPEGs at the size they are drawn; the firmware dithers them.
+
+local layout_article                                    -- defined below
+
+local function pic_name(date, file)
+  return 'pic_' .. key_of(date) .. '_' .. (tostring(file):gsub('^p/', ''):gsub('[^%w%.]', '_'))
+end
+-- the photo entry when it is usable, else nil
+local function pic_of(t)
+  local p = t and t.picture
+  if type(p) ~= 'table' or type(p.file) ~= 'string' or not S.date then return nil end
+  if not tonumber(p.w) or not tonumber(p.h) or p.w > W or p.h > 300 then return nil end
+  local okc, caps = pcall(function() return ctx.capabilities end)
+  if okc and type(caps) == 'table' and caps.image_decode == false then return nil end
+  if S.pic_bad[pic_name(S.date, p.file)] then return nil end
+  return p
+end
+
+local function pic_failed(name)
+  S.pic_bad[name] = true
+  if S.screen == 'read' and S.cur and S.L and S.L.pic_name == name then
+    S.L = layout_article(S.cur)                         -- the text moves up into the empty space
+    S.pg = math.min(S.pg, #S.L.pages)
+  end
+end
+
+local function queue_pic(date, file, first)
+  local name = pic_name(date, file)
+  if net.inflight and net.inflight.pic == name then return end
+  for i, job in ipairs(net.queue) do
+    if job.pic == name then
+      if first and i > 1 then table.insert(net.queue, 1, table.remove(net.queue, i)) end
+      return
+    end
+  end
+  local job = { url = BASE .. 'editions/archive/' .. date .. '/' .. file, timeout = 30000, pic = name, quiet = true }
+  job.done = function(body)
+    if body and body:sub(1, 2) == '\255\216' then swrite(name, body) end
+    if not sread(name) then pic_failed(name) end
+    if S.pic_shown == name then refresh() end
+  end
+  if first then table.insert(net.queue, 1, job) else net.queue[#net.queue + 1] = job end
+  pump()
+end
+
+-- section banners first, then the story photos, behind everything already waiting
+local function prefetch_pics()
+  local date = S.date
+  if not S.idx or not date then return end
+  local function add(t)
+    local p = pic_of(t)
+    if p and not sread(pic_name(date, p.file)) then queue_pic(date, p.file, false) end
+  end
+  for _, sec in ipairs(S.idx.sections or {}) do add(sec) end
+  for _, sec in ipairs(S.idx.sections or {}) do
+    for _, a in ipairs(sec.articles or {}) do add(a) end
+  end
+end
+
+-- draws the photo in its frame; until it has arrived the frame stands empty and the photo is fetched first
+local function draw_pic(g, p, y)
+  local x, name = fl((W - p.w) / 2), pic_name(S.date, p.file)
+  S.pic_shown = name
+  local e = S.imgs[name]
+  if not e then
+    local bytes = sread(name)
+    if bytes then
+      local ok, img = pcall(function() return ctx.image:decode(bytes) end)
+      if ok and (type(img) == 'table' or type(img) == 'userdata') then
+        e = { img = img }; S.imgs[name] = e
+      else
+        pcall(function() ctx.storage:remove(name) end)
+        pic_failed(name); refresh()
+      end
+    else
+      queue_pic(S.date, p.file, true)
+    end
+  end
+  if e then e.frame = S.frame; g:image(e.img, x, y, { w = p.w, h = p.h }) end
+  g:rect(x, y, p.w, p.h, { line_width = 1 })
+end
+
+-- only photos drawn in the last frame stay decoded (the host allows 8 images at once)
+local function sweep_pics(all)
+  for name, e in pairs(S.imgs) do
+    if all or e.frame ~= S.frame then
+      S.imgs[name] = nil
+      pcall(function() e.img:release() end)
+    end
+  end
+end
+
 ------------------------------------------------------------------ data flow
 
 local function find_entry(date)
@@ -339,21 +463,24 @@ local function prefetch()
       if S.pf and S.pf.done >= S.pf.total then S.pf = nil; S.status = nil end
     end, false)
   end
+  prefetch_pics()
 end
 
 local function open_edition(date, force)
   S.date, S.idx = date, nil
+  S.pic_bad = {}
   S.sec = 1
   local cached = (not force) and sread(f_idx(date)) or nil
   local idx = cached and decode(cached) or nil
   if idx and idx.sections then
-    S.idx = idx; prefetch(); refresh(true)
+    S.idx = idx; refresh(true)
     -- the cached copy is shown at once; quietly re-check it so edits to the edition reach the device
     get(BASE .. 'editions/archive/' .. date .. '/index.json', function(body)
       if S.date ~= date or not body or body == cached then return end
       local t = decode(body)
-      if t and t.sections then S.idx = t; swrite(f_idx(date), body); refresh(true) end
+      if t and t.sections then S.idx = t; swrite(f_idx(date), body); prefetch_pics(); refresh(true) end
     end, false)
+    prefetch()                                          -- after the check, so new photos are known early
     return
   end
   S.status = 'Loading edition...'
@@ -396,7 +523,7 @@ local function fetch_archive(force)
 end
 
 local function do_refresh()
-  S.failed = nil
+  S.failed, S.pic_bad = nil, {}
   fetch_archive(true)
   refresh()
 end
@@ -409,7 +536,8 @@ local function go(screen, nofull)
   refresh(not nofull)
 end
 
-local function layout_article(a)
+-- defined as a local above
+layout_article = function(a)
   local lines, source = {}, nil
   local parts = {}
   for _, p in ipairs(a.pages or {}) do
@@ -422,10 +550,23 @@ local function layout_article(a)
   end
   local body = table.concat(parts, ' ')
   lines = wrap(body, 'medium', W - 2 * MX)
-  local head = wrap(a.headline or '', 'large', W - 2 * MX, 4)
+  -- a boxed first letter two lines tall, when the story is long enough to flow around it
+  local cap = body:match('^%u')
+  if cap and #lines >= 4 and not body:find('\n') then
+    local rest = body:sub(2)
+    local side = wrap(rest, 'medium', W - 2 * MX - CAP_W)
+    lines = { side[1], side[2] }
+    for _, ln in ipairs(wrap(table.concat(side, ' ', 3), 'medium', W - 2 * MX)) do lines[#lines + 1] = ln end
+  else
+    cap = nil
+  end
+  local head = wrap(title_case(a.headline or ''), 'large', W - 2 * MX - 1, 4)
   local metatext = tostring(a.source or '') .. (a.published and (' - ' .. a.published) or '')
   local meta = wrap(metatext, 'small', W - 2 * MX, 2)
   local y0 = 64 + #head * LH.large + 8 + #meta * LH.small + 24
+  local pic = pic_of(art_meta(S.sec, S.art))
+  local pic_y = y0 - 6
+  if pic then y0 = pic_y + pic.h + 4 + LH.small + 8 end
   local cap1 = fl((BODY_BOTTOM - y0) / BODY_STEP)
   local capn = fl((BODY_BOTTOM - 70) / BODY_STEP)
   local pages, i = {}, 1
@@ -445,7 +586,8 @@ local function layout_article(a)
     pages[#pages + 1] = { from = keep_to + 1, to = last.to }
     last.to = keep_to
   end
-  return { lines = lines, pages = pages, head = head, meta = meta, source = source, y0 = y0 }
+  return { lines = lines, pages = pages, head = head, meta = meta, source = source, y0 = y0, cap = cap,
+           pic = pic, pic_y = pic_y, pic_name = pic and pic_name(S.date, pic.file) or nil }
 end
 
 local function show_article(a)
@@ -524,6 +666,9 @@ local function button(g, x, y, w, h, label, name, fn)
   if fn then hit(x, y, w, h, fn) end
 end
 
+-- bold type: the host has one weight, so headings are struck twice, one pixel apart
+local function bold(g, x, y, str, name) text(g, x, y, str, name); text(g, x + 1, y, str, name) end
+
 local function topbar(g, label, right, fn)
   hit(0, 0, 240, 56, fn)
   g:polyline({ MX + 8, 18, MX, 28, MX + 8, 38 })
@@ -555,78 +700,139 @@ local function draw_home(g)
   if mast then
     local mh = tonumber(mast.height) or 89
     g:image(mast, fl((W - (tonumber(mast.width) or 432)) / 2), 8)
-    y = 8 + mh + 8
+    y = 8 + mh + 4
   else
     local title = 'Godfrey Gazette'
     text(g, fl((W - tw('large', title)) / 2), 12, title, 'large')
     y = 52
   end
-  do  -- dateline, centered
-    local dl = idx and (pretty_short(idx.date, idx.weekday) .. '   |   ' .. stories(story_count(idx)))
-      or (S.date and pretty_short(S.date) or 'Loading...')
-    text(g, fl((W - tw('small', dl)) / 2), y + 2, dl, 'small')
+  rule(g, y, MX, W - MX, 3); y = y + 3
+  do  -- dateline row: the date on the left, the story count on the right
+    local dl = idx and pretty_short(idx.date, idx.weekday) or (S.date and pretty_short(S.date) or 'Loading...')
+    text(g, MX, y + 4, dl, 'small')
+    if idx then
+      local c = stories(story_count(idx))
+      text(g, W - MX - tw('small', c), y + 4, c, 'small')
+    end
+    y = y + 28
   end
+  rule(g, y, MX, W - MX, 1); y = y + 1
   local st = S.status
   if not st and S.pf and S.pf.total > 0 then st = 'Saving stories ' .. S.pf.done .. '/' .. S.pf.total end
   if st and idx then   -- a short status line under the dateline, only while there is one
     local l = wrap(st, 'small', W - 2 * MX, 1)[1] or ''
-    text(g, fl((W - tw('small', l)) / 2), y + 2 + LH.small, l, 'small')
-    y = y + LH.small
+    text(g, fl((W - tw('small', l)) / 2), y + 2, l, 'small')
+    y = y + LH.small + 4
   end
-  y = y + 32
-  rule(g, y, MX, W - MX, 2); rule(g, y + 5, MX, W - MX, 1)
-  y = y + 16
+  y = y + 8
+
   if not idx then
     local msg = S.status or 'Loading the edition...'
     for _, ln in ipairs(wrap(msg, 'medium', W - 2 * MX, 6)) do text(g, MX, y, ln, 'medium'); y = y + 28 end
   else
     local secs = idx.sections or {}
-    local briefs = #secs > 0
-    for _, sec in ipairs(secs) do if not (sec.brief and sec.brief ~= '') then briefs = false end end
-    if not briefs then   -- older editions: one summary paragraph, then plain rows
-      local lines = wrap(idx.briefing or 'No summary for this edition.', 'small', W - 2 * MX, 14)
-      for _, ln in ipairs(lines) do text(g, MX, y, ln, 'small'); y = y + LH.small end
-      y = y + 14
+    local s1 = secs[1]
+    local a1 = s1 and s1.articles and s1.articles[1]
+    local pic = pic_of(s1)                            -- the first section's banner is the lead story's photo
+    local ih = pic and pic.h or 0
+    local GRID_END = H - 74                           -- the grid may use space down to here
+    local cells = {}
+    for i = 1, #secs do cells[#cells + 1] = { sec = secs[i], i = i } end   -- every section, the first one included
+    local rows = math.ceil(#cells / 2)
+    local head_txt = a1 and title_case(a1.headline or '') or 'Today in brief'
+    local deck_txt = a1 and trim(a1.summary or '') or first_sentences(idx.briefing or '', 3)
+
+    -- pick the richest lead that still leaves the grid rows tall enough (plan = headline lines, deck lines, photo shown)
+    local nh = #wrap(head_txt, 'large', W - 2 * MX, 3)          -- headline lines it really needs (at most 3)
+    local plans = { { nh, 2, true }, { nh, 1, true }, { nh, 0, true }, { math.min(nh, 2), 0, false } }
+    local hl, deck, show_img, lead_h, rh
+    for _, p in ipairs(plans) do
+      hl = wrap(head_txt, 'large', W - 2 * MX, p[1])
+      deck = (p[2] > 0 and deck_txt ~= '') and wrap(deck_txt, 'small', W - 2 * MX, p[2]) or {}
+      show_img = p[3] and pic ~= nil
+      lead_h = 22 + #hl * LH.large + 4 + (#deck > 0 and (#deck * LH.small + 6) or 0)
+        + (show_img and (ih + 6) or 0) + 26
+      rh = fl((GRID_END - y - lead_h) / rows)
+      if rh >= 96 then break end
     end
-    local room = (H - 64) - y
-    local rh = math.max(52, math.min(briefs and 150 or 64, fl(room / math.max(1, #secs))))
-    -- biggest type that fits: (name font, summary font). Each row is as tall as its text needs and
-    -- the spare height is shared out, so a long summary does not force every row to be tall.
-    local TW = W - 2 * MX - 56                         -- text column, clear of the number and chevron
-    local plan = { 'medium', 'small' }
-    local plans = { { 'large', 'medium' }, { 'medium', 'medium' }, { 'medium', 'small' } }
-    local BL = #secs > 4 and 2 or 8                    -- six sections: at most two brief lines each, so all rows fit
-    local function need_of(sec, pl)
-      return 6 + LH[pl[1]] + 2 + #wrap(sec.brief, pl[2], TW, BL) * LH[pl[2]] + 8
+    rh = math.max(60, rh)
+
+    -- kicker: the section on the left, the source on the right
+    if s1 then
+      bold(g, MX, y, string.upper(s1.name or ''), 'small')
+      local src = a1 and tostring(a1.source or '') or ''
+      while #src > 1 and tw('small', src) > 200 do src = src:sub(1, -2) end
+      if src ~= '' then text(g, W - MX - tw('small', src), y, src, 'small') end
     end
-    local heights = {}
-    if briefs then
-      for _, pl in ipairs(plans) do
-        local total = 0
-        for _, sec in ipairs(secs) do total = total + need_of(sec, pl) + 6 end
-        if total <= room + 6 then plan = pl; break end
+    local top_lead = y
+    y = y + 22
+    for _, ln in ipairs(hl) do
+      bold(g, fl((W - tw('large', ln)) / 2), y, ln, 'large'); y = y + LH.large
+    end
+    y = y + 4
+    for _, ln in ipairs(deck) do
+      text(g, fl((W - tw('small', ln)) / 2), y, ln, 'small'); y = y + LH.small
+    end
+    if #deck > 0 then y = y + 6 end
+    if show_img then
+      draw_pic(g, pic, y)
+      y = y + ih + 6
+    end
+    if a1 then hit(0, top_lead, W, y - top_lead, function() load_article(1, 1) end) end
+    -- credit on the left, a link to the whole section on the right
+    local credit = show_img and tostring(pic.credit or '') or ''
+    local more = s1 and ('More in ' .. (s1.name or '') .. ' >') or ''
+    if tw('small', credit) + tw('small', more) + 16 > W - 2 * MX then more = 'More >' end
+    if credit ~= '' then text(g, MX, y, credit, 'small') end
+    if more ~= '' then
+      text(g, W - MX - tw('small', more), y, more, 'small')
+      hit(W - MX - tw('small', more) - 12, y - 6, tw('small', more) + 24, 32, function() S.sec = 1; go('section') end)
+    end
+    y = y + 26
+
+    -- every section as a cell in a two column grid
+    local colw = fl((W - 2 * MX) / 2)
+    local maxl = math.max(1, fl((rh - 6 - 22 - 4) / LH.small))
+    for r = 1, rows do
+      local top = y + (r - 1) * rh
+      rule(g, top, MX, W - MX, 1)
+      for c = 1, 2 do
+        local cell = cells[(r - 1) * 2 + c]
+        if cell then
+          local x = MX + (c - 1) * colw
+          local tx = x + (c == 2 and 12 or 0)
+          local cwid = colw - 12
+          if c == 2 then g:line(x, top + 1, x, top + rh - 1) end
+          do
+            local sec = cell.sec
+            local lbl = string.upper(sec.name or '')
+            while #lbl > 1 and tw('small', lbl) + 1 > cwid do lbl = lbl:sub(1, -2) end
+            bold(g, tx, top + 6, lbl, 'small')
+            local ly = top + 6 + 22
+            local left = maxl
+            -- headlines, as many as fit; the lead story already has the front page, so section 1 starts at story 2
+            for ai = (cell.i == 1 and 2 or 1), #(sec.articles or {}) do
+              if left < 1 then break end
+              local hl = wrap(sec.articles[ai].headline or '', 'small', cwid, math.min(3, left))
+              if #hl == 0 then break end
+              if ai > (cell.i == 1 and 2 or 1) then ly = ly + 4 end
+              for _, ln in ipairs(hl) do text(g, tx, ly, ln, 'small'); ly = ly + LH.small end
+              left = left - #hl
+            end
+            if ly == top + 6 + 22 then   -- no stories listed: show the short brief instead
+              for _, ln in ipairs(wrap(sec.brief or '', 'small', cwid, maxl)) do text(g, tx, ly, ln, 'small'); ly = ly + LH.small end
+            end
+            local si = cell.i
+            hit(x, top, colw, rh, function() S.sec = si; go('section') end)
+          end
+        end
       end
-      local total = 0
-      for i, sec in ipairs(secs) do heights[i] = need_of(sec, plan); total = total + heights[i] + 6 end
-      local extra = math.min(18, math.max(0, fl((room + 6 - total) / math.max(1, #secs))))
-      for i = 1, #secs do heights[i] = heights[i] + extra end
     end
-    for i, sec in ipairs(secs) do
-      local bh = briefs and heights[i] or (rh - 6)
-      g:rect(MX - 8, y, W - 2 * MX + 16, bh, { line_width = 2 })
-      text(g, MX + 4, y + 6, sec.name, briefs and plan[1] or 'medium')
-      if briefs then
-        local by = y + 6 + LH[plan[1]] + 2
-        for _, ln in ipairs(wrap(sec.brief, plan[2], TW, BL)) do text(g, MX + 4, by, ln, plan[2]); by = by + LH[plan[2]] end
-        local n = tostring(#(sec.articles or {}))        -- the story count, a number beside the arrow
-        text(g, W - MX - 28 - tw('large', n), y + fl((bh - LH.large) / 2), n, 'large')
-      else
-        text(g, MX + 4, y + 6 + LH.medium, stories(#(sec.articles or {})), 'small')
-      end
-      chevron_right(g, W - MX - 6, y + fl(bh / 2))
-      hit(MX - 8, y, W - 2 * MX + 16, bh, function() S.sec = i; go('section') end)
-      y = y + bh + 6
-    end
+  end
+  -- the build number, bottom right, so a photo of the screen shows which version is installed
+  do
+    local v = 'v' .. VERSION
+    text(g, W - MX - tw('small', v), H - 74 + 2, v, 'small')
   end
   -- footer: the edition (tap to change it) on the left, Refresh on the right
   rule(g, H - 52, MX, W - MX, 1)
@@ -646,15 +852,35 @@ local function draw_section(g)
   if not sec then go('home'); return end
   local nsec = #idx.sections
   topbar(g, 'Front page', 'Section ' .. S.sec .. ' of ' .. nsec, function() go('home') end)
-  text(g, MX, 62, sec.name, 'large')
+  bold(g, MX, 62, sec.name, 'large')
   local cnt = stories(#sec.articles)
   text(g, W - MX - tw('small', cnt), 70, cnt, 'small')
   rule(g, 100, MX, W - MX, 2); rule(g, 105, MX, W - MX, 1)
   local LIST_TOP, LIST_BOTTOM = 116, H - 40
+  local pic = pic_of(sec)
+  if pic then
+    draw_pic(g, pic, LIST_TOP)
+    text(g, MX, LIST_TOP + pic.h + 3, tostring(pic.credit or ''), 'small')
+    LIST_TOP = LIST_TOP + pic.h + 3 + LH.small + 5
+    rule(g, LIST_TOP, MX, W - MX, 1)
+    LIST_TOP = LIST_TOP + 8
+  end
   local items = {}
   for i, a in ipairs(sec.articles) do
     local hl = wrap(a.headline or '', 'medium', W - 2 * MX, 3)
     items[i] = { hl = hl, h = #hl * LH.medium + 6 + LH.small + 20 }
+  end
+  -- a little tight for one screen: take up to 8 px out of each story's spacing
+  local pad = 20
+  do
+    local used = 0
+    for _, it in ipairs(items) do used = used + it.h end
+    local over = used - (LIST_BOTTOM - LIST_TOP)
+    if #items > 0 and over > 0 and over <= 8 * #items then
+      local cut = math.ceil(over / #items)
+      pad = pad - cut
+      for _, it in ipairs(items) do it.h = it.h - cut end
+    end
   end
   local pages = paginate(items, LIST_BOTTOM - LIST_TOP)
   if S.lpage > #pages then S.lpage = #pages end
@@ -675,9 +901,9 @@ local function draw_section(g)
     local src = tostring(a.source or '')
     while #src > 1 and tw('small', src) > W - 2 * MX do src = src:sub(1, -2) end
     text(g, MX, y, src, 'small')
-    y = y + LH.small + 10 + fl(extra / 2)
+    y = y + LH.small + fl(pad / 2) + fl(extra / 2)
     rule(g, y, MX, W - MX, 1)
-    y = y + 10 + fl((extra + 1) / 2)
+    y = y + (pad - fl(pad / 2)) + fl((extra + 1) / 2)
     hit(0, top, W, y - top, function() load_article(S.sec, i) end)
   end
   local nxt = idx.sections[S.sec + 1]
@@ -710,16 +936,24 @@ local function draw_read(g)
   local y
   if S.pg == 1 then
     y = 64
-    for _, ln in ipairs(L.head) do text(g, MX, y, ln, 'large'); y = y + LH.large end
+    for _, ln in ipairs(L.head) do bold(g, MX, y, ln, 'large'); y = y + LH.large end
     y = y + 8
     for _, ln in ipairs(L.meta) do text(g, MX, y, ln, 'small'); y = y + LH.small end
     y = y + 6
     rule(g, y, MX, W - MX, 2)
+    if L.pic then
+      draw_pic(g, L.pic, L.pic_y)
+      text(g, MX, L.pic_y + L.pic.h + 4, tostring(L.pic.credit or ''), 'small')
+    end
     y = L.y0
+    if L.cap then
+      g:rect(MX, y + 2, 48, 48, { line_width = 2 })
+      bold(g, MX + fl((48 - tw('large', L.cap)) / 2), y + 2 + 9, L.cap, 'large')
+    end
   else
     y = 70
   end
-  for i = P.from, P.to do text(g, MX, y, L.lines[i], 'medium'); y = y + BODY_STEP end
+  for i = P.from, P.to do text(g, MX + ((L.cap and i <= 2) and CAP_W or 0), y, L.lines[i], 'medium'); y = y + BODY_STEP end
   local n = #L.pages
   if S.pg == n then
     if L.source then text(g, MX, y + 4, wrap(L.source, 'small', W - 2 * MX, 2)[1], 'small') end
@@ -881,6 +1115,7 @@ end
 
 function on_draw(_, g)
   S.hits = {}
+  S.frame, S.pic_shown = S.frame + 1, nil
   g:clear(0)                                          -- own the whole frame, white
   g = shifted(g)
   local sc = S.screen
@@ -891,6 +1126,7 @@ function on_draw(_, g)
   elseif sc == 'editions' then draw_editions(g)
   elseif sc == 'summary' then draw_summary(g)
   else draw_home(g) end
+  sweep_pics(false)
 end
 
 -- API 2.x sends pointer events (down / move / hold / up, the gesture on up); older hosts sent one
@@ -955,7 +1191,11 @@ function on_input(_, ev)
     local k = ev.key
     if S.screen == 'read' then
       if k == 'down' or k == 'right' then turn(1) elseif k == 'up' or k == 'left' then turn(-1) end
-    elseif S.screen == 'section' or S.screen == 'editions' then
+    elseif S.screen == 'section' then   -- side buttons move between sections (swipe up and down still page the list)
+      local n = S.idx and #S.idx.sections or 0
+      if k == 'down' and S.sec < n then S.sec = S.sec + 1; S.lpage = 1; refresh(true)
+      elseif k == 'up' and S.sec > 1 then S.sec = S.sec - 1; S.lpage = 1; refresh(true) end
+    elseif S.screen == 'editions' then
       if k == 'down' then list_turn(1, S.list_pages or 1) elseif k == 'up' then list_turn(-1, S.list_pages or 1) end
     end
     return true
@@ -984,6 +1224,7 @@ end
 
 function on_leave()
   if S.mast then pcall(function() S.mast:release() end); S.mast = nil; S.mast_tried = false end
+  sweep_pics(true)
   pcall(function() ctx.net:keep_wifi(1) end)
 end
 
