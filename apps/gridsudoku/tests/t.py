@@ -21,7 +21,12 @@ def empties():
 def go(i): tap_cell(i // 9, i % 9)
 
 # 1. flag then rewind
-h.draw(); start = cells()
+h.draw()
+assert A.S.screen == 'menu', 'should launch on the menu'
+h.draw(); h.render('/tmp/menu.png')
+h.tap(240, 170); h.draw()          # Resume
+assert A.S.screen == 'game'
+start = cells()
 e = empties()
 go(e[0]); tap_digit(1); go(e[1]); tap_digit(2)           # two normal moves
 before = cells(); n0 = ulen()
@@ -29,7 +34,7 @@ tap_flag_row(); h.draw()                                  # arm
 assert A.S.arm
 go(e[2]); tap_digit(3)                                    # flagged move
 assert A.S.flag and A.S.flag.cell == e[2] + 1 and not A.S.arm
-go(e[3]); tap_digit(4); go(e[4]); tap_digit(5); go(e[3]); h.tap(130, ACTY + 24)  # erase one (a move too)
+go(e[3]); tap_digit(4); go(e[4]); tap_digit(5); go(e[3]); h.tap(240, ACTY + 24)  # erase one (a move too)
 assert cells() != before
 h.draw(); h.render('/tmp/flag_active.png')
 tap_flag_row(1); h.draw()                                  # Rewind
@@ -43,7 +48,7 @@ tap_flag_row(0); h.draw()
 assert cells() == mid and ulen() == u and not A.S.flag
 # 3. undo back through the flagged move clears the flag
 tap_flag_row(); go(e[5]); tap_digit(6); assert A.S.flag
-h.tap(75, ACTY + 24); h.draw()                             # undo
+h.tap(88, ACTY + 24); h.draw()                             # undo
 assert not A.S.flag
 # 4. arm then cancel
 tap_flag_row(); assert A.S.arm; tap_flag_row(); assert not A.S.arm
@@ -54,6 +59,30 @@ L.execute("S_ = nil"); A.S.flag = None; A.S.cells = start
 lua('on_load')(h.G.ctx)
 assert A.S.flag and (cells(), str(A.S.flag.cells), A.S.flag.ulen, ulen()) == snap, 'roundtrip'
 h.draw(); tap_flag_row(1); assert cells() == snap[1]
+# 5b. menu: Menu button, back key, replace guard, version, conflict toggle
+h.draw(); h.tap(392, ACTY + 24); h.draw()
+assert A.S.screen == 'menu'
+h.render('/tmp/menu_inprogress.png')
+ops = h.draw()
+assert any(o[0] == 'text' and 'v0.3.0' in str(o) for o in ops), 'version missing from menu'
+before_idx = (str(A.S.lv), int(A.S.idx))
+h.tap(240, 290); h.draw()                                  # Easy, unfinished: needs a second tap
+assert A.S.screen == 'menu' and (str(A.S.lv), int(A.S.idx)) == before_idx
+h.render('/tmp/menu_confirm.png')
+h.tap(240, 290); h.draw()                                  # second tap starts it
+assert A.S.screen == 'game' and (str(A.S.lv), int(A.S.idx)) != before_idx
+h.back(); h.draw()                                         # back from board opens menu
+assert A.S.screen == 'menu'
+chk = bool(A.S.check); h.tap(240, 568); h.draw(); assert bool(A.S.check) != chk; h.tap(240, 568); h.draw()
+h.tap(240, 170); h.draw(); assert A.S.screen == 'game'
+# no New, difficulty or check buttons on the board
+ops = h.draw(); h.render('/tmp/board.png')
+txt = ' '.join(str(o) for o in ops if o[0] == 'text')
+for bad in ('New', 'Medium', 'Hard', 'Check'):
+    assert bad not in txt.replace('Menu', ''), bad
+# fresh puzzle: no second tap needed
+h.tap(392, ACTY + 24); h.draw(); h.tap(240, 368); h.draw()
+assert A.S.screen == 'game' and str(A.S.lv) == 'medium'
 # 6. draw budget and fuzz
 random.seed(7); worst = 0
 for step in range(6000):

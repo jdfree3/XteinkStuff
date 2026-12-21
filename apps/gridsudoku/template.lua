@@ -14,12 +14,16 @@ local PAD_Y, PAD_W, PAD_H, PAD_GAP = GY + 450 + 12, 46, 56, 4
 local PAD_X = (480 - (9 * PAD_W + 8 * PAD_GAP)) // 2
 local ACT_Y, ACT_H = PAD_Y + PAD_H + 10, 48
 local FLAG_Y, FLAG_H = ACT_Y + ACT_H + 8, 48
-local LV_Y, LV_H = FLAG_Y + FLAG_H + 8, 42
+local VERSION = '@VERSION@'
+
+-- S.screen = 'menu' (main menu, shown on launch) or 'game' (the board)
+-- MENU_CONF = difficulty waiting for a second tap to replace an unfinished puzzle
 
 -- S.flag = { cell, cells (board before the flagged move), ulen (undo depth before it) } or nil
 -- S.arm = true after the Flag button is pressed, until the next digit is placed
 local S = { lv = 'easy', idx = 1, givens = nil, cells = nil, sel = nil, check = true,
-            solved = 0, elapsed = 0, done = false, flag = nil, arm = false }
+            solved = 0, elapsed = 0, done = false, flag = nil, arm = false, screen = 'menu' }
+local MENU_CONF = nil
 local UNDO = {}
 local HITS = {}
 local G
@@ -310,12 +314,52 @@ local function button(x, y, w, h, label, fn, n, inverted)
   if fn then hit(x, y, w, h, fn) end
 end
 
+local function draw_menu()
+  local w = 400
+  local x = (480 - w) // 2
+  ctext(240, 70, 'Sudoku', 'large')
+  local info = LABEL[S.lv] .. '  #' .. S.idx .. '  ' .. fmt_time(S.elapsed)
+  if S.done then info = info .. '  solved' end
+  ctext(240, 112, info, 'small')
+  button(x, 138, w, 64, S.done and 'Show solved board' or 'Resume', function()
+    MENU_CONF = nil
+    S.screen = 'game'
+    t_mark = now_s()
+  end, 'large')
+  ctext(240, 238, 'Start a new puzzle', 'small')
+  local fresh = S.done or #UNDO == 0
+  for k, lv in ipairs(LEVELS) do
+    local y = 262 + (k - 1) * 78
+    local label = LABEL[lv]
+    if MENU_CONF == lv then label = 'Tap again to replace' end
+    button(x, y, w, 64, label, function()
+      if MENU_CONF == lv or fresh then
+        MENU_CONF = nil
+        new_puzzle(lv)
+        S.screen = 'game'
+      else
+        MENU_CONF = lv
+      end
+    end, 'medium')
+  end
+  if MENU_CONF then
+    ctext(240, 521, 'This puzzle is unfinished.', 'small')
+  end
+  button(x, 540, w, 56, S.check and 'Conflict marks: on' or 'Conflict marks: off', function()
+    MENU_CONF = nil
+    S.check = not S.check
+  end, 'medium')
+  ctext(240, 632, 'Solved: ' .. S.solved, 'small')
+  rtext(480 - GX, 800 - 34, 'v' .. VERSION, 'small')
+end
+
 local function draw_all(c, gg)
   G = gg or rawget(_G, 'g')
   if not G then return end
   HITS = {}
   tick()
   G:clear(0)
+  if S.screen == 'menu' then draw_menu(); return end
   -- header
   G:text(GX, TOP + 4, 'Sudoku', { font = font('large') })
   rtext(480 - GX, TOP + 8, LABEL[S.lv] .. '  #' .. S.idx .. '  ' .. fmt_time(S.elapsed))
@@ -337,12 +381,11 @@ local function draw_all(c, gg)
     end)
   end
   -- actions
-  local aw = (480 - 2 * GX - 3 * 6) // 4
+  local aw = (480 - 2 * GX - 2 * 6) // 3
   local acts = {
     { 'Undo', undo },
     { 'Erase', function() if S.sel then set_cell(S.sel, '0') else msg = 'Tap a cell first' end end },
-    { S.check and 'Check on' or 'Check off', function() S.check = not S.check end },
-    { 'New', function() new_puzzle(S.lv) end },
+    { 'Menu', function() tick(); MENU_CONF = nil; S.screen = 'menu' end },
   }
   for k, a in ipairs(acts) do
     button(GX + (k - 1) * (aw + 6), ACT_Y, aw, ACT_H, a[1], a[2])
@@ -359,19 +402,10 @@ local function draw_all(c, gg)
   else
     button(GX, FLAG_Y, fw, FLAG_H, 'Flag', flag_button)
   end
-  -- difficulty tabs
-  local lw = (480 - 2 * GX - 2 * 6) // 3
-  for k, lv in ipairs(LEVELS) do
-    local on = lv == S.lv
-    button(GX + (k - 1) * (lw + 6), LV_Y, lw, LV_H, LABEL[lv], function()
-      if lv ~= S.lv then new_puzzle(lv) end
-    end, 'medium')
-    if on then frame(GX + (k - 1) * (lw + 6) + 5, LV_Y + 5, lw - 10, LV_H - 10, 2) end
-  end
   -- footer
-  local fy = LV_Y + LV_H + 17
+  local fy = FLAG_Y + FLAG_H + 22
   if S.done then
-    ctext(240, fy, 'Solved in ' .. fmt_time(S.elapsed) .. '. Tap New.', 'medium')
+    ctext(240, fy, 'Solved in ' .. fmt_time(S.elapsed) .. '. Menu for a new one.', 'medium')
   elseif msg then
     ctext(240, fy, msg, 'medium')
   elseif S.flag then
@@ -434,8 +468,17 @@ local function input_all(_, ev)
   if type(ev) ~= 'table' then return false end
   if ev.type == 'key' and ev.key == 'back' then
     local st = ev.phase or ev.state
+    if S.screen == 'game' then      -- back from the board opens the menu
+      if st ~= nil and st ~= 'up' and st ~= 'release' and st ~= 'released' then
+        tick(); MENU_CONF = nil; S.screen = 'menu'
+        save_state()
+        pcall(function() ctx:invalidate() end)
+      end
+      return true
+    end
     return st ~= nil and st ~= 'up'
   end
+  if ev.type == 'key' and S.screen == 'menu' then return true end
   if ev.type == 'key' then
     if not key_accepted(ev) then return true end
     local k = ev.key
