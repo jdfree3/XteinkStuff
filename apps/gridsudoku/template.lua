@@ -314,25 +314,115 @@ local function button(x, y, w, h, label, fn, n, inverted)
   if fn then hit(x, y, w, h, fn) end
 end
 
+-- soft cornered frame as one polyline
+local function rframe(x, y, w, h)
+  local r = 9
+  G:polyline({ x + r, y, x + w - r, y, x + w - 2, y + 2, x + w, y + r, x + w, y + h - r,
+               x + w - 2, y + h - 2, x + w - r, y + h, x + r, y + h, x + 2, y + h - 2, x, y + h - r,
+               x, y + r, x + 2, y + 2, x + r, y }, { line_width = 2 })
+end
+
+local function rbutton(x, y, w, h, label, fn, n)
+  rframe(x, y, w, h)
+  ctext(x + w // 2, y + h // 2, label, n or 'medium')
+  hit(x, y, w, h, fn)
+end
+
+local function sparkle(x, y, s)
+  G:line(x - s, y, x + s, y, { line_width = 2 })
+  G:line(x, y - s, x, y + s, { line_width = 2 })
+end
+
+-- little buddy face: kind 1 happy, 2 unsure, 3 worried
+local function buddy(cx, cy, kind)
+  G:circle(cx, cy, 17, { line_width = 2 })
+  G:circle(cx - 6, cy - 4, 2, { fill = true }); G:circle(cx + 6, cy - 4, 2, { fill = true })
+  if kind == 1 then
+    G:polyline({ cx - 8, cy + 4, cx - 4, cy + 9, cx + 4, cy + 9, cx + 8, cy + 4 }, { line_width = 2 })
+  elseif kind == 2 then
+    G:line(cx - 6, cy + 8, cx + 6, cy + 8, { line_width = 2 })
+  else
+    G:polyline({ cx - 8, cy + 10, cx - 4, cy + 6, cx, cy + 10, cx + 4, cy + 6, cx + 8, cy + 10 }, { line_width = 2 })
+    G:line(cx - 10, cy - 9, cx - 3, cy - 12, { line_width = 2 })
+    G:line(cx + 10, cy - 9, cx + 3, cy - 12, { line_width = 2 })
+  end
+end
+
+local function star(cx, cy, R, r)
+  local pts = {}
+  for k = 0, 9 do
+    local ang = -math.pi / 2 + k * math.pi / 5
+    local rad = (k % 2 == 0) and R or r
+    pts[#pts + 1] = math.floor(cx + rad * math.cos(ang) + 0.5)
+    pts[#pts + 1] = math.floor(cy + rad * math.sin(ang) + 0.5)
+  end
+  G:polygon(pts, { fill = true })
+end
+
+-- the mascot: a waving sudoku block with a sprout on top
+local function mascot(cx, y0)
+  local cell = 46
+  local x0 = cx - cell * 3 // 2
+  local sz = cell * 3
+  -- sprout
+  G:polyline({ cx, y0, cx, y0 - 10, cx + 2, y0 - 18 }, { line_width = 2 })
+  G:polygon({ cx + 2, y0 - 18, cx + 18, y0 - 26, cx + 14, y0 - 10 }, { line_width = 2 })
+  G:polygon({ cx, y0 - 10, cx - 14, y0 - 20, cx - 16, y0 - 6 }, { line_width = 2 })
+  -- legs and feet
+  for _, dx in ipairs({ -28, 28 }) do
+    G:line(cx + dx, y0 + sz, cx + dx, y0 + sz + 14, { line_width = 2 })
+    G:line(cx + dx - 8, y0 + sz + 15, cx + dx + 8, y0 + sz + 15, { line_width = 3 })
+  end
+  -- arms: left waves, right rests
+  G:polyline({ x0, y0 + 80, x0 - 16, y0 + 66, x0 - 22, y0 + 46 }, { line_width = 2 })
+  G:circle(x0 - 24, y0 + 40, 6, { line_width = 2 })
+  G:polyline({ x0 + sz, y0 + 80, x0 + sz + 16, y0 + 94, x0 + sz + 18, y0 + 108 }, { line_width = 2 })
+  G:circle(x0 + sz + 18, y0 + 114, 6, { line_width = 2 })
+  -- block: heavy frame and light cell lines
+  frame(x0 - 2, y0 - 2, sz + 4, sz + 4, 4)
+  for k = 1, 2 do
+    bar(x0 + k * cell - 1, y0, 2, sz)
+    bar(x0, y0 + k * cell - 1, sz, 2)
+  end
+  -- top row digits like a fringe
+  ctext(x0 + cell // 2, y0 + cell // 2, '1', 'medium')
+  ctext(x0 + cell + cell // 2, y0 + cell // 2, '2', 'medium')
+  ctext(x0 + 2 * cell + cell // 2, y0 + cell // 2, '3', 'medium')
+  -- face: eyes, nose, smile, cheeks
+  G:circle(x0 + cell // 2, y0 + cell + cell // 2, 6, { fill = true })
+  G:circle(x0 + 2 * cell + cell // 2, y0 + cell + cell // 2, 6, { fill = true })
+  ctext(cx, y0 + cell + cell // 2, '5', 'small')
+  local my = y0 + 2 * cell + 14
+  G:polyline({ cx - 15, my, cx - 9, my + 12, cx, my + 16, cx + 9, my + 12, cx + 15, my }, { line_width = 3 })
+  G:circle(x0 + cell // 2, y0 + 2 * cell + 22, 7, { line_width = 2 })
+  G:circle(x0 + 2 * cell + cell // 2, y0 + 2 * cell + 22, 7, { line_width = 2 })
+  -- sparkles
+  sparkle(x0 - 62, y0 + 18, 7); sparkle(x0 + sz + 58, y0 + 24, 9)
+  sparkle(x0 + sz + 44, y0 + 150, 5); sparkle(x0 - 48, y0 + 128, 5)
+end
+
 local function draw_menu()
   local w = 400
   local x = (480 - w) // 2
-  ctext(240, 70, 'Sudoku', 'large')
+  mascot(240, 52)
+  ctext(240, 228, 'Sudoku', 'large')
   local info = LABEL[S.lv] .. '  #' .. S.idx .. '  ' .. fmt_time(S.elapsed)
   if S.done then info = info .. '  solved' end
-  ctext(240, 112, info, 'small')
-  button(x, 138, w, 64, S.done and 'Show solved board' or 'Resume', function()
+  ctext(240, 256, info, 'small')
+  -- Resume, with a play triangle
+  rbutton(x, 278, w, 60, S.done and 'Show solved board' or 'Resume', function()
     MENU_CONF = nil
     S.screen = 'game'
     t_mark = now_s()
   end, 'large')
-  ctext(240, 238, 'Start a new puzzle', 'small')
+  G:polygon({ x + 26, 296, x + 26, 320, x + 46, 308 }, { fill = true })
+  ctext(240, 366, 'Start a new puzzle', 'small')
   local fresh = S.done or #UNDO == 0
   for k, lv in ipairs(LEVELS) do
-    local y = 262 + (k - 1) * 78
+    local y = 382 + (k - 1) * 68
     local label = LABEL[lv]
     if MENU_CONF == lv then label = 'Tap again to replace' end
-    button(x, y, w, 64, label, function()
+    rbutton(x, y, w, 58, label, function()
       if MENU_CONF == lv or fresh then
         MENU_CONF = nil
         new_puzzle(lv)
@@ -341,15 +431,26 @@ local function draw_menu()
         MENU_CONF = lv
       end
     end, 'medium')
+    buddy(x + 36, y + 29, k)
   end
   if MENU_CONF then
-    ctext(240, 521, 'This puzzle is unfinished.', 'small')
+    ctext(240, 598, 'This puzzle is unfinished.', 'small')
   end
-  button(x, 540, w, 56, S.check and 'Conflict marks: on' or 'Conflict marks: off', function()
+  local ty = 618
+  rbutton(x, ty, w, 50, S.check and 'Conflict marks: on' or 'Conflict marks: off', function()
     MENU_CONF = nil
     S.check = not S.check
   end, 'medium')
-  ctext(240, 632, 'Solved: ' .. S.solved, 'small')
+  -- checkbox
+  frame(x + 22, ty + 14, 22, 22, 2)
+  if S.check then G:polyline({ x + 26, ty + 26, x + 31, ty + 32, x + 42, ty + 16 }, { line_width = 3 }) end
+  -- solved count with a star
+  local st = 'Solved: ' .. S.solved
+  local f = font('small')
+  local total = tw(st, f) + 26
+  local sx = 240 - total // 2
+  star(sx + 9, 704, 10, 4)
+  G:text(sx + 26, 704 - lh('small') // 2, st, { font = f })
   rtext(480 - GX, 800 - 34, 'v' .. VERSION, 'small')
 end
 

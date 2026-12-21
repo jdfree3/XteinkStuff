@@ -7,7 +7,7 @@
 | Recipe Book | `recipebook` | [jdfree3/RecipeBook](https://github.com/jdfree3/RecipeBook) | recipes as standard JSON by type; a recipe-book skill adds recipes from a link; package in the repo root |
 | NYT Games | `nytgames` | jdfree3/X4nytgames (private) | the day's Wordle and Connections fetched from NYT on the device (`net`), with past puzzles and a solved tracker; 0.2.0 (Dec 2026) |
 | Rim Runner | `rimrunner` | `apps/rimrunner` | Firefly style space trader; `DESIGN.md` plus the live Claude Docs design doc; 0.17.1 (Dec 2026) |
-| Sudoku | `gridsudoku` | `apps/gridsudoku` | own generated puzzles; Flag feature (test a guess, Clear flag or Rewind); main menu holds New puzzle, difficulty and conflict marks so the board only has play buttons; 0.3.0 (Dec 2026) |
+| Sudoku | `gridsudoku` | `apps/gridsudoku` | own generated puzzles; Flag feature (test a guess, Clear flag or Rewind); main menu holds New puzzle, difficulty and conflict marks so the board only has play buttons; cute mascot menu with buddy faces for difficulty; 0.3.1 (Dec 2026) |
 | Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer |
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
 | Topple Buddies | `topple` | `apps/topple` | domino chain logic puzzle with buddy faces; 700 tables made on the PC; 0.2.2 (Dec 2026) |
