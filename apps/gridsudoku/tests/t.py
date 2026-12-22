@@ -16,13 +16,13 @@ def draw():
 def tap(x, y): h.tap(x, y + 8); draw()          # art coordinates, TOP = 8
 def cell(i):
     r, c = i // 9, i % 9
-    tap(7 + (c // 3) * 157 + 2 + (c % 3) * 49 + 24, 92 + (r // 3) * 157 + 2 + (r % 3) * 49 + 24)
-def digit(d): tap(8 + (d - 1) * 52 + 23, 600)
+    tap(10 + c * 51 + 25, 95 + r * 51 + 25)
+def digit(d): tap(8 + (d - 1) * 52 + 23, 610)
 def empties(): g = str(A.S.givens); return [i for i in range(81) if g[i] == '0']
-def undo(): tap(120, 678)
-def flag(): tap(240, 738)
-def clear_flag(): tap(120, 738)
-def rewind(): tap(360, 738)
+def undo(): tap(60 if A.S.flag else 80, 700)
+def flag(): tap(390, 700)
+def clear_flag(): tap(290, 700)
+def rewind(): tap(410, 700)
 def menu(): tap(35, 30)
 def resume(): tap(240, 190)
 def level(k): tap(150, 306 + k * 84 + 35)
@@ -90,7 +90,7 @@ h.render('/tmp/menu.png')
 tap(120, 606); assert A.S.screen == 'stats'
 ops = draw(); h.render('/tmp/stats.png')
 h.back(); draw(); assert A.S.screen == 'menu'
-assert any(o[0] == 'text' and '0.4.0' in str(o[3]) for o in draw())
+assert any(o[0] == 'text' and '0.4.1' in str(o[3]) for o in draw())
 
 random.seed(7); worst = 0
 for step in range(2500):

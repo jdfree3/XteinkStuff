@@ -6,11 +6,10 @@ local LABEL = { easy = 'Easy', medium = 'Medium', hard = 'Hard' }
 local PER = 160
 
 local TOP, W, H = 8, 480, 792                  -- art is one 480 x 792 image drawn at y = TOP
-local CELL, BLK, BGAP = 49, 151, 6              -- the board is nine raised 3 x 3 blocks
-local BX, BY = 7, 92
-local PAD_Y, PAD_W, PAD_H, PAD_GAP, PAD_X = 574, 47, 66, 5, 8
-local ACT_Y, ACT_H = 654, 48
-local FLAG_Y = 714
+local CELL, BX, BY = 51, 7, 92                  -- one raised board, 465 px square
+local BOARD = 9 * CELL + 6
+local PAD_Y, PAD_W, PAD_H, PAD_GAP, PAD_X = 580, 47, 62, 5, 8
+local ACT_Y, ACT_H = 672, 56
 local VERSION = '@VERSION@'
 
 -- S.screen = 'menu' (shown on launch), 'game' (the board) or 'stats'
@@ -338,21 +337,21 @@ end
 
 ------------------------------------------------------------------ board
 
-local function cell_xy(r, c)
-  return BX + (c // 3) * (BLK + BGAP) + 2 + (c % 3) * CELL,
-         BY + (r // 3) * (BLK + BGAP) + 2 + (r % 3) * CELL
-end
+local function cell_xy(r, c) return BX + 3 + c * CELL, BY + 3 + r * CELL end
 
+-- one quiet board: a single raised frame, hairline cells, heavier box lines
 local function draw_board()
-  for br = 0, 2 do for bc = 0, 2 do
-    local x, y = BX + bc * (BLK + BGAP), BY + br * (BLK + BGAP)
-    cv.shadow(x, y, BLK, BLK, 12, 5)
-    cv.box(x, y, BLK, BLK, 12, 2)
-    for k = 1, 2 do
-      cv.fill(x + 2 + k * CELL, y + 2, 1, 3 * CELL, 0)
-      cv.fill(x + 2, y + 2 + k * CELL, 3 * CELL, 1, 0)
+  raised(BX, BY, BOARD, BOARD, 14, 3, 5)
+  for k = 1, 8 do
+    local o = 3 + k * CELL
+    if k % 3 == 0 then
+      cv.fill(BX + o - 1, BY + 2, 3, BOARD - 4, 0)
+      cv.fill(BX + 2, BY + o - 1, BOARD - 4, 3, 0)
+    else
+      cv.fill(BX + o, BY + 3, 1, BOARD - 6, 0)
+      cv.fill(BX + 3, BY + o, BOARD - 6, 1, 0)
     end
-  end end
+  end
   local bad = S.check and conflicts(S.cells) or {}
   local seld = S.sel and S.cells:sub(S.sel, S.sel) or '0'
   for r = 0, 8 do
@@ -361,24 +360,22 @@ local function draw_board()
       local x, y = cell_xy(r, c)
       local d = S.cells:sub(i, i)
       local given = S.givens:sub(i, i) ~= '0'
-      if given then cv.dots(x + 3, y + 3, CELL - 6, CELL - 6, 8, 4) end
       if i == S.sel then
-        cv.line(x + 4, y + 3, x + CELL - 5, y + 3, 4); cv.line(x + 4, y + CELL - 4, x + CELL - 5, y + CELL - 4, 4)
-        cv.line(x + 3, y + 4, x + 3, y + CELL - 5, 4); cv.line(x + CELL - 4, y + 4, x + CELL - 4, y + CELL - 5, 4)
+        cv.line(x + 5, y + 4, x + CELL - 5, y + 4, 4); cv.line(x + 5, y + CELL - 4, x + CELL - 5, y + CELL - 4, 4)
+        cv.line(x + 4, y + 5, x + 4, y + CELL - 5, 4); cv.line(x + CELL - 4, y + 5, x + CELL - 4, y + CELL - 5, 4)
       elseif d ~= '0' and d == seld then
-        cv.line(x + 5, y + 4, x + CELL - 6, y + 4, 2); cv.line(x + 5, y + CELL - 5, x + CELL - 6, y + CELL - 5, 2)
-        cv.line(x + 4, y + 5, x + 4, y + CELL - 6, 2); cv.line(x + CELL - 5, y + 5, x + CELL - 5, y + CELL - 6, 2)
+        cv.dots(x + 4, y + 4, CELL - 7, CELL - 7, 9, 4)                              -- same digit: soft shade
       end
       if d ~= '0' then
-        cv.word('digit', x + CELL // 2, y + CELL // 2 - (given and 0 or 2), d)
-        if not given then cv.fill(x + CELL // 2 - 7, y + CELL - 10, 14, 3, 1) end   -- your digit: bar below
-        if S.flag and i ~= S.flag.cell and S.flag.cells:sub(i, i) ~= d then           -- trial digit: second bar
-          cv.fill(x + CELL // 2 - 7, y + CELL - 5, 14, 2, 0)
+        -- givens are bold, your digits are light
+        cv.word(given and 'digit' or 'pen', x + CELL // 2 + 1, y + CELL // 2 + 1, d)
+        if S.flag and S.flag.cells:sub(i, i) ~= d then                               -- trial digit: bar below
+          cv.fill(x + CELL // 2 - 6, y + CELL - 9, 13, 2, 0)
         end
-        if bad[i] then cv.disc(x + CELL - 10, y + 10, 4) end
+        if bad[i] then cv.disc(x + CELL - 9, y + 10, 4) end
       end
       if S.flag and S.flag.cell == i then
-        cv.line(x + 8, y + 7, x + 8, y + 22, 2)
+        cv.line(x + 8, y + 7, x + 8, y + 21, 2)
         for k = 0, 8 do cv.fill(x + 9, y + 7 + k, 9 - math.abs(4 - k) * 2 + 1, 1, 0) end
       end
       hit(x, y, CELL, CELL, function() S.sel = i; msg = nil end)
@@ -402,29 +399,31 @@ local function draw_game()
   local n = counts(S.cells)
   for d = 1, 9 do
     local x = PAD_X + (d - 1) * (PAD_W + PAD_GAP)
-    local left = 9 - n[d]
-    raised(x, PAD_Y, PAD_W, PAD_H, 10, 2, 4)
-    cv.word('digit', x + PAD_W // 2, PAD_Y + 24, tostring(d))
-    if left > 0 then ctext(x + PAD_W // 2, PAD_Y + PAD_H - 24, tostring(left), 'small')
-    else cv.fill(x + 12, PAD_Y + PAD_H - 14, PAD_W - 24, 4, 2) end
+    if n[d] < 9 then                        -- a digit that is used up leaves the pad
+      cv.box(x, PAD_Y, PAD_W, PAD_H, 10, 2)
+      cv.word('digit', x + PAD_W // 2, PAD_Y + PAD_H // 2, tostring(d))
+    end
     hit(x, PAD_Y, PAD_W, PAD_H, function()
       if S.sel then set_cell(S.sel, tostring(d)) else msg = 'Tap a cell first' end
     end)
   end
-  button(12, ACT_Y, 222, ACT_H, 'Undo', 'medium', undo)
-  button(246, ACT_Y, 222, ACT_H, 'Erase', 'medium', function()
-    if S.sel then set_cell(S.sel, '0') else msg = 'Tap a cell first' end
-  end)
+  local acts = {
+    { 'Undo', undo },
+    { 'Erase', function() if S.sel then set_cell(S.sel, '0') else msg = 'Tap a cell first' end end },
+  }
   if S.flag then
-    button(12, FLAG_Y, 222, ACT_H, 'Clear flag', 'medium', flag_clear)
-    button(246, FLAG_Y, 222, ACT_H, 'Rewind', 'medium', flag_rewind, 4)
-  elseif S.arm then
-    button(12, FLAG_Y, 456, ACT_H, 'Place a digit to flag it', 'medium', flag_button, 5)
+    acts[3] = { 'Clear', flag_clear }
+    acts[4] = { 'Rewind', flag_rewind }
   else
-    button(12, FLAG_Y, 456, ACT_H, 'Flag', 'medium', flag_button)
+    acts[3] = { 'Flag', flag_button, S.arm and 6 or 2 }
   end
-  if msg then ctext(W // 2, 770, msg, 'small')
-  elseif S.flag then ctext(W // 2, 770, 'Testing a guess. Rewind undoes it.', 'small') end
+  local gap = 10
+  local bw = (456 - (#acts - 1) * gap) // #acts
+  for k, a in ipairs(acts) do
+    button(12 + (k - 1) * (bw + gap), ACT_Y, bw, ACT_H, a[1], 'medium', a[2], a[3])
+  end
+  if msg then ctext(W // 2, 750, msg, 'small')
+  elseif S.arm then ctext(W // 2, 750, 'Next digit sets the flag', 'small') end
 end
 
 ------------------------------------------------------------------ menu
