@@ -21,6 +21,14 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * `ctx` is also a global. **Every `ctx.*` function is a method: call it with a colon**
   (`ctx.storage:write(...)`). A dot call shifts the arguments and fails.
 * Ask for a redraw with `ctx:invalidate()` (gamekit: `kit.refresh()`).
+* **A tap that only shows after the next tap** (Marginalia 0.3.x; NYT Games 0.3.2 past games screen, Dec 21, 2026):
+  the app has moved on but the screen still shows the old picture. Avoid it this way:
+  * a redraw asked for inside `on_draw` is dropped; ask from a timer: `ctx:after(40, function() ctx:invalidate() end)`
+  * answer `true` to every pointer event, also `down` and `move`
+  * call plain `ctx:invalidate()`, never `ctx:invalidate('full')`
+  * keep slow work (many storage reads, long loops) out of `on_input`; NYT Games read 40 files per tap there
+  * where it still happens, ask once more from a timer after the tap
+  The last three are the NYT Games 0.3.3 fix, not yet confirmed on the device; which one matters is unknown.
 * Input events:
   * pointer: `{type = 'pointer', phase = 'down' | 'move' | 'up' | 'hold', x, y, gesture}`; the
     gesture (`tap`, `double_tap`, `long`, `swipe_*`) comes on the `up` event. Act on `up`.
