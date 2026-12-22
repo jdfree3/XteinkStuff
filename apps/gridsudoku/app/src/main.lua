@@ -369,7 +369,7 @@ local function draw_board()
         cv.line(x + 5, y + 4, x + CELL - 5, y + 4, 4); cv.line(x + 5, y + CELL - 4, x + CELL - 5, y + CELL - 4, 4)
         cv.line(x + 4, y + 5, x + 4, y + CELL - 5, 4); cv.line(x + CELL - 4, y + 5, x + CELL - 4, y + CELL - 5, 4)
       elseif d ~= '0' and d == seld then
-        cv.dots(x + 4, y + 4, CELL - 7, CELL - 7, 9, 4)                              -- same digit: soft shade
+        cv.box(x + CELL // 2 - 19, y + CELL // 2 - 19, 41, 41, 20, 3)               -- same digit: solid ring
       end
       if d ~= '0' then
         -- givens are bold, your digits are light
