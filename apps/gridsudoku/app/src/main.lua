@@ -341,6 +341,7 @@ local function cell_xy(r, c) return BX + 3 + c * CELL, BY + 3 + r * CELL end
 
 -- one quiet board: a single raised frame, hairline cells, heavier box lines
 local function draw_board()
+  cv.base(true)                             -- frame, grid and givens: cached background
   raised(BX, BY, BOARD, BOARD, 14, 3, 5)
   for k = 1, 8 do
     local o = 3 + k * CELL
@@ -352,6 +353,7 @@ local function draw_board()
       cv.fill(BX + 3, BY + o, BOARD - 6, 1, 0)
     end
   end
+  cv.base(false)
   local bad = S.check and conflicts(S.cells) or {}
   local seld = S.sel and S.cells:sub(S.sel, S.sel) or '0'
   for r = 0, 8 do
@@ -369,11 +371,13 @@ local function draw_board()
         cv.line(x + 5, y + 4, x + CELL - 5, y + 4, 4); cv.line(x + 5, y + CELL - 4, x + CELL - 5, y + CELL - 4, 4)
         cv.line(x + 4, y + 5, x + 4, y + CELL - 5, 4); cv.line(x + CELL - 4, y + 5, x + CELL - 4, y + CELL - 5, 4)
       elseif d ~= '0' and d == seld then
-        cv.box(x + CELL // 2 - 19, y + CELL // 2 - 19, 41, 41, 20, 3)               -- same digit: solid ring
+        cv.ring(x + CELL // 2 - 19, y + CELL // 2 - 19, 41, 41, 20, 3)               -- same digit: solid ring
       end
       if d ~= '0' then
         -- givens are bold, your digits are light
+        cv.base(given)
         cv.word(given and 'digit' or 'pen', x + CELL // 2 + 1, y + CELL // 2 + 1, d)
+        cv.base(false)
         if S.flag and S.flag.cells:sub(i, i) ~= d then                               -- trial digit: bar below
           cv.fill(x + CELL // 2 - 6, y + CELL - 9, 13, 2, 0)
         end
@@ -398,10 +402,12 @@ local function draw_solved_card()
 end
 
 local function draw_game()
+  cv.base(true)
   topbar(LABEL[S.lv], '#' .. S.idx .. '   ' .. fmt_time(S.elapsed))
   draw_board()
   if S.done then draw_solved_card(); return end
   local n = counts(S.cells)
+  cv.base(true)                             -- pad and buttons rarely change
   for d = 1, 9 do
     local x = PAD_X + (d - 1) * (PAD_W + PAD_GAP)
     cv.box(x, PAD_Y, PAD_W, PAD_H, 10, 2)

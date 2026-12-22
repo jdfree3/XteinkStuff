@@ -58,7 +58,7 @@ cell(e[3]); digit(4); cell(e[4]); digit(5)
 h.render('/tmp/board.png')
 # every other cell with the selected number gets a ring
 cells_now = str(A.S.cells); want = cells_now.count(cells_now[int(A.S.sel) - 1]) - 1
-rings = sum(1 for o in A.art().values() if o[1] == 'box' and o[4] == 41)
+rings = sum(1 for o in A.art().values() if o[1] == 'ring' and o[4] == 41)
 assert want > 0 and rings == want, (rings, want)
 rewind(); assert str(A.S.cells) == before and len(list(A.UNDO().values())) == n0 and not A.S.flag
 flag(); cell(e[2]); digit(3); mid = str(A.S.cells); clear_flag(); assert str(A.S.cells) == mid and not A.S.flag
@@ -94,7 +94,7 @@ h.render('/tmp/menu.png')
 tap(120, 606); assert A.S.screen == 'stats'
 ops = draw(); h.render('/tmp/stats.png')
 h.back(); draw(); assert A.S.screen == 'menu'
-assert any(o[0] == 'text' and '0.4.4' in str(o[3]) for o in draw())
+assert any(o[0] == 'text' and '0.4.5' in str(o[3]) for o in draw())
 
 random.seed(7); worst = 0
 for step in range(2500):

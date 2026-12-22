@@ -78,6 +78,11 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * `ctx.layers:create(w, h)` gives an offscreen layer (`draw(fn)`, `release`); at most 4, each up
   to 800 px.
 * `ctx.qr:encode(text)` returns a QR image, one pixel per module; draw it scaled by a whole factor.
+* **Painting a full screen picture in Lua on every tap feels very slow** (Josh, Sudoku 0.4.4 and NYT Games 0.3.1,
+  Dec 21, 2026: about 1.3 to 1.8 million Lua steps per tap, against 25 thousand for Sudoku 0.3.2 with native
+  drawing). `canvas.lua` in `apps/gridsudoku/app/src` now keeps the picture as 24 row bands, repaints only bands
+  that changed, and caches a background layer (`cv.base(true)`): 60 to 140 thousand steps. Count steps with
+  `debug.sethook` in the harness before handing over any screen painted in Lua. Device timing of the fix is not confirmed yet.
 * Heavy work inside one frame (building a picture in Lua): call `ctx.budget:extend()` first.
 
 ## Storage and data
