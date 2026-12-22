@@ -2,23 +2,19 @@
 -- Home, Lichess puzzles sorted by difficulty (with progress), a game against the reader, two players.
 -- The rules and the engine (rules.lua, engine.lua) and the pieces (pieces.lua) are from the Chess
 -- apps of the Licorice toolkit (MIT); the puzzles are from the Lichess database (CC0).
--- Dark squares are dithered: a 54 x 54 ordered-dither tile (a JPEG, decoded once) is drawn on each,
--- Pieces and markers are drawn straight on the tile, with no plate behind them.
+-- Letter Blocks look shared with NYT Games and Sudoku: canvas.lua paints one picture, native text on top.
 
 local R = require('rules')
 local E = require('engine')
-local RUNS = require('pieces')
+local cv = require('canvas')
 
-local W, H = kit.W, kit.H
-local TOP = 8
-local SQ = 54
-local OFF = (SQ - 40) // 2          -- a piece is 40 x 40
-local BX, BY = 30, 126 + TOP        -- room for the rank labels on the left, and air under the instruction
-local BTN_Y, BTN_H = 706, 62
+local W, H = 480, 792
+local TOP = 8                       -- the picture starts 8 px down; everything below is in picture pixels
+local SQ, BX, BY = 57, 9, 88        -- one raised board, 462 px square
+local PIC = 60                      -- a board piece picture
+local BTN_Y, BTN_H = 700, 58
 local SLICE_MS = 200
-
-local TILE_B64 = '@TILE@'
-local WHITE_B64 = '@WHITE@'
+local VERSION = '@VERSION@'
 
 local BANKS = {
   { file = 'mate1.txt', label = 'Mate in 1', note = 'Checkmate in one move' },
@@ -30,120 +26,224 @@ local BANKS = {
 }
 local PER = 400
 
-local screen = 'home'          -- home, tiers, puzzle, list, play
+local COUNTS = { @COUNTS@ }            -- puzzles per level, filled in by prebuild.py
+
+local screen = 'home'          -- home, tiers, puzzle, list, play, stats
 local msg, ERR = nil, nil
 
------------------------------------------------------------------- images
+------------------------------------------------------------------ drawing
 
-local TILE, WHITE = nil, nil
-local function load_images()
-  if TILE ~= nil then return end
-  TILE, WHITE = false, false
-  pcall(function()
-    if not (ctx.base64 and ctx.image) then return end
-    local t = ctx.base64:decode(TILE_B64)
-    local w = ctx.base64:decode(WHITE_B64)
-    if t then TILE = ctx.image:decode(t) or false end
-    if w then WHITE = ctx.image:decode(w) or false end
-  end)
+local LH = { small = 20, medium = 24, large = 30 }
+local TEXTS, HITS = {}, {}
+local function tw(name, s) return kit.width(kit.font(name), s) end
+local function text(x, y, s, name) TEXTS[#TEXTS + 1] = { x, y, s, name or 'medium' } end
+local function ctext(cx, y, s, name) name = name or 'medium'; text(cx - tw(name, s) // 2, y, s, name) end
+local function rtext(right, y, s, name) text(right - tw(name, s), y, s, name) end
+local function fit(s, name, w)
+  while #s > 1 and tw(name, s) > w do s = kit.drop_last(s) end
+  return s
+end
+local function hit(x, y, w, h, fn) HITS[#HITS + 1] = { x, y + TOP, w, h, fn } end
+
+local function raised(x, y, w, h, r, th, d)
+  cv.shadow(x, y, w, h, r, d or 5)
+  cv.box(x, y, w, h, r, th or 2)
+end
+local function button(x, y, w, h, label, name, fn, th)
+  name = name or 'medium'
+  raised(x, y, w, h, 12, th or 2)
+  ctext(x + w // 2, y + (h - LH[name]) // 2, fit(label, name, w - 10), name)
+  if fn then hit(x, y, w, h, fn) end
+end
+local go_back
+local function topbar(label, sub)
+  hit(0, 0, 130, 66, function() go_back() end)
+  raised(12, 8, 46, 46, 10, 2, 4)
+  cv.line(39, 20, 29, 31, 3); cv.line(29, 31, 39, 42, 3)
+  cv.word('title', W // 2, 31, label)
+  if sub then ctext(W // 2, 58, sub, 'small') end
 end
 
-local function plate(gg, x, y, w, h)
-  if WHITE then gg:image(WHITE, x, y, { w = w, h = h }) else gg:rect(x, y, w, h, { fill = true, color = 0 }) end
+-- a piece: its silhouette is cleared to white first, so it stands out on a dotted square
+local function draw_piece(key, x, y)
+  cv.stamp('pi', x, y, key, 'pm', key:lower())
 end
 
------------------------------------------------------------------- shared board drawing
+------------------------------------------------------------------ boxes over the screen
+
+local ui = { m = nil }
+function ui.show(m) ui.m = m end
+function ui.close() ui.m = nil end
+function ui.modal() return ui.m end
+-- replaces what was drawn under it: texts it covers are dropped and only its own buttons can be tapped
+local function draw_modal()
+  local m = ui.m
+  local x, w, rh, gap = 24, 432, 58, 12
+  local lines = {}
+  for _k, s in ipairs(m.lines or {}) do
+    for _j, l in ipairs(kit.wrap(s, 'small', w - 48)) do lines[#lines + 1] = l end
+  end
+  local h = 66 + #lines * 24 + 12 + #m.rows * (rh + gap) + 14
+  local y = (H - h) // 2
+  local keep = {}
+  for _k, t in ipairs(TEXTS) do
+    if t[2] + LH[t[4]] <= y or t[2] >= y + h + 8 then keep[#keep + 1] = t end
+  end
+  TEXTS, HITS = keep, {}
+  if m.cancel then
+    hit(0, -TOP, W, y + TOP, m.cancel)
+    hit(0, y + h, W, H - y - h, m.cancel)
+  end
+  raised(x, y, w, h, 18, 4, 8)
+  cv.word('title', W // 2, y + 38, m.title or '')
+  for k, l in ipairs(lines) do ctext(W // 2, y + 64 + (k - 1) * 24, l, 'small') end
+  local by = y + 66 + #lines * 24 + 12
+  for _k, row in ipairs(m.rows) do
+    local bw = (w - 40 - (#row - 1) * gap) // #row
+    for k, b in ipairs(row) do button(x + 20 + (k - 1) * (bw + gap), by, bw, rh, b[1], 'medium', b[2]) end
+    by = by + rh + gap
+  end
+end
+
+------------------------------------------------------------------ the board
 
 -- f, r: 0..7 (a1 = 0, 0)
 local function sq_xy(f, r, flip)
   if flip then f, r = 7 - f, 7 - r end
-  return BX + f * SQ, BY + (7 - r) * SQ
+  return BX + 3 + f * SQ, BY + 3 + (7 - r) * SQ
 end
 
-local function draw_piece(gg, key, x, y)
-  for _k, run in ipairs(RUNS[key] or {}) do
-    gg:rect(x + (run[2] - 1) * 2, y + (run[1] - 1) * 2, (run[3] - run[2] + 1) * 2, run[4] * 2, { fill = true })
-  end
-end
-
-local function corners(gg, x, y)
-  local L, E2 = 14, SQ - 4
-  for _j, c in ipairs({ { 0, 0, 0, 0 }, { SQ - L, 0, E2, 0 }, { 0, E2, 0, SQ - L }, { SQ - L, E2, E2, SQ - L } }) do
-    gg:rect(x + c[1], y + c[2], L, 4, { fill = true })
-    gg:rect(x + c[3], y + c[4], 4, L, { fill = true })
-  end
-end
-
--- piece_at(f, r) -> a key of RUNS ('K' outline white king, 'k' solid black king) or nil
-local function draw_board_base(gg, flip, piece_at)
-  load_images()
+-- piece_at(f, r) -> 'K' white king, 'k' black king ... or nil; on_sq(f, r) is called for a tap.
+-- Board and pieces are cached layers: markers drawn after them are cheap to change.
+local function draw_board(flip, piece_at, on_sq)
+  cv.base(true)
+  local B = 8 * SQ + 6
+  raised(BX, BY, B, B, 14, 3, 5)
   for r = 0, 7 do
     for f = 0, 7 do
       local x, y = sq_xy(f, r, flip)
-      local dark = (f + r) % 2 == 0
-      if dark then
-        if TILE then gg:image(TILE, x, y) else gg:rect(x + 3, y + 3, SQ - 6, SQ - 6, { line_width = 1 }) end
-      end
-      local key = piece_at(f, r)
-      if key then
-        if dark and WHITE and key:upper() == key then
-          -- white piece on a dark square: fill its silhouette white, then draw the outline
-          for _k, run in ipairs(RUNS[key:lower()] or {}) do
-            gg:image(WHITE, x + OFF + (run[2] - 1) * 2, y + OFF + (run[1] - 1) * 2, { w = (run[3] - run[2] + 1) * 2, h = run[4] * 2 })
-          end
+      if (f + r) % 2 == 0 then
+        cv.dots(x, y, SQ, SQ, ((f == 0 or f == 7) and (r == 0 or r == 7)) and 11 or 0, 2)
+        if (f == 0 or f == 7) and (r == 0 or r == 7) then      -- only the corner at the frame stays rounded
+          cv.dots(x > 240 and x or x + 12, y, SQ - 12, SQ, 0, 2)
+          cv.dots(x, y > 300 and y or y + 12, SQ, SQ - 12, 0, 2)
         end
-        draw_piece(gg, key, x + OFF, y + OFF)
       end
     end
   end
-  gg:rect(BX - 2, BY - 2, 8 * SQ + 4, 8 * SQ + 4, { line_width = 2 })
-  local small = kit.font('small')
-  for k = 1, 8 do
-    local file = flip and 9 - k or k
-    local rank = flip and k or 9 - k
-    gg:text(BX + (k - 1) * SQ + SQ // 2 - 4, BY + 8 * SQ + 4, ('abcdefgh'):sub(file, file), { font = small })
-    gg:text(10, BY + (k - 1) * SQ + SQ // 2 - 10, tostring(rank), { font = small })
+  for k = 0, 7 do
+    local x, y = sq_xy(flip and 7 or 0, k, flip)
+    cv.fill(x + 1, y + 1, 12, 14, 3, true)
+    cv.word('tiny', x + 7, y + 8, tostring(k + 1))
+    x, y = sq_xy(k, flip and 7 or 0, flip)
+    cv.fill(x + SQ - 13, y + SQ - 15, 12, 14, 3, true)
+    cv.word('tiny', x + SQ - 7, y + SQ - 8, ('abcdefgh'):sub(k + 1, k + 1))
   end
+  cv.layer(2)
+  for r = 0, 7 do
+    for f = 0, 7 do
+      local x, y = sq_xy(f, r, flip)
+      local key = piece_at(f, r)
+      if key then draw_piece(key, x + (SQ - PIC) // 2, y + (SQ - PIC) // 2) end
+      if on_sq then hit(x, y, SQ, SQ, function() on_sq(f, r) end) end
+    end
+  end
+  cv.base(false)
 end
 
-local function frame_sq(gg, f, r, flip, kind)
+local function frame_sq(f, r, flip, kind)
   local x, y = sq_xy(f, r, flip)
-  if kind == 'sel' then
-    gg:rect(x + 1, y + 1, SQ - 2, SQ - 2, { line_width = 4 })
-  elseif kind == 'hint' then
-    gg:rect(x + 1, y + 1, SQ - 2, SQ - 2, { line_width = 2 }); gg:rect(x + 6, y + 6, SQ - 12, SQ - 12, { line_width = 2 })
-  elseif kind == 'check' then
-    gg:rect(x + 1, y + 1, SQ - 2, SQ - 2, { line_width = 3 }); gg:rect(x + 7, y + 7, SQ - 14, SQ - 14, { line_width = 2 })
-  elseif kind == 'last' then
-    corners(gg, x, y)
-  end
-end
-
-local function marker(gg, f, r, flip, capture, dark)
-  local x, y = sq_xy(f, r, flip)
-  if capture then
-    gg:circle(x + SQ // 2, y + SQ // 2, SQ // 2 - 3, { line_width = 3 })
+  if kind == 'sel' then cv.ring(x + 1, y + 1, SQ - 2, SQ - 2, 9, 4)
+  elseif kind == 'hint' then cv.ring(x + 1, y + 1, SQ - 2, SQ - 2, 9, 2); cv.ring(x + 5, y + 5, SQ - 10, SQ - 10, 6, 2)
+  elseif kind == 'check' then cv.ring(x, y, SQ, SQ, SQ // 2, 3)
   else
-    gg:circle(x + SQ // 2, y + SQ // 2, 7, { fill = true })
+    local a, b, c, d, L = x + 1, y + 1, x + SQ - 1, y + SQ - 1, 13
+    cv.fill(a, b, L, 3, 0); cv.fill(a, b, 3, L, 0); cv.fill(c - L, b, L, 3, 0); cv.fill(c - 3, b, 3, L, 0)
+    cv.fill(a, d - 3, L, 3, 0); cv.fill(a, d - L, 3, L, 0); cv.fill(c - L, d - 3, L, 3, 0); cv.fill(c - 3, d - L, 3, L, 0)
   end
 end
 
-local function header(gg, title, sub)
-  gg:text(12, TOP + 6, title, { font = kit.font('large') })
-  if sub then gg:text(12, TOP + 46, kit.short(sub, 50), { font = kit.font('small') }) end
-  if screen ~= 'home' then
-    kit.button(gg, W - 12 - 96, TOP + 4, 96, 44, 'Menu', { font = 'small' })
-  end
-  gg:line(0, TOP + 78, W, TOP + 78)
+local function marker(f, r, flip, capture)
+  local x, y = sq_xy(f, r, flip)
+  if capture then cv.ring(x + 1, y + 1, SQ - 2, SQ - 2, SQ // 2, 3)
+  else cv.disc(x + SQ // 2, y + SQ // 2, 10, true); cv.disc(x + SQ // 2, y + SQ // 2, 7) end
 end
 
-local function in_rect(x, y, rx, ry, rw, rh) return x >= rx and x < rx + rw and y >= ry and y < ry + rh end
-
-local function wrap_lines(gg, text, x, y, maxlines)
-  for k, l in ipairs(kit.wrap(text, 'small', W - 24)) do
-    if k > maxlines then break end
-    gg:text(x, y + (k - 1) * 22, l, { font = kit.font('small') })
+-- the card under the board: whose move, and what happened
+local function status(key, title, sub)
+  raised(9, 572, 462, 104, 16, 3, 6)
+  draw_piece(key, 20, 594)
+  cv.word_left('head', 94, 596, title)
+  for k, l in ipairs(kit.wrap(sub or '', 'small', 360)) do
+    if k > 2 then break end
+    text(94, 614 + (k - 1) * 24, fit(l, 'small', 364), 'small')
   end
+end
+
+local function button_row(list)
+  local n, gap = #list, 10
+  local bw = (462 - (n - 1) * gap) // n
+  for k, b in ipairs(list) do button(9 + (k - 1) * (bw + gap), BTN_Y, bw, BTN_H, b[1], 'medium', b[2]) end
+end
+
+------------------------------------------------------------------ storage and stats
+
+-- write a file only when its content changed since the last write
+local WROTE = {}
+local function save(name, s)
+  if WROTE[name] == s then return end
+  WROTE[name] = s
+  kit.write(name, s)
+end
+
+local ST = { days = {} }
+local ST_KEYS = { 'streak', 'max_streak', 'last_day' }
+for k = 1, #E.LEVELS do for _j, v in ipairs({ 'w', 'l', 'd' }) do ST_KEYS[#ST_KEYS + 1] = v .. k end end
+
+local function days_from_civil(y, m, d)
+  if m <= 2 then y = y - 1 end
+  local era = y // 400
+  local yoe = y - era * 400
+  local doy = (153 * ((m + 9) % 12) + 2) // 5 + d - 1
+  return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
+end
+-- local calendar day number, 0 when the clock is not set
+local function today()
+  local ok, t = pcall(function() return ctx.clock:now() end)
+  if not ok or type(t) ~= 'table' then return 0 end
+  local y, m, d = math.tointeger(tonumber(t.year)), math.tointeger(tonumber(t.month)), math.tointeger(tonumber(t.day))
+  if y and m and d and y >= 2024 then return days_from_civil(y, m, d) end
+  return 0
+end
+local function load_stats()
+  local t = kit.kv(kit.read('stats.txt'))
+  ST = { days = {} }
+  for _k, k in ipairs(ST_KEYS) do ST[k] = math.floor(tonumber(t[k]) or 0) end
+  for d, n in (t.days or ''):gmatch('(%d+):(%d+)') do ST.days[math.tointeger(tonumber(d))] = math.tointeger(tonumber(n)) end
+end
+local function save_stats()
+  local out, days = {}, {}
+  for _k, k in ipairs(ST_KEYS) do out[#out + 1] = k .. '=' .. ST[k] end
+  for d, n in pairs(ST.days) do if d > ST.last_day - 14 then days[#days + 1] = d end end
+  table.sort(days)
+  for i = 1, #days do days[i] = days[i] .. ':' .. ST.days[days[i]] end
+  out[#out + 1] = 'days=' .. table.concat(days, ',')
+  save('stats.txt', table.concat(out, '\n'))
+end
+local function stat_solve()
+  local d = today()
+  if d == 0 then return end
+  if ST.last_day == d - 1 then ST.streak = ST.streak + 1
+  elseif ST.last_day ~= d then ST.streak = 1 end
+  ST.last_day = d
+  ST.days[d] = (ST.days[d] or 0) + 1
+  if ST.streak > ST.max_streak then ST.max_streak = ST.streak end
+  save_stats()
+end
+local function stat_game(level, r)
+  local k = (r > 0 and 'w' or r < 0 and 'l' or 'd') .. level
+  ST[k] = ST[k] + 1
+  save_stats()
 end
 
 ------------------------------------------------------------------ puzzles: data
@@ -152,7 +252,6 @@ local PZ = {
   bank = 1,
   idx = {},            -- bank -> current puzzle number
   flags = {},          -- bank -> string of PER chars: '0' not solved, '1' solved, '2' solved first try
-  count = {},
   puzzle = nil,
   board = {}, turn = 'w', ply = 1, me = 'w',
   sel = nil, last = nil, hint = nil,
@@ -168,21 +267,7 @@ local function open_bank(file)
   return r
 end
 
-local function bank_count(k)
-  if PZ.count[k] then return PZ.count[k] end
-  local r = open_bank(BANKS[k].file)
-  local n = 0
-  if r then
-    while true do
-      local ok, l = pcall(function() return r:read_line() end)
-      if not ok or l == nil then break end
-      if l ~= '' then n = n + 1 end
-    end
-    pcall(function() r:close() end)
-  end
-  PZ.count[k] = n
-  return n
-end
+local function bank_count(k) return COUNTS[k] or 0 end
 
 local function read_puzzle(k, i)
   local r = open_bank(BANKS[k].file)
@@ -208,21 +293,24 @@ local function flags_of(k)
   return f
 end
 
+local TC = {}                          -- level -> { solved, first try }, until a flag changes
 local function tier_counts(k)
-  local f = flags_of(k)
-  local s, c = 0, 0
-  for i = 1, #f do
-    local ch = f:sub(i, i)
-    if ch ~= '0' then s = s + 1 end
-    if ch == '2' then c = c + 1 end
+  local c = TC[k]
+  if not c then
+    local f = flags_of(k)
+    local _a, zero = f:gsub('0', '')
+    local _b, two = f:gsub('2', '')
+    c = { #f - zero, two }
+    TC[k] = c
   end
-  return s, c
+  return c[1], c[2]
 end
 
 local function set_flag(k, i, v)
   local f = flags_of(k)
   if v == '1' and f:sub(i, i) == '2' then return end      -- keep the better result
   PZ.flags[k] = f:sub(1, i - 1) .. v .. f:sub(i + 1)
+  TC[k] = nil
 end
 
 local function next_unsolved(k, from)
@@ -274,7 +362,7 @@ end
 local function pz_save()
   local parts = {}
   for k = 1, #BANKS do parts[#parts + 1] = k .. ':' .. (PZ.idx[k] or 1) .. ':' .. flags_of(k) end
-  kit.write('puzzles.txt', 'bank=' .. PZ.bank .. '\nply=' .. PZ.ply .. '\nmistakes=' .. PZ.mistakes ..
+  save('puzzles.txt', 'bank=' .. PZ.bank .. '\nply=' .. PZ.ply .. '\nmistakes=' .. PZ.mistakes ..
     '\nshown=' .. tostring(PZ.shown) .. '\ndone=' .. tostring(PZ.done) .. '\nbanks=' .. table.concat(parts, ';'))
 end
 
@@ -301,7 +389,7 @@ local function pz_load()
   local t = kit.kv(kit.read('puzzles.txt'))
   for ks, i, f in (t.banks or ''):gmatch('(%d+):(%d+):([012]+)') do
     local k = tonumber(ks)
-    if BANKS[k] then PZ.idx[k] = tonumber(i); PZ.flags[k] = f end
+    if BANKS[k] then PZ.idx[k] = tonumber(i); PZ.flags[k] = f; TC[k] = nil end
   end
   local b = tonumber(t.bank) or 3
   if not BANKS[b] then b = 3 end
@@ -320,15 +408,16 @@ end
 local function pz_finish()
   PZ.done = true
   local k, i = PZ.bank, PZ.idx[PZ.bank] or 1
+  if not PZ.shown and flags_of(k):sub(i, i) == '0' then stat_solve() end      -- new solves only, not shown ones
   set_flag(k, i, (PZ.mistakes == 0 and not PZ.shown) and '2' or '1')
   local how = PZ.shown and 'with help' or (PZ.mistakes == 0 and 'first try' or (PZ.mistakes .. ' wrong move' .. (PZ.mistakes > 1 and 's' or '')))
-  msg = 'Solved (' .. how .. '). ' .. (PZ.puzzle.themes ~= '' and theme_words(PZ.puzzle.themes) or '')
+  msg = how:sub(1, 1):upper() .. how:sub(2) .. '. ' .. (PZ.puzzle.themes ~= '' and theme_words(PZ.puzzle.themes) or '')
   local lines = { PZ.shown and 'The solution was shown.' or (PZ.mistakes == 0 and 'First try!' or ('Solved after ' .. PZ.mistakes .. ' wrong move' .. (PZ.mistakes > 1 and 's' or '') .. '.')) }
   if PZ.puzzle.themes ~= '' then lines[#lines + 1] = kit.short(theme_words(PZ.puzzle.themes), 60) end
-  kit.show({ title = PZ.shown and 'Solution shown' or 'Solved!', lines = lines,
-             rows = { { { 'Next puzzle', function() kit.close(); pz_start(PZ.bank, next_unsolved(PZ.bank, PZ.idx[PZ.bank] or 1)) end },
-                        { 'Close', kit.close } } },
-             cancel = kit.close })
+  ui.show({ title = PZ.shown and 'Solution shown' or 'Solved!', lines = lines,
+             rows = { { { 'Next puzzle', function() ui.close(); pz_start(PZ.bank, next_unsolved(PZ.bank, PZ.idx[PZ.bank] or 1)) end },
+                        { 'Close', ui.close } } },
+             cancel = ui.close })
   kit.moved()
 end
 
@@ -367,145 +456,95 @@ local function pz_goto(k, i)
   screen = 'puzzle'
 end
 
-local function draw_puzzle(gg)
-  local P = PZ
-  local n = bank_count(P.bank)
-  local s = tier_counts(P.bank)
-  header(gg, BANKS[P.bank].label, '#' .. (P.idx[P.bank] or 1) .. ' of ' .. n .. '   rating ' ..
-    (P.puzzle and P.puzzle.rating or '?') .. '   solved ' .. s)
-  if not P.puzzle then wrap_lines(gg, msg or 'No puzzle.', 12, 120, 3) end
-  if P.puzzle then
-    local side = P.me == 'w' and 'White' or 'Black'
-    gg:text(12, TOP + 88, P.done and 'Solved!' or (side .. ' to move: find the best move.'), { font = kit.font('medium') })
-    local flip = P.me == 'b'
-    draw_board_base(gg, flip, function(f, r) return P.board[r * 8 + f + 1] end)
-    if P.last then for _k, q in ipairs(P.last) do frame_sq(gg, (q - 1) % 8, (q - 1) // 8, flip, 'last') end end
-    if P.sel then frame_sq(gg, (P.sel - 1) % 8, (P.sel - 1) // 8, flip, 'sel') end
-    if P.hint then for _k, q in ipairs(P.hint) do frame_sq(gg, (q - 1) % 8, (q - 1) // 8, flip, 'hint') end end
-  end
-  if msg then wrap_lines(gg, msg, 12, BY + 8 * SQ + 30, 3) end
-  local labels = { 'Hint', 'Show', 'Next', 'List' }
-  local bw = math.floor((W - 24 - 3 * 8) / 4)
-  for k, l in ipairs(labels) do kit.button(gg, 12 + (k - 1) * (bw + 8), BTN_Y, bw, BTN_H, l) end
-end
+local function pz_next() pz_start(PZ.bank, next_unsolved(PZ.bank, PZ.idx[PZ.bank] or 1)) end
 
-local function tap_puzzle(x, y)
-  local bw = math.floor((W - 24 - 3 * 8) / 4)
-  for k = 1, 4 do
-    if in_rect(x, y, 12 + (k - 1) * (bw + 8), BTN_Y, bw, BTN_H) then
-      if k == 1 then pz_hint()
-      elseif k == 2 then if not PZ.done and PZ.puzzle then PZ.shown = true; pz_play_mine() end
-      elseif k == 3 then pz_start(PZ.bank, next_unsolved(PZ.bank, PZ.idx[PZ.bank] or 1))
-      else PZ.lpage = ((PZ.idx[PZ.bank] or 1) - 1) // 40 + 1; screen = 'list' end
-      return
-    end
-  end
+local function pz_tap(f, r)
   if PZ.done or not PZ.puzzle then return end
-  if not in_rect(x, y, BX, BY, 8 * SQ, 8 * SQ) then PZ.sel = nil; return end
-  local flip = PZ.me == 'b'
-  local f, r = (x - BX) // SQ, 7 - (y - BY) // SQ
-  if flip then f, r = 7 - f, 7 - r end
   local s = r * 8 + f + 1
   local p = PZ.board[s]
   if p and white(p) == (PZ.me == 'w') then
-    PZ.sel = (PZ.sel == s) and nil or s
+    PZ.sel = (PZ.sel ~= s) and s or nil
     msg = nil
   elseif PZ.sel then
     pz_try(PZ.sel, s)
   end
 end
 
+local function draw_puzzle()
+  local P = PZ
+  cv.base(true)
+  topbar(BANKS[P.bank].label, '#' .. (P.idx[P.bank] or 1) .. (P.puzzle and '   rating ' .. P.puzzle.rating or ''))
+  cv.base(false)
+  if P.puzzle then
+    local flip = P.me == 'b'
+    draw_board(flip, function(f, r) return P.board[r * 8 + f + 1] end, pz_tap)
+    local function mark(q, kind) frame_sq((q - 1) % 8, (q - 1) // 8, flip, kind) end
+    if P.last then for _k, q in ipairs(P.last) do mark(q, 'last') end end
+    if P.sel then mark(P.sel, 'sel') end
+    if P.hint then for _k, q in ipairs(P.hint) do mark(q, 'hint') end end
+    status(P.me == 'w' and 'K' or 'k', P.done and (P.shown and 'Solution shown' or 'Solved!') or (P.me == 'w' and 'White' or 'Black') .. ' to move',
+      msg or 'Find the best move.')
+  else
+    ctext(W // 2, 300, msg or 'No puzzle.', 'small')
+  end
+  cv.base(true)
+  button_row({
+    { 'Hint', pz_hint },
+    { 'Show', function() if not PZ.done and PZ.puzzle then PZ.shown = true; pz_play_mine() end end },
+    { 'Next', pz_next },
+    { 'List', function() PZ.lpage = ((PZ.idx[PZ.bank] or 1) - 1) // 40 + 1; screen = 'list' end },
+  })
+  cv.base(false)
+end
+
 -- tiers
-local function draw_tiers(gg)
-  header(gg, 'Puzzles', 'Lichess puzzles, easiest first. Tap a level.')
-  local y0 = TOP + 92
-  local rh = 100
+local function draw_tiers()
+  topbar('Puzzles')
   for k, b in ipairs(BANKS) do
-    local y = y0 + (k - 1) * (rh + 4)
-    gg:rect(12, y, W - 24, rh, { line_width = 2 })
-    local s, c = tier_counts(k)
+    local y = 74 + (k - 1) * 118
+    local s = tier_counts(k)
     local n = bank_count(k)
-    gg:text(26, y + 10, b.label, { font = kit.font('large') })
-    gg:text(26, y + 46, b.note, { font = kit.font('small') })
-    local right = s .. ' / ' .. n
-    gg:text(W - 26 - kit.width(kit.font('medium'), right), y + 14, right, { font = kit.font('medium') })
-    -- progress bar
-    local bx, bw = 26, W - 52
-    gg:rect(bx, y + 74, bw, 14, { line_width = 2 })
-    if n > 0 and s > 0 then gg:rect(bx + 2, y + 76, math.max(2, (bw - 4) * s // n), 10, { fill = true }) end
-    if c > 0 then gg:text(W - 26 - kit.width(kit.font('small'), c .. ' first try'), y + 46, c .. ' first try', { font = kit.font('small') }) end
-  end
-end
-
-local function tap_tiers(x, y)
-  local y0 = TOP + 92
-  local rh = 100
-  for k = 1, #BANKS do
-    local yy = y0 + (k - 1) * (rh + 4)
-    if in_rect(x, y, 12, yy, W - 24, rh) then
+    raised(24, y, 432, 102, 16, 2, 6)
+    cv.word_left('head', 44, y + 27, b.label)
+    text(44, y + 45, b.note, 'small')
+    rtext(436, y + 17, s .. ' of ' .. n, 'small')
+    cv.box(44, y + 75, 392, 14, 7, 2)
+    if n > 0 and s > 0 then cv.fill(47, y + 78, math.max(8, 386 * s // n), 8, 4) end
+    hit(24, y, 432, 102, function()
       local cur = PZ.idx[k]
-      local i = cur and (flags_of(k):sub(cur, cur) == '0' and cur or next_unsolved(k, cur)) or 1
-      pz_goto(k, i)
-      return
-    end
+      pz_goto(k, cur and (flags_of(k):sub(cur, cur) == '0' and cur or next_unsolved(k, cur)) or 1)
+    end)
   end
 end
 
--- list of puzzles of the bank: 5 x 8 tiles per page
-local LCOLS, LROWS = 5, 8
-local function list_geom()
-  local tw, th = (W - 24 - 4 * 6) // LCOLS, 66
-  return tw, th, 12, TOP + 92
-end
-
-local function draw_list(gg)
+-- list of puzzles of the level: 5 x 8 tiles per page
+local function draw_list()
   local k = PZ.bank
   local n = bank_count(k)
   local pages = math.max(1, (n + 39) // 40)
   local s = tier_counts(k)
-  header(gg, BANKS[k].label, 'Page ' .. PZ.lpage .. ' of ' .. pages .. '   solved ' .. s .. ' of ' .. n)
-  local tw, th, x0, y0 = list_geom()
+  topbar(BANKS[k].label, s .. ' of ' .. n .. ' solved')
   local f = flags_of(k)
   local cur = PZ.idx[k] or 1
   for j = 0, 39 do
     local i = (PZ.lpage - 1) * 40 + j + 1
     if i > n then break end
-    local cx, cy = x0 + (j % LCOLS) * (tw + 6), y0 + (j // LCOLS) * (th + 6)
+    local x, y = 24 + (j % 5) * 88, 92 + (j // 5) * 72
     local fl = f:sub(i, i)
-    gg:rect(cx, cy, tw, th, { line_width = i == cur and 4 or 2 })
-    gg:text(cx + tw // 2 - kit.width(kit.font('medium'), tostring(i)) // 2, cy + 8, tostring(i), { font = kit.font('medium') })
-    if fl ~= '0' then
-      -- a tick; first try gets a second stroke under it
-      local tx, ty = cx + tw // 2 - 10, cy + 40
-      for o = 0, 1 do gg:line(tx, ty + 6 + o, tx + 6, ty + 12 + o); gg:line(tx + 6, ty + 12 + o, tx + 20, ty + o) end
-      if fl == '2' then gg:rect(cx + 6, cy + th - 8, tw - 12, 3, { fill = true }) end
+    local solved = fl ~= '0'
+    if solved then cv.shadow(x, y, 78, 60, 10, 4) end
+    cv.box(x, y, 78, 60, 10, i == cur and 5 or (solved and 2 or 1))
+    cv.word('num', x + 39, y + (solved and 20 or 30), tostring(i))
+    if solved then
+      cv.line(x + 30, y + 41, x + 36, y + 47, 3); cv.line(x + 36, y + 47, x + 48, y + 35, 3)
+      if fl == '2' then cv.fill(x + 16, y + 52, 46, 3, 1) end
     end
+    hit(x, y, 78, 60, function() pz_goto(k, i) end)
   end
-  local by = y0 + LROWS * (th + 6) + 6
-  local bw = (W - 24 - 2 * 8) // 3
-  kit.button(gg, 12, by, bw, 56, 'Prev')
-  kit.button(gg, 12 + bw + 8, by, bw, 56, 'Puzzle')
-  kit.button(gg, 12 + 2 * (bw + 8), by, bw, 56, 'Next')
-  gg:text(12, by + 66, 'Tick: solved. Bar: first try.', { font = kit.font('small') })
-end
-
-local function tap_list(x, y)
-  local k = PZ.bank
-  local n = bank_count(k)
-  local pages = math.max(1, (n + 39) // 40)
-  local tw, th, x0, y0 = list_geom()
-  local by = y0 + LROWS * (th + 6) + 6
-  local bw = (W - 24 - 2 * 8) // 3
-  if in_rect(x, y, 12, by, bw, 56) then PZ.lpage = math.max(1, PZ.lpage - 1); return end
-  if in_rect(x, y, 12 + bw + 8, by, bw, 56) then screen = 'puzzle'; return end
-  if in_rect(x, y, 12 + 2 * (bw + 8), by, bw, 56) then PZ.lpage = math.min(pages, PZ.lpage + 1); return end
-  if x >= x0 and y >= y0 then
-    local col, row = (x - x0) // (tw + 6), (y - y0) // (th + 6)
-    if col < LCOLS and row < LROWS and (x - x0) % (tw + 6) < tw and (y - y0) % (th + 6) < th then
-      local i = (PZ.lpage - 1) * 40 + row * LCOLS + col + 1
-      if i <= n then pz_goto(k, i) end
-    end
-  end
+  if PZ.lpage > 1 then button(24, 684, 136, 56, 'Back 40', 'small', function() PZ.lpage = PZ.lpage - 1 end) end
+  if PZ.lpage < pages then button(320, 684, 136, 56, 'Next 40', 'small', function() PZ.lpage = PZ.lpage + 1 end) end
+  ctext(W // 2, 702, PZ.lpage .. ' of ' .. pages, 'small')
+  ctext(W // 2, 756, 'Check: solved. Bar: first try.', 'small')
 end
 
 ------------------------------------------------------------------ the game against the reader
@@ -523,7 +562,7 @@ local function side_name(s) return s > 0 and 'White' or 'Black' end
 local function g_save()
   local t = {}
   for i, h in ipairs(G.history) do t[i] = R.uci(h.m) end
-  kit.write('game.txt', 'mode=' .. G.mode .. '\nlevel=' .. G.level .. '\nme=' .. G.me .. '\nmoves=' .. table.concat(t, ' '))
+  save('game.txt', 'mode=' .. G.mode .. '\nlevel=' .. G.level .. '\nme=' .. G.me .. '\ncounted=' .. tostring(G.counted or false) .. '\nmoves=' .. table.concat(t, ' '))
 end
 
 local function g_popup()
@@ -532,18 +571,18 @@ local function g_popup()
   if r == 0 then title = 'Draw'
   elseif G.mode == 'ai' then title = (r == G.me) and 'You won!' or 'You lost'
   else title = side_name(r) .. ' wins' end
-  kit.show({ title = title, lines = { (why:sub(1, 1):upper() .. why:sub(2)) .. '.' },
-             rows = { { { 'New game', function() kit.close(); new_game_menu() end }, { 'Close', kit.close } } },
-             cancel = kit.close })
+  ui.show({ title = title, lines = { (why:sub(1, 1):upper() .. why:sub(2)) .. '.' },
+             rows = { { { 'New game', function() ui.close(); new_game_menu() end }, { 'Close', ui.close } } },
+             cancel = ui.close })
 end
 
 local function g_check_end()
   local r, why = R.outcome(G.pos, G.keys)
   G.result = r and { r = r, why = why } or nil
   if not G.result then return end
-  if r == 0 then msg = 'Draw: ' .. why .. '.'
-  elseif G.mode == 'ai' then msg = (r == G.me and 'Checkmate. You win!' or 'Checkmate. The reader wins.')
-  else msg = 'Checkmate. ' .. side_name(r) .. ' wins.' end
+  if r == 0 then msg = why:sub(1, 1):upper() .. why:sub(2) .. '.'
+  elseif G.mode == 'ai' then msg = (r == G.me and 'You win!' or 'The computer wins.')
+  else msg = side_name(r) .. ' wins.' end
 end
 
 local function g_play(m)
@@ -555,7 +594,13 @@ local function g_play(m)
   G.sel, G.targets, G.hint = nil, {}, nil
   msg = nil
   g_check_end()
-  if G.result and not G.loading then g_popup() end
+  if G.result and not G.loading then
+    if G.mode == 'ai' and not G.counted then      -- a game counts once, also when it is undone and replayed
+      G.counted = true
+      stat_game(G.level, G.result.r * G.me)
+    end
+    g_popup()
+  end
   kit.moved()
 end
 
@@ -570,8 +615,8 @@ local function g_new(mode, lv, side)
   G.pos = R.from_fen(R.START)
   G.history, G.keys = {}, { R.key(G.pos) }
   G.sel, G.targets, G.hint, G.last, G.result = nil, {}, nil, nil, nil
-  G.started = true
-  if G.mode == 'ai' then msg = 'You play ' .. side_name(G.me) .. ' against the reader (' .. E.LEVELS[G.level].name .. ').'
+  G.started, G.counted = true, false
+  if G.mode == 'ai' then msg = 'You play ' .. side_name(G.me) .. ' against the computer (' .. E.LEVELS[G.level].name .. ').'
   else msg = 'Two players: White starts.' end
   screen = 'play'
   g_after_move()
@@ -605,6 +650,7 @@ local function g_load()
   G.me = tonumber(t.me) == -1 and -1 or 1
   G.pos = R.from_fen(R.START)
   G.history, G.keys = {}, { R.key(G.pos) }
+  G.counted = t.counted == 'true'
   G.loading = true
   for s in (t.moves or ''):gmatch('%S+') do
     local mv = R.from_uci(G.pos, s)
@@ -635,7 +681,7 @@ local function g_step(c)
     g_save()
   else
     G.hint = { R.move_from(best), R.move_to(best) }
-    msg = 'Hint: ' .. R.san(G.pos, best) .. '.'
+    msg = 'Hint: ' .. R.san(G.pos, best)
   end
   kit.refresh()
 end
@@ -667,85 +713,44 @@ end
 
 local function g_status()
   if G.result then return G.result.r == 0 and 'Draw' or 'Checkmate' end
-  local check = R.in_check(G.pos) and ' (check)' or ''
+  local check = R.in_check(G.pos) and ', check' or ''
   if G.mode == 'ai' then
-    if G.think and G.think.kind == 'move' then return 'The reader is thinking...' end
+    if G.think and G.think.kind == 'move' then return 'Thinking' end
     if G.pos.side == G.me then return 'Your move' .. check end
   end
   return side_name(G.pos.side) .. ' to move' .. check
 end
 
-local function draw_play(gg)
-  local who = G.mode == 'ai' and ('You: ' .. side_name(G.me) .. '   reader: ' .. E.LEVELS[G.level].name) or 'Two players'
-  header(gg, 'Chess', who .. '   move ' .. G.pos.full)
-  gg:text(12, TOP + 88, g_status(), { font = kit.font('medium') })
-  local flip = g_flip()
-  local pos = G.pos
-  draw_board_base(gg, flip, function(f, r)
-    local p = pos.b[21 + r * 10 + f]
-    if p == 0 then return nil end
-    local key = LETTER[p > 0 and p or -p]
-    return p > 0 and key:upper() or key
-  end)
-  if G.last then for _k, s in ipairs(G.last) do frame_sq(gg, R.file(s), R.rank(s), flip, 'last') end end
-  if not G.result or G.result.why == 'checkmate' then
-    if R.in_check(pos) then local s = pos.king[pos.side]; frame_sq(gg, R.file(s), R.rank(s), flip, 'check') end
-  end
-  if G.sel then
-    frame_sq(gg, R.file(G.sel), R.rank(G.sel), flip, 'sel')
-    local seen = {}
-    for _k, m in ipairs(G.targets) do
-      local t = R.move_to(m)
-      if not seen[t] then
-        seen[t] = true
-        local f, r = R.file(t), R.rank(t)
-        marker(gg, f, r, flip, pos.b[t] ~= 0, (f + r) % 2 == 0)
-      end
-    end
-  end
-  if G.hint then for _k, s in ipairs(G.hint) do frame_sq(gg, R.file(s), R.rank(s), flip, 'hint') end end
-  local lines = {}
-  if #G.history > 0 then lines[#lines + 1] = g_recent() end
-  if msg then for _k, l in ipairs(kit.wrap(msg, 'small', W - 24)) do lines[#lines + 1] = l end end
-  for k, l in ipairs(lines) do
-    if k > 3 then break end
-    gg:text(12, BY + 8 * SQ + 30 + (k - 1) * 22, kit.short(l, 52), { font = kit.font('small') })
-  end
-  local labels = { 'Undo', 'Hint', 'New game' }
-  local bw = math.floor((W - 24 - 2 * 8) / 3)
-  for k, l in ipairs(labels) do kit.button(gg, 12 + (k - 1) * (bw + 8), BTN_Y, bw, BTN_H, l) end
-end
-
 local function choose_side(lv)
-  kit.show({ title = 'Play as', lines = { 'Against the reader, ' .. E.LEVELS[lv].name .. '.' },
-             rows = { { { 'White', function() kit.close(); g_new('ai', lv, 1) end },
-                        { 'Black', function() kit.close(); g_new('ai', lv, -1) end } },
-                      { { 'Either', function() kit.close(); g_new('ai', lv, math.random(2) == 1 and 1 or -1) end } },
-                      { { 'Cancel', kit.close } } },
-             cancel = kit.close })
+  ui.show({ title = 'Play as', lines = { 'Against the computer, ' .. E.LEVELS[lv].name .. '.' },
+             rows = { { { 'White', function() ui.close(); g_new('ai', lv, 1) end },
+                        { 'Black', function() ui.close(); g_new('ai', lv, -1) end } },
+                      { { 'Either', function() ui.close(); g_new('ai', lv, math.random(2) == 1 and 1 or -1) end } },
+                      { { 'Cancel', ui.close } } },
+             cancel = ui.close })
 end
 
 new_game_menu = function()
-  local function lv(i) return { E.LEVELS[i].name, function() kit.close(); choose_side(i) end } end
-  kit.show({ title = 'New game', lines = { 'Play against the reader, or two players on one reader.' },
+  local function lv(i) return { E.LEVELS[i].name, function() ui.close(); choose_side(i) end } end
+  ui.show({ title = 'New game', lines = { 'Play the computer, or two players on one reader.' },
              rows = { { lv(1), lv(2) }, { lv(3), lv(4) },
-                      { { 'Two players', function() kit.close(); g_new('two', G.level, 1) end } },
-                      { { 'Cancel', kit.close } } },
-             cancel = kit.close })
+                      { { 'Two players', function() ui.close(); g_new('two', G.level, 1) end } },
+                      { { 'Cancel', ui.close } } },
+             cancel = ui.close })
 end
 
 local function choose_promotion(list)
   local function pick(promo, label)
     return { label, function()
-      kit.close()
+      ui.close()
       for _k, m in ipairs(list) do
         if R.move_promo(m) == promo then g_play(m); g_after_move(); return end
       end
     end }
   end
-  kit.show({ title = 'Promote to', rows = { { pick(5, 'Queen'), pick(4, 'Rook') }, { pick(3, 'Bishop'), pick(2, 'Knight') },
-                                            { { 'Cancel', kit.close } } },
-             cancel = kit.close })
+  ui.show({ title = 'Promote to', rows = { { pick(5, 'Queen'), pick(4, 'Rook') }, { pick(3, 'Bishop'), pick(2, 'Knight') },
+                                            { { 'Cancel', ui.close } } },
+             cancel = ui.close })
 end
 
 local function g_my_turn()
@@ -753,20 +758,8 @@ local function g_my_turn()
   return G.mode == 'two' or G.pos.side == G.me
 end
 
-local function tap_play(x, y)
-  local bw = math.floor((W - 24 - 2 * 8) / 3)
-  for k = 1, 3 do
-    if in_rect(x, y, 12 + (k - 1) * (bw + 8), BTN_Y, bw, BTN_H) then
-      if k == 1 then g_undo()
-      elseif k == 2 then if g_my_turn() then msg = 'Looking for a good move...'; G.hint = nil; start_thinking('hint') end
-      else new_game_menu() end
-      return
-    end
-  end
+local function g_tap(f, r)
   if not g_my_turn() then return end
-  if not in_rect(x, y, BX, BY, 8 * SQ, 8 * SQ) then G.sel, G.targets = nil, {}; return end
-  local f, r = (x - BX) // SQ, 7 - (y - BY) // SQ
-  if g_flip() then f, r = 7 - f, 7 - r end
   local s = 21 + r * 10 + f
   local pos = G.pos
   local p = pos.b[s]
@@ -787,132 +780,232 @@ local function tap_play(x, y)
   end
 end
 
+local function draw_play()
+  cv.base(true)
+  if G.mode == 'ai' then topbar('Computer', E.LEVELS[G.level].name .. '   move ' .. G.pos.full)
+  else topbar('Two players', 'Move ' .. G.pos.full) end
+  cv.base(false)
+  local flip = g_flip()
+  local pos = G.pos
+  draw_board(flip, function(f, r)
+    local p = pos.b[21 + r * 10 + f]
+    if p == 0 then return nil end
+    local key = LETTER[p > 0 and p or -p]
+    return p > 0 and key:upper() or key
+  end, g_tap)
+  local function mark(s, kind) frame_sq(R.file(s), R.rank(s), flip, kind) end
+  if G.last then for _k, s in ipairs(G.last) do mark(s, 'last') end end
+  if (not G.result or G.result.why == 'checkmate') and R.in_check(pos) then mark(pos.king[pos.side], 'check') end
+  if G.sel then
+    mark(G.sel, 'sel')
+    local seen = {}
+    for _k, m in ipairs(G.targets) do
+      local t = R.move_to(m)
+      if not seen[t] then
+        seen[t] = true
+        marker(R.file(t), R.rank(t), flip, pos.b[t] ~= 0)
+      end
+    end
+  end
+  if G.hint then for _k, s in ipairs(G.hint) do mark(s, 'hint') end end
+  local sub = msg
+  if #G.history > 0 then
+    local rec = g_recent()
+    sub = msg and (msg .. '\n' .. rec) or rec
+  end
+  status(pos.side > 0 and 'K' or 'k', g_status(), sub or 'Tap a piece, then its square.')
+  cv.base(true)
+  button_row({
+    { 'Undo', g_undo },
+    { 'Hint', function() if g_my_turn() then msg = 'Looking for a good move...'; G.hint = nil; start_thinking('hint') end end },
+    { 'New game', function() new_game_menu() end },
+  })
+  cv.base(false)
+end
+
+------------------------------------------------------------------ stats screen
+
+local DOW = { 'Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed' }   -- day 0 (1970-01-01) was a Thursday
+
+local function draw_stats()
+  topbar('Stats')
+  local solved = 0
+  for k = 1, #BANKS do solved = solved + (tier_counts(k)) end
+  local d = today()
+  local streak = (d > 0 and ST.last_day >= d - 1) and ST.streak or 0
+  for k, t in ipairs({ { solved, 'Solved' }, { streak, 'Day streak' }, { ST.max_streak, 'Best streak' } }) do
+    local x = 24 + (k - 1) * 148
+    raised(x, 66, 136, 82, 16, 3, 6)
+    cv.word('title', x + 68, 94, tostring(t[1]))
+    ctext(x + 68, 116, t[2], 'small')
+  end
+  cv.word_left('head', 24, 180, 'Puzzles')
+  rtext(330, 171, 'Solved', 'small'); rtext(446, 171, 'First try', 'small')
+  raised(24, 198, 432, 178, 14, 2, 5)
+  for k, b in ipairs(BANKS) do
+    local y = 206 + (k - 1) * 28
+    local s, c = tier_counts(k)
+    text(40, y, b.label, 'small')
+    rtext(330, y, tostring(s), 'small')
+    rtext(440, y, s > 0 and (c * 100 // s) .. '%' or '0%', 'small')
+  end
+  cv.word_left('head', 24, 408, 'Computer')
+  rtext(280, 399, 'Won', 'small'); rtext(360, 399, 'Lost', 'small'); rtext(446, 399, 'Drawn', 'small')
+  raised(24, 426, 432, 122, 14, 2, 5)
+  for k, l in ipairs(E.LEVELS) do
+    local y = 434 + (k - 1) * 28
+    text(40, y, l.name, 'small')
+    rtext(280, y, tostring(ST['w' .. k]), 'small'); rtext(360, y, tostring(ST['l' .. k]), 'small'); rtext(440, y, tostring(ST['d' .. k]), 'small')
+  end
+  cv.word_left('head', 24, 580, 'Last 7 days')
+  local mx = 1
+  for k = 0, 6 do mx = math.max(mx, ST.days[d - k] or 0) end
+  for k = 0, 6 do
+    local day = d - 6 + k
+    local n = ST.days[day] or 0
+    local x = 34 + k * 62
+    if n > 0 then
+      local h = math.max(10, n * 90 // mx)
+      cv.shadow(x, 720 - h, 40, h, 8, 4)
+      cv.box(x, 720 - h, 40, h, 8, 2)
+      ctext(x + 20, 720 - h - 23, tostring(n), 'small')
+    end
+    cv.fill(x, 723, 40, 3, 1)
+    if d > 0 then ctext(x + 20, 728, DOW[day % 7 + 1], 'small') end
+  end
+  text(24, 762, 'Streaks and games count from 0.3.0.', 'small')
+end
+
 ------------------------------------------------------------------ home
 
-local HOME_BTN = { y = TOP + 120, h = 108, gap = 14 }
-
 local function game_summary()
-  if not G.started or #G.history == 0 then return 'Start a game' end
+  if not G.started or #G.history == 0 or G.mode ~= 'ai' then return 'Start a game' end
   if G.result then return 'Game over, start a new one' end
-  return G.mode == 'ai' and ('Continue: ' .. E.LEVELS[G.level].name .. ', move ' .. G.pos.full) or ('Continue: two players, move ' .. G.pos.full)
+  return E.LEVELS[G.level].name .. ', move ' .. G.pos.full
 end
 
 local function total_solved()
-  local s = 0
-  for k = 1, #BANKS do s = s + (tier_counts(k)) end
-  return s
+  local s, n = 0, 0
+  for k = 1, #BANKS do s = s + (tier_counts(k)); n = n + bank_count(k) end
+  return s .. ' of ' .. n .. ' solved'
 end
 
-local function draw_home(gg)
-  gg:text(W // 2 - kit.width(kit.font('large'), 'Chess') // 2, TOP + 20, 'Chess', { font = kit.font('large') })
-  gg:rect(12, TOP + 70, W - 24, 4, { fill = true })
-  gg:rect(12, TOP + 78, W - 24, 2, { fill = true })
-  local items = {
-    { 'Puzzles', total_solved() .. ' of ' .. (#BANKS * PER) .. ' solved' },
-    { 'Play the computer', game_summary() },
-    { 'Two players', 'On this reader' },
-  }
-  for k, it in ipairs(items) do
-    local y = HOME_BTN.y + (k - 1) * (HOME_BTN.h + HOME_BTN.gap)
-    gg:rect(12, y, W - 24, HOME_BTN.h, { line_width = 3 })
-    gg:text(32, y + 20, it[1], { font = kit.font('large') })
-    gg:text(32, y + 66, kit.short(it[2], 44), { font = kit.font('small') })
-  end
-  gg:text(12, H - 52, 'Puzzles: Lichess database (CC0).', { font = kit.font('small') })
+local function open_ai()
+  if G.started and #G.history > 0 and G.mode == 'ai' and not G.result then screen = 'play' else new_game_menu() end
+end
+local function open_two()
+  if G.started and #G.history > 0 and G.mode == 'two' and not G.result then screen = 'play'
+  elseif G.started and #G.history > 0 and G.mode == 'ai' and not G.result then
+    ui.show({ title = 'Two players', lines = { 'The game against the computer will be replaced.' },
+              rows = { { { 'Replace', function() ui.close(); g_new('two', G.level, 1) end }, { 'Cancel', ui.close } } },
+              cancel = ui.close })
+  else g_new('two', G.level, 1) end
 end
 
-local function tap_home(x, y)
-  for k = 1, 3 do
-    local by = HOME_BTN.y + (k - 1) * (HOME_BTN.h + HOME_BTN.gap)
-    if in_rect(x, y, 12, by, W - 24, HOME_BTN.h) then
-      msg = nil
-      if k == 1 then screen = 'tiers'
-      elseif k == 2 then
-        if G.started and #G.history > 0 and G.mode == 'ai' and not G.result then screen = 'play'
-        else new_game_menu() end
-      else
-        if G.started and #G.history > 0 and G.mode == 'two' and not G.result then screen = 'play'
-        elseif G.started and #G.history > 0 and G.mode == 'ai' and not G.result then
-          kit.show({ title = 'Start a two player game?', lines = { 'The game against the reader will be replaced.' },
-                     rows = { { { 'Replace', function() kit.close(); g_new('two', G.level, 1) end }, { 'Cancel', kit.close } } },
-                     cancel = kit.close })
-        else g_new('two', G.level, 1) end
-      end
-      return
-    end
+local function draw_home()
+  local i = 0
+  for ch in ('CHESS'):gmatch('.') do
+    local x = 60 + i * 74
+    raised(x, 24, 64, 70, 12, (i % 2 == 0) and 5 or 2, 6)
+    cv.word('big', x + 32, 59, ch)
+    i = i + 1
   end
+  local two = (G.mode == 'two' and #G.history > 0 and not G.result) and 'Move ' .. G.pos.full or 'On this reader'
+  for k, it in ipairs({ { 'Puzzles', total_solved(), function() screen = 'tiers' end },
+                        { 'Computer', game_summary(), open_ai }, { 'Two players', two, open_two } }) do
+    local y = 122 + (k - 1) * 156
+    raised(24, y, 432, 136, 18, 3, 8)
+    cv.word_left('title', 48, y + 48, it[1])
+    text(48, y + 78, fit(it[2], 'medium', k == 3 and 236 or 280), 'medium')
+    if k == 1 then cv.pic('hi', 336, y + 14, 'n')
+    elseif k == 2 then cv.pic('hi', 336, y + 14, 'k')
+    else cv.pic('hi', 350, y + 10, 'p'); cv.wipe('hm', 300, y + 20, 'p'); cv.pic('hi', 300, y + 20, 'P') end
+    hit(24, y, 432, 136, function() msg = nil; it[3]() end)
+  end
+  button(24, 594, 432, 62, 'Stats', 'medium', function() screen = 'stats' end)
+  text(24, 750, 'Puzzles from Lichess', 'small')
+  rtext(W - 8, 762, VERSION, 'small')
 end
 
 ------------------------------------------------------------------ host callbacks
 
-local function save_screen() kit.write('screen.txt', screen) end
+local function save_screen() save('screen.txt', screen) end
 
 function on_draw(c, gg)
   if not gg then return end
   local ok, e = pcall(function()
     gg:clear(0)
-    if screen == 'home' then draw_home(gg)
-    elseif screen == 'tiers' then draw_tiers(gg)
-    elseif screen == 'puzzle' then draw_puzzle(gg)
-    elseif screen == 'list' then draw_list(gg)
-    else draw_play(gg) end
-    if kit.modal() then kit.draw_modal(gg) end
-    if ERR then gg:text(12, H - 30, kit.short('ERR ' .. ERR, 48), { font = kit.font('small') }) end
+    TEXTS, HITS = {}, {}
+    cv.begin()
+    if screen == 'home' then draw_home()
+    elseif screen == 'tiers' then draw_tiers()
+    elseif screen == 'puzzle' then draw_puzzle()
+    elseif screen == 'list' then draw_list()
+    elseif screen == 'stats' then draw_stats()
+    else draw_play() end
+    if ui.modal() then draw_modal() end
+    local shift = { image = function(_, img, x, y) gg:image(img, x, y + TOP) end,
+      rect = function(_, x, y, w, h, o) gg:rect(x, y + TOP, w, h, o) end,
+      line = function(_, x1, y1, x2, y2, o) gg:line(x1, y1 + TOP, x2, y2 + TOP, o) end }
+    local large = kit.font('large')
+    cv.paint(shift, function(x, y, str, set)
+      if set == 'pi' or set == 'hi' then x, y = x + 20, y + 14 end        -- no picture: letters for pieces
+      gg:text(x, y + TOP, str, { font = (set == 'tiny' or set == 'num') and kit.font('small') or large })
+    end)
+    for _k, t in ipairs(TEXTS) do gg:text(t[1], t[2] + TOP, t[3], { font = kit.font(t[4]) }) end
+    if ERR then gg:text(12, 772, kit.short('ERR ' .. ERR, 48), { font = kit.font('small') }) end
   end)
-  if not ok then pcall(function() gg:text(8, H - 60, kit.short('draw ERR ' .. tostring(e), 46)) end) end
+  if not ok then pcall(function() gg:text(8, 740, kit.short('draw ERR ' .. tostring(e), 46)) end) end
 end
 
-local function go_back()
+go_back = function()
   if screen == 'list' then screen = 'puzzle'
   elseif screen == 'puzzle' then screen = 'tiers'
-  elseif screen == 'tiers' or screen == 'play' then screen = 'home'
+  elseif screen == 'tiers' or screen == 'play' or screen == 'stats' then screen = 'home'
   else return false end
   return true
 end
 
 local function tap(x, y)
-  if kit.tap_modal(x, y) then return end
-  if screen ~= 'home' and in_rect(x, y, W - 12 - 96, TOP + 4, 96, 44) then
-    if screen == 'puzzle' or screen == 'list' then screen = 'tiers' else screen = 'home' end
-    return
+  for k = #HITS, 1, -1 do
+    local h = HITS[k]
+    if x >= h[1] and x < h[1] + h[3] and y >= h[2] and y < h[2] + h[4] then h[5](); return true end
   end
-  if screen == 'home' then tap_home(x, y)
-  elseif screen == 'tiers' then tap_tiers(x, y)
-  elseif screen == 'puzzle' then tap_puzzle(x, y)
-  elseif screen == 'list' then tap_list(x, y)
-  else tap_play(x, y) end
+  if screen == 'play' and G.sel then G.sel, G.targets = nil, {}; return true end
+  if screen == 'puzzle' and PZ.sel then PZ.sel = nil; return true end
+  return false
 end
 
+-- Every pointer event is answered as ours, but only a finished tap or a key that did something redraws.
 function on_input(c, ev)
-  ERR = nil
-  local handled = true
+  if type(ev) ~= 'table' then return false end
+  local acted, handled = false, true
   local ok, e = pcall(function()
-    if type(ev) ~= 'table' then return end
-    if ev.type == 'pointer' and ev.phase == 'up' then
-      tap(ev.x or 0, ev.y or 0)
-      save_screen()
+    if ev.type == 'pointer' then
+      if ev.phase == 'up' and not tostring(ev.gesture or ''):find('swipe') then acted = tap(ev.x or 0, ev.y or 0) end
     elseif ev.type == 'key' and ev.key == 'back' then
-      if ev.phase ~= 'up' and ev.phase ~= nil then return end
-      if kit.modal() then
-        if kit.modal().cancel then kit.modal().cancel() end
-      elseif not go_back() then handled = false end
-      save_screen()
-    elseif ev.type == 'key' and kit.key_accepted(ev) then
-      if kit.modal() then return end
-      if screen == 'puzzle' then
-        if ev.key == 'down' or ev.key == 'right' then pz_start(PZ.bank, next_unsolved(PZ.bank, PZ.idx[PZ.bank] or 1))
-        elseif ev.key == 'up' or ev.key == 'left' then pz_start(PZ.bank, math.max(1, (PZ.idx[PZ.bank] or 1) - 1)) end
-      end
+      if ev.phase == 'up' or ev.phase == nil then handled = ui.modal() ~= nil or screen ~= 'home'; return end
+      if not kit.key_accepted(ev) then return end
+      acted = true
+      if ui.modal() then (ui.modal().cancel or ui.close)()
+      elseif not go_back() then acted, handled = false, false end
+    elseif ev.type == 'key' and kit.key_accepted(ev) and not ui.modal() and screen == 'puzzle' then
+      if ev.key == 'down' or ev.key == 'right' then pz_next(); acted = true
+      elseif ev.key == 'up' or ev.key == 'left' then pz_start(PZ.bank, math.max(1, (PZ.idx[PZ.bank] or 1) - 1)); acted = true end
     end
   end)
-  if not ok then ERR = tostring(e) end
-  pcall(pz_save)
-  kit.refresh()
+  if not ok then ERR = tostring(e); acted = true elseif acted then ERR = nil end
+  if acted then
+    pcall(pz_save)
+    pcall(save_screen)
+    kit.refresh()
+  end
   return handled
 end
 
 function on_load(c)
   local ok, e = pcall(function()
+    load_stats()
     pz_load()
     local k = PZ.bank
     local keep = PZ.keep or {}
@@ -923,7 +1016,7 @@ function on_load(c)
     end
     g_load()
     local s = kit.read('screen.txt')
-    screen = (s == 'puzzle' or s == 'list' or s == 'tiers' or s == 'play') and s or 'home'
+    screen = (s == 'puzzle' or s == 'list' or s == 'tiers' or s == 'play' or s == 'stats') and s or 'home'
     if screen == 'play' and not (G.started and #G.history > 0) then screen = 'home' end
     if screen == 'list' then screen = 'puzzle' end
     if G.mode == 'ai' and not G.result and #G.history > 0 and G.pos.side ~= G.me then start_thinking('move') end
@@ -935,6 +1028,7 @@ function on_leave() G.think = nil; pcall(pz_save); pcall(save_screen) end
 
 if rawget(_G, '__TEST') then
   __TEST.api = { PZ = PZ, G = G, R = R, E = E, screen = function() return screen end, set_screen = function(s) screen = s end,
-                 tap = tap, step = g_step, new = g_new, pz_start = pz_start, pz_try = pz_try, psq = psq,
-                 flags_of = flags_of, next_unsolved = next_unsolved, tier_counts = tier_counts }
+                 tap = tap, step = g_step, play = g_play, new = g_new, pz_start = pz_start, pz_try = pz_try, psq = psq,
+                 stats = function() return ST end, ui = ui, err = function() return ERR end, set_today = function(f) today = f end,
+                 pz_tap = pz_tap, g_tap = g_tap, flags_of = flags_of, next_unsolved = next_unsolved, tier_counts = tier_counts }
 end

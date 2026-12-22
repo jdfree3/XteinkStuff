@@ -105,6 +105,8 @@ heavier per tap without any test failing, and it was only noticed on the device 
    * Prefer native commands (`rect`, `line`, `polyline`, `text`) over pictures painted in Lua.
    * If a screen must be painted in Lua, use `apps/gridsudoku/app/src/canvas.lua`: it repaints only the
      bands that changed. Put what rarely changes in its background layer (`cv.base(true)`).
+     The copy in `apps/gridchess/app/src` has three cached layers (`cv.layer(1 to 3)`) and one pass sprites (`cv.stamp`):
+     use it for boards with pieces.
    * Decode a picture once and keep it while it is shown. Never decode an unchanged picture again.
    * Compute text wrapping, parsing and puzzle logic when the data changes, not on every draw.
    * Write storage only when data changed, and keep the files written on a tap small.
