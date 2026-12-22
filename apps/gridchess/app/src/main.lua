@@ -33,13 +33,34 @@ local screen = 'home'          -- home, tiers, puzzle, list, play, stats, settin
 -- piece sets: board ink and mask, home card ink and mask. Classic is the original art.
 local SETS = { { id = 'classic', name = 'Classic', i = 'pi', m = 'pm', h = 'hi', n = 'hm', off = 0 } }
 for _k, s in ipairs({ { 's6', 'Arch' }, { 's7', 'Bell' }, { 's11', 'Blend' }, { 's13', 'Arcade' }, { 's16', 'Clean' },
-                      { 's17', 'Slim' }, { 's18', 'Stout' }, { 's19', 'Plinth' }, { 's20', 'Dome' }, { 's21', 'Swoop' } }) do
+                      { 's17', 'Slim' }, { 's18', 'Stout' }, { 's19', 'Plinth' }, { 's20', 'Dome' }, { 's21', 'Swoop' }, { 's22', 'Dome 3D', true } }) do
   local id = s[1]
-  SETS[#SETS + 1] = { id = id, name = s[2], i = id .. 'i', m = id .. 'm', h = id .. 'h', n = id .. 'n', off = 8 }
+  SETS[#SETS + 1] = { id = id, name = s[2], i = id .. 'i', m = id .. 'm', h = id .. 'h', n = id .. 'n', off = 8,
+    d = s[3] and id .. 'd', e = s[3] and id .. 'e' }      -- shaded sets have their own dark mode art: board, home
 end
 -- dark: the reader inverts the whole screen, so the app draws pieces and squares the other way round
 local OPT = { set = 1, dark = false }
 local msg, ERR = nil, nil
+
+------------------------------------------------------------------ asking for a redraw
+
+-- The device sometimes drops a redraw asked for during a tap: the app moves on and the screen shows it only
+-- after the next tap. So every request is repeated from a timer until one was asked for after a finished frame.
+local ASKED, DRAWN = 0, 0              -- number of the last request, and the last one a frame was drawn for
+local function invalidate() pcall(function() ctx:invalidate() end) end
+local function refresh()
+  ASKED = ASKED + 1
+  local n, tries = ASKED, 0
+  invalidate()
+  local function again()
+    if n ~= ASKED then return end      -- a newer request has its own timer
+    tries = tries + 1
+    local seen = DRAWN >= n
+    invalidate()
+    if not seen and tries < 8 then pcall(function() ctx:after(80, again) end) end
+  end
+  pcall(function() ctx:after(60, again) end)
+end
 
 ------------------------------------------------------------------ drawing
 
@@ -80,10 +101,16 @@ for ch in ('KQRBNP'):gmatch('.') do
   local l = ch:lower()
   SWAP[ch], SWAP[l], LOW[ch], LOW[l] = l, ch, l, l
 end
-local function art_of(key) if OPT.dark then return SWAP[key] end return key end
+-- picture set and key for a piece; own is the set's dark mode art, if it has one
+local function art_of(set, own, key)
+  if not OPT.dark then return set, key end
+  if own then return own, key end
+  return set, SWAP[key]
+end
 local function draw_piece(key, x, y, set)
   set = set or SETS[OPT.set]
-  cv.stamp(set.i, x, y, OPT.dark and SWAP[key] or key, set.m, LOW[key])
+  local ink, ch = art_of(set.i, set.d, key)
+  cv.stamp(ink, x, y, ch, set.m, LOW[key])
 end
 
 ------------------------------------------------------------------ boxes over the screen
@@ -161,6 +188,7 @@ local function draw_board(flip, piece_at, on_sq)
   cv.layer(2)
   local set, swap, stamp = SETS[OPT.set], OPT.dark and SWAP, cv.stamp
   local ink, mask, off = set.i, set.m, (SQ - PIC) // 2
+  if swap and set.d then ink, swap = set.d, nil end
   local x0, y0 = BX + 3, BY + 3
   for r = 0, 7 do
     for f = 0, 7 do
@@ -210,12 +238,21 @@ end
 
 ------------------------------------------------------------------ storage and stats
 
--- write a file only when its content changed since the last write
-local WROTE = {}
+-- write a file only when its content changed since the last write, and from a timer: writing inside a tap
+-- holds up the redraw. on_leave writes what is still waiting.
+local WROTE, WAITING, flushing = {}, {}, false
+local function flush()
+  flushing = false
+  for name, s in pairs(WAITING) do kit.write(name, s) end
+  WAITING = {}
+end
 local function save(name, s)
   if WROTE[name] == s then return end
-  WROTE[name] = s
-  kit.write(name, s)
+  WROTE[name], WAITING[name] = s, s
+  if not flushing then
+    flushing = pcall(function() ctx:after(250, flush) end)
+    if not flushing then flush() end
+  end
 end
 
 local ST = { days = {} }
@@ -317,16 +354,21 @@ end
 
 local function bank_count(k) return COUNTS[k] or 0 end
 
+local AHEAD = { k = 0 }                -- lines i to i + 24 of the level read last, so Next rarely opens the file
 local function read_puzzle(k, i)
-  local r = open_bank(BANKS[k].file)
-  if not r then return nil end
-  local line
-  for _j = 1, i do
-    local ok, l = pcall(function() return r:read_line() end)
-    if not ok or l == nil then line = nil; break end
-    line = l
+  local line = AHEAD.k == k and AHEAD[i]
+  if not line then
+    local r = open_bank(BANKS[k].file)
+    if not r then return nil end
+    AHEAD = { k = k }
+    for j = 1, i + 24 do
+      local ok, l = pcall(function() return r:read_line() end)
+      if not ok or l == nil then break end
+      if j >= i then AHEAD[j] = l end
+    end
+    pcall(function() r:close() end)
+    line = AHEAD[i]
   end
-  pcall(function() r:close() end)
   if not line then return nil end
   local rating, fen, moves, themes = line:match('^(%d+)|([^|]+)|([^|]+)|?(.*)$')
   if not rating then return nil end
@@ -715,15 +757,20 @@ end
 local function g_step(c)
   local th = G.think
   if not th then return end
+  if DRAWN < ASKED and (th.wait or 0) < 12 then      -- show the player's move before thinking
+    th.wait = (th.wait or 0) + 1
+    pcall(function() ctx:after(50, g_step) end)
+    return
+  end
   local ok, best = coroutine.resume(th.co)
   if G.think ~= th then return end
-  if not ok then G.think = nil; ERR = tostring(best); kit.refresh(); return end
+  if not ok then G.think = nil; ERR = tostring(best); refresh(); return end
   if coroutine.status(th.co) ~= 'dead' then
-    pcall(function() ctx:after(1, g_step) end)
+    pcall(function() ctx:after(15, g_step) end)
     return
   end
   G.think = nil
-  if not best then kit.refresh(); return end
+  if not best then refresh(); return end
   if th.kind == 'move' then
     g_play(best)
     g_save()
@@ -731,7 +778,7 @@ local function g_step(c)
     G.hint = { R.move_from(best), R.move_to(best) }
     msg = 'Hint: ' .. R.san(G.pos, best)
   end
-  kit.refresh()
+  refresh()
 end
 
 start_thinking = function(kind)
@@ -742,7 +789,7 @@ start_thinking = function(kind)
     return E.think(copy, lv, { clock = function() return kit.now_ms() or 0 end, slice_ms = SLICE_MS, limit_ms = limit })
   end)
   G.think = { co = co, kind = kind }
-  pcall(function() ctx:after(30, g_step) end)
+  pcall(function() ctx:after(150, g_step) end)
 end
 
 local function g_flip() return G.mode == 'ai' and G.me < 0 end
@@ -967,11 +1014,15 @@ local function draw_home()
     text(48, y + 78, fit(it[2], 'medium', k == 3 and 236 or 280), 'medium')
     local set = SETS[OPT.set]
     local o = set.off
-    if k == 1 then cv.pic(set.h, 336 + o, y + 14 + o, art_of('n'))
-    elseif k == 2 then cv.pic(set.h, 336 + o, y + 14 + o, art_of('k'))
+    local function pic(x, yy, key)
+      local h, ch = art_of(set.h, set.e, key)
+      cv.pic(h, x + o, yy + o, ch)
+    end
+    if k == 1 then pic(336, y + 14, 'n')
+    elseif k == 2 then pic(336, y + 14, 'k')
     else
-      cv.pic(set.h, 350 + o, y + 10 + o, art_of('p')); cv.wipe(set.n, 300 + o, y + 20 + o, 'p')
-      cv.pic(set.h, 300 + o, y + 20 + o, art_of('P'))
+      pic(350, y + 10, 'p'); cv.wipe(set.n, 300 + o, y + 20 + o, 'p')
+      pic(300, y + 20, 'P')
     end
     hit(24, y, 432, 136, function() msg = nil; it[3]() end)
   end
@@ -1008,6 +1059,7 @@ function on_draw(c, gg)
       gg:text(x, y + TOP, str, { font = (set == 'tiny' or set == 'num') and kit.font('small') or large })
     end)
     for _k, t in ipairs(TEXTS) do gg:text(t[1], t[2] + TOP, t[3], { font = kit.font(t[4]) }) end
+    DRAWN = ASKED
     if ERR then gg:text(12, 772, kit.short('ERR ' .. ERR, 48), { font = kit.font('small') }) end
   end)
   if not ok then pcall(function() gg:text(8, 740, kit.short('draw ERR ' .. tostring(e), 46)) end) end
@@ -1053,7 +1105,7 @@ function on_input(c, ev)
   if acted then
     pcall(pz_save)
     pcall(save_screen)
-    kit.refresh()
+    refresh()
   end
   return handled
 end
@@ -1080,7 +1132,7 @@ function on_load(c)
   if not ok then ERR = tostring(e) end
 end
 
-function on_leave() G.think = nil; pcall(pz_save); pcall(save_screen) end
+function on_leave() G.think = nil; pcall(pz_save); pcall(save_screen); pcall(flush) end
 
 if rawget(_G, '__TEST') then
   __TEST.api = { PZ = PZ, G = G, R = R, E = E, screen = function() return screen end, set_screen = function(s) screen = s end,

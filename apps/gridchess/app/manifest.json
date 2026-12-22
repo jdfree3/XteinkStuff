@@ -1,7 +1,7 @@
 {
   "app_id": "gridchess",
   "display_name": "Chess",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "Josh",
   "description": "Lichess puzzles sorted by difficulty with progress, a game against the computer at four levels, stats, and selectable original piece sets, dark mode. Uses the open source rules and engine from the Chess apps in the Licorice toolkit (MIT).",
   "entry": "index.lua",

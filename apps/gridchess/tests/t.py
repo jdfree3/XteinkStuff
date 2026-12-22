@@ -52,10 +52,15 @@ def sq(h, name, flip=False):
     f, r = ord(name[0]) - 97, int(name[1]) - 1
     if flip: f, r = 7 - f, 7 - r
     tap(h, 12 + f * 57 + 28, 91 + (7 - r) * 57 + 28)
+def run_timers(h):
+    g = h.L.globals(); ts = list(g.timers.values()); g.timers = h.L.table()
+    for t in ts: t(g.ctx)
+def settle(h):
+    for _ in range(4): run_timers(h); draw(h)
 def think(h):
     g = h.L.globals(); n = 0
     while h.api.G.think is not None and n < 100000:
-        t = g.timers[len(g.timers)]; g.timers = h.L.table(); t(g.ctx); n += 1
+        run_timers(h); n += 1
     draw(h)
 _back = Harness.back
 def back(h): h.L.execute('fake = fake + 400'); _back(h)              # past the key debounce
@@ -66,6 +71,13 @@ h = new(); shot(h, 'home'); assert h.api.screen() == 'home'
 g = h.L.globals(); i, w = g.INV, g.WRITES
 for ph in ('down', 'move', 'move'): assert h.G.on_input(h.G.ctx, h.L.table(type='pointer', phase=ph, x=100, y=150)) is True
 assert (g.INV, g.WRITES) == (i, w), 'finger moves must not redraw or save'
+# a tap asks at once, never writes storage itself, asks again after the frame, then stays quiet
+settle(h); i, w = g.INV, g.WRITES; h.tap(240, 188); assert (g.INV, g.WRITES) == (i + 1, w)
+draw(h); run_timers(h); assert g.INV == i + 2 and g.WRITES > w; settle(h); assert g.INV == i + 2
+# a dropped redraw is asked for until a frame was drawn
+i = g.INV; h.tap(35, 38)
+for _ in range(3): run_timers(h)
+assert g.INV == i + 4; draw(h); settle(h); assert g.INV == i + 5 and len(g.timers) == 0
 tap(h, 240, 180); assert h.api.screen() == 'tiers'
 # solve three puzzles first try, one with a wrong move, one shown
 P = h.api.PZ
@@ -121,7 +133,7 @@ tap(h, 80, 730); G.think = None; draw(h); sq(h, 'd8', True); sq(h, 'h4', True); 
 shot(h, 'mate2')
 h.back(); draw(h); assert h.api.screen() == 'home'
 tap(h, 120, 625); assert h.api.screen() == 'stats'; shot(h, 'stats')
-saved = {k: str(v) for k, v in g.store.items()}
+settle(h); saved = {k: str(v) for k, v in g.store.items()}
 h2 = new(saved); assert h2.api.stats()['w1'] == 1 and h2.api.tier_counts(3) == (5, 3) and h2.api.screen() == 'stats'
 # saves written by 0.2.1
 old = {'puzzles.txt': 'bank=1\nply=2\nmistakes=0\nshown=false\ndone=false\nbanks=' + ';'.join('%d:%d:%s' % (k, 213, ('2' * 200 + '1' * 12 if k == 1 else '').ljust(400, '0')) for k in range(1, 7)),
@@ -132,21 +144,22 @@ h3.L.eval('function(a) local p = a.R.from_fen("7k/P7/8/8/8/8/8/K7 w - - 0 1") a.
 sq(h3, 'a7'); sq(h3, 'a8'); assert h3.api.ui.modal() is not None; shot(h3, 'promo'); press(h3, 'Knight'); assert h3.api.G.pos.b[91] == 2
 # settings: every set and dark mode draw on every screen, and the choice is kept
 h6 = new(old); tap(h6, 350, 625); assert h6.api.screen() == 'settings'; shot(h6, 'settings')
-for k in range(11):
+for k in range(12):
     x, y = 12 + (k % 3) * 156 + 70, 198 + (k // 3) * 144 + 60
-    tap(h6, x, y)
+    tap(h6, x, y); settle(h6)
     for dark in (False, True):
-        if ('dark=' + str(dark).lower()) not in str(h6.L.globals().store['settings.txt']): tap(h6, 240, 90)
+        if ('dark=' + str(dark).lower()) not in str(h6.L.globals().store['settings.txt']): tap(h6, 240, 90); settle(h6)
         for scr in ('home', 'play', 'puzzle'): h6.api.set_screen(scr); draw(h6)
         h6.api.set_screen('settings'); draw(h6)
 for scr in ('home', 'play'): h6.api.set_screen(scr); shot(h6, 'dark_' + scr)
+h6.G.on_leave()
 # every picture the app can ask for exists
 src = open(os.path.join(B, '..', 'app', 'src', 'pieces.lua')).read()
-for k in (6, 7, 11, 13, 16, 17, 18, 19, 20, 21):
-    for suffix, chs in (('i', 'KQRBNPkqrbnp'), ('m', 'kqrbnp'), ('h', 'KNPknp'), ('n', 'p')):
+for k in (6, 7, 11, 13, 16, 17, 18, 19, 20, 21, 22):
+    for suffix, chs in ((('d', 'KQRBNPkqrbnp'), ('e', 'KNPknp')) if k == 22 else ()) + (('i', 'KQRBNPkqrbnp'), ('m', 'kqrbnp'), ('h', 'KNPknp'), ('n', 'p')):
         for ch in chs: assert "P.s%d%s.c['%s']" % (k, suffix, ch) in src, (k, suffix, ch)
 again = new({k: str(v) for k, v in h6.L.globals().store.items()})
-assert 'set=s21' in str(again.L.globals().store['settings.txt']) and 'dark=true' in str(again.L.globals().store['settings.txt'])
+assert 'set=s22' in str(again.L.globals().store['settings.txt']) and 'dark=true' in str(again.L.globals().store['settings.txt'])
 h7 = new(old); print('open settings', h7.cost(lambda: h7.tap(350, 633))); a = h7.cost(lambda: h7.tap(238, 298)); b = h7.cost(lambda: h7.tap(240, 98))
 print('pick set', a, 'dark toggle', b)
 # cost

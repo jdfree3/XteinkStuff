@@ -18,7 +18,7 @@ local C = {}
 local LAYERS = { {}, {}, {} }
 local ops = LAYERS[3]
 local rows, src, Y0, Y1 = {}, nil, 0, 0          -- band being painted: rows Y0 to Y1 over string src
-local cache = { img = nil, tried = false }
+local cache = { img = nil, old = nil, tried = false }
 local sigs, strs = { {}, {}, {} }, { {}, {}, {} }  -- per layer and band: shape list and picture so far
 
 function C.begin() LAYERS = { {}, {}, {} }; ops = LAYERS[3] end
@@ -382,10 +382,10 @@ function C.paint(g, textfn)
   if update() or not cache.tried then
     pcall(function() ctx.budget:extend() end)
     local ok, img = pcall(function() return ctx.image:decode(bmp()) end)
-    local old = cache.img
-    cache.img = (ok and img) or nil
+    local gone = cache.old                          -- drawn two pictures ago: its frame is finished
+    cache.old, cache.img = cache.img, (ok and img) or nil
     cache.tried = true
-    if old then pcall(function() old.release(old) end) end
+    if gone then pcall(function() gone.release(gone) end) end
   end
   if cache.img then g:image(cache.img, 0, 0) else vectors(g, textfn) end
 end

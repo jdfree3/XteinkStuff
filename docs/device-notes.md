@@ -29,6 +29,9 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   * keep slow work (many storage reads, long loops) out of `on_input`; NYT Games read 40 files per tap there
   * where it still happens, ask once more from a timer after the tap
   The last three are the NYT Games 0.3.3 fix, confirmed on the device (Dec 21, 2026); which one matters is unknown.
+  Josh saw it again in Chess 0.4.0 (Dec 22, 2026), which asked once per tap and wrote storage inside it. Chess 0.5.0
+  repeats the request from a timer until one was asked for after a finished frame (`refresh` in `apps/gridchess/app/src/main.lua`),
+  writes storage from a timer, and lets the computer think only after the move was drawn. Not yet confirmed on the device.
 * Input events:
   * pointer: `{type = 'pointer', phase = 'down' | 'move' | 'up' | 'hold', x, y, gesture}`; the
     gesture (`tap`, `double_tap`, `long`, `swipe_*`) comes on the `up` event. Act on `up`.
