@@ -28,7 +28,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   * call plain `ctx:invalidate()`, never `ctx:invalidate('full')`
   * keep slow work (many storage reads, long loops) out of `on_input`; NYT Games read 40 files per tap there
   * where it still happens, ask once more from a timer after the tap
-  The last three are the NYT Games 0.3.3 fix, not yet confirmed on the device; which one matters is unknown.
+  The last three are the NYT Games 0.3.3 fix, confirmed on the device (Dec 21, 2026); which one matters is unknown.
 * Input events:
   * pointer: `{type = 'pointer', phase = 'down' | 'move' | 'up' | 'hold', x, y, gesture}`; the
     gesture (`tap`, `double_tap`, `long`, `swipe_*`) comes on the `up` event. Act on `up`.
@@ -90,7 +90,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   Dec 21, 2026: about 1.3 to 1.8 million Lua steps per tap, against 25 thousand for Sudoku 0.3.2 with native
   drawing). `canvas.lua` in `apps/gridsudoku/app/src` now keeps the picture as 24 row bands, repaints only bands
   that changed, and caches a background layer (`cv.base(true)`): 60 to 140 thousand steps. Count steps with
-  `h.cost(...)` in the harness on every build (`docs/workflow.md`, step 7). Device timing of the fix is not confirmed yet.
+  `h.cost(...)` in the harness on every build (`docs/workflow.md`, step 7). Josh confirmed both apps feel much better on the device (Dec 21, 2026).
 * Heavy work inside one frame (building a picture in Lua): call `ctx.budget:extend()` first.
 
 ## Storage and data
