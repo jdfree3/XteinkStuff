@@ -98,6 +98,7 @@ local function raster(o)
     end
   elseif k == 'word' then
     local f, x, y = G[o[2]], o[3], o[4]
+    y = y - (f.lift or 0)
     for ch in o[5]:gmatch('.') do
       local gl = f.c[ch]
       if gl then

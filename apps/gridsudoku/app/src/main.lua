@@ -8,7 +8,7 @@ local PER = 160
 local TOP, W, H = 8, 480, 792                  -- art is one 480 x 792 image drawn at y = TOP
 local CELL, BX, BY = 51, 7, 92                  -- one raised board, 465 px square
 local BOARD = 9 * CELL + 6
-local PAD_Y, PAD_W, PAD_H, PAD_GAP, PAD_X = 580, 47, 62, 5, 8
+local PAD_Y, PAD_W, PAD_H, PAD_GAP, PAD_X = 576, 47, 80, 5, 8
 local ACT_Y, ACT_H = 672, 56
 local VERSION = '@VERSION@'
 
@@ -399,10 +399,11 @@ local function draw_game()
   local n = counts(S.cells)
   for d = 1, 9 do
     local x = PAD_X + (d - 1) * (PAD_W + PAD_GAP)
-    if n[d] < 9 then                        -- a digit that is used up leaves the pad
-      cv.box(x, PAD_Y, PAD_W, PAD_H, 10, 2)
-      cv.word('digit', x + PAD_W // 2, PAD_Y + PAD_H // 2, tostring(d))
-    end
+    cv.box(x, PAD_Y, PAD_W, PAD_H, 10, 2)
+    cv.word('digit', x + PAD_W // 2, PAD_Y + 26, tostring(d))
+    local left = 9 - n[d]                   -- how many of this digit are still to be placed
+    if left > 0 then ctext(x + PAD_W // 2, PAD_Y + PAD_H - 30, tostring(left), 'small')
+    else cv.fill(x + 12, PAD_Y + PAD_H - 20, PAD_W - 24, 4, 2) end
     hit(x, PAD_Y, PAD_W, PAD_H, function()
       if S.sel then set_cell(S.sel, tostring(d)) else msg = 'Tap a cell first' end
     end)

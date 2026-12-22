@@ -90,7 +90,7 @@ h.render('/tmp/menu.png')
 tap(120, 606); assert A.S.screen == 'stats'
 ops = draw(); h.render('/tmp/stats.png')
 h.back(); draw(); assert A.S.screen == 'menu'
-assert any(o[0] == 'text' and '0.4.1' in str(o[3]) for o in draw())
+assert any(o[0] == 'text' and '0.4.2' in str(o[3]) for o in draw())
 
 random.seed(7); worst = 0
 for step in range(2500):
