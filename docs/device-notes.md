@@ -82,7 +82,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   Dec 21, 2026: about 1.3 to 1.8 million Lua steps per tap, against 25 thousand for Sudoku 0.3.2 with native
   drawing). `canvas.lua` in `apps/gridsudoku/app/src` now keeps the picture as 24 row bands, repaints only bands
   that changed, and caches a background layer (`cv.base(true)`): 60 to 140 thousand steps. Count steps with
-  `debug.sethook` in the harness before handing over any screen painted in Lua. Device timing of the fix is not confirmed yet.
+  `h.cost(...)` in the harness on every build (`docs/workflow.md`, step 7). Device timing of the fix is not confirmed yet.
 * Heavy work inside one frame (building a picture in Lua): call `ctx.budget:extend()` first.
 
 ## Storage and data

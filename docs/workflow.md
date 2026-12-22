@@ -86,8 +86,33 @@ See `docs/testing.md`. At minimum, for every build:
 * render every screen to PNG and look at them (overflowing text, overlaps, clipping)
 * check draw command counts stay under about 1000 per frame
 * a click fuzzer that taps randomly for thousands of steps and fails on any Lua error
+* the tap cost in Lua steps stays within budget (step 7)
 
-## 7. Install on the reader
+## 7. Optimize taps and screen refreshes
+
+Do this for every build, not only when something feels slow. A redesign made Sudoku about 70 times
+heavier per tap without any test failing, and it was only noticed on the device (Dec 2026).
+
+1. **Measure.** Under the harness, run the most common taps (select, type, toggle, open a screen):
+   `h.cost(lambda: h.tap(240, 400))` returns the Lua steps for the tap plus its redraw. Run the last
+   shipped version the same way and compare.
+2. **Meet the budget.** At most 150,000 steps for a tap within a screen. Opening a new screen may cost
+   more; keep it as low as practical. Reference: native drawing in Sudoku 0.3.2 took about 25,000, and
+   Sudoku 0.4.4 at 1,760,000 felt very slow.
+3. **Reduce the work.**
+   * Redraw only when something visible changed: no `ctx:invalidate()` for ignored taps, key releases
+     or finger moves, and one per action.
+   * Prefer native commands (`rect`, `line`, `polyline`, `text`) over pictures painted in Lua.
+   * If a screen must be painted in Lua, use `apps/gridsudoku/app/src/canvas.lua`: it repaints only the
+     bands that changed. Put what rarely changes in its background layer (`cv.base(true)`).
+   * Decode a picture once and keep it while it is shown. Never decode an unchanged picture again.
+   * Compute text wrapping, parsing and puzzle logic when the data changes, not on every draw.
+   * Write storage only when data changed, and keep the files written on a tap small.
+4. **Prove the look did not change** when optimizing: compare old and new screenshots after the same taps.
+5. **Check on the device.** Steps do not include picture decoding, storage or the e-ink refresh. Ask Josh
+   how taps feel, and record real timings in `docs/device-notes.md`.
+
+## 8. Install on the reader
 
 1. Put the X4 Pro in USB mode and connect it.
 2. Copy the `.xtapp` to the SD card root (Josh keeps copies in `E:\XTApps`). Deliver and save it as `<Display Name> <version>.xtapp`, for example `NYT Games 0.2.3.xtapp`.
@@ -98,7 +123,7 @@ See `docs/testing.md`. At minimum, for every build:
 Alternative: the toolkit's app site (Chrome or Edge, reader in USB mode) can copy packages to the
 reader: https://omer-faruq-xteink.github.io/touch-licorice-apps/
 
-## 8. Iterate
+## 9. Iterate
 
 * When something fails on the device, take a photo of the screen (the error line, firmware build
   and app version are visible in the error dialog) and fix from that.
@@ -106,14 +131,14 @@ reader: https://omer-faruq-xteink.github.io/touch-licorice-apps/
   the harness cannot prove (an image format, a call, timing) are only settled on the device.
 * Version every handover (0.x.y), and keep a short changelog or design doc per app.
 
-## 9. Apps that need data from the internet
+## 10. Apps that need data from the internet
 
 The device can fetch over HTTP with `permissions: ["net"]` (see device-notes.md, "Network"). The
 pattern used by the Godfrey Gazette and Word of the Day: a scheduled Claude task writes JSON (and
 images) into a **public** GitHub repo each morning, and the app fetches the raw files. Keep the
 JSON small and flat, and cache the last good copy in storage so the app works offline.
 
-## 10. Keep the source safe
+## 11. Keep the source safe
 
 The Claude cloud workspace is temporary (files can disappear after about 30 days). Commit each app's
 project folder (app/, scripts, design doc, the shipped `.xtapp`) under `apps/` in this repo, and

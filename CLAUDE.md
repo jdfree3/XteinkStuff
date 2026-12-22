@@ -12,6 +12,10 @@ date) and keep `docs/apps.md` current.
   for loop variable.
 * Test in the harness (`tools/harness.py`) before handing over: screenshots of changed screens,
   draw counts under about 1000, a click fuzzer for anything with many screens.
+* Always optimize for tap responsiveness and screen refreshes, on every build (`docs/workflow.md`, step 7).
+  Measure the common taps with `h.cost(...)` before and after the change: at most 150,000 Lua steps for
+  a tap within a screen, and no large unexplained increase over the last version. Fix it before handing
+  over, and give the numbers when they changed much.
 * Bump `version` in the manifest for every package handed over. Never change `app_id`.
 * Name every delivered file with the app's display name and version: `NYT Games 0.2.3.xtapp` and
   `NYT Games 0.2.3 preview.png` (display name and version from the manifest, a space between, only

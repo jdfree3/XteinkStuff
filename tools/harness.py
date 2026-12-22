@@ -82,6 +82,17 @@ class Harness:
         self.G.on_draw(self.G.ctx, self.G.gg)
         return list(self.ops)
 
+    def cost(self, act=None):
+        """Lua steps spent on one action and the redraw after it, a stand in for speed on the device:
+        h.cost(lambda: h.tap(240, 400)). Budget: 150000 for a tap within a screen (docs/workflow.md)."""
+        self.L.execute('COST = 0 debug.sethook(function() COST = COST + 100 end, "", 100)')
+        try:
+            if act: act()
+            self.draw()
+        finally:
+            self.L.execute('debug.sethook()')
+        return int(self.G.COST)
+
     def tap(self, x, y):
         self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='down', x=x, y=y))
         self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='up', gesture='tap', x=x, y=y))
