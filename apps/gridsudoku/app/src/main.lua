@@ -360,6 +360,11 @@ local function draw_board()
       local x, y = cell_xy(r, c)
       local d = S.cells:sub(i, i)
       local given = S.givens:sub(i, i) ~= '0'
+      -- same row, column or box as the selection: a small dot in the top left corner
+      if S.sel and i ~= S.sel then
+        local sr, sc = (S.sel - 1) // 9, (S.sel - 1) % 9
+        if r == sr or c == sc or (r // 3 == sr // 3 and c // 3 == sc // 3) then cv.disc(x + 8, y + 8, 2) end
+      end
       if i == S.sel then
         cv.line(x + 5, y + 4, x + CELL - 5, y + 4, 4); cv.line(x + 5, y + CELL - 4, x + CELL - 5, y + CELL - 4, 4)
         cv.line(x + 4, y + 5, x + 4, y + CELL - 5, 4); cv.line(x + CELL - 4, y + 5, x + CELL - 4, y + CELL - 5, 4)
@@ -375,8 +380,8 @@ local function draw_board()
         if bad[i] then cv.disc(x + CELL - 9, y + 10, 4) end
       end
       if S.flag and S.flag.cell == i then
-        cv.line(x + 8, y + 7, x + 8, y + 21, 2)
-        for k = 0, 8 do cv.fill(x + 9, y + 7 + k, 9 - math.abs(4 - k) * 2 + 1, 1, 0) end
+        cv.line(x + 8, y + CELL - 20, x + 8, y + CELL - 6, 2)
+        for k = 0, 8 do cv.fill(x + 9, y + CELL - 20 + k, 9 - math.abs(4 - k) * 2 + 1, 1, 0) end
       end
       hit(x, y, CELL, CELL, function() S.sel = i; msg = nil end)
     end
