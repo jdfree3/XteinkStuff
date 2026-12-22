@@ -120,7 +120,7 @@ assert h.api.stats()['w1'] == 1; shot(h, 'mate'); h.back(); draw(h)
 tap(h, 80, 730); G.think = None; draw(h); sq(h, 'd8', True); sq(h, 'h4', True); assert h.api.stats()['w1'] == 1; h.back(); draw(h)
 shot(h, 'mate2')
 h.back(); draw(h); assert h.api.screen() == 'home'
-tap(h, 240, 625); assert h.api.screen() == 'stats'; shot(h, 'stats')
+tap(h, 120, 625); assert h.api.screen() == 'stats'; shot(h, 'stats')
 saved = {k: str(v) for k, v in g.store.items()}
 h2 = new(saved); assert h2.api.stats()['w1'] == 1 and h2.api.tier_counts(3) == (5, 3) and h2.api.screen() == 'stats'
 # saves written by 0.2.1
@@ -130,6 +130,25 @@ h3 = new(old); assert h3.api.tier_counts(1) == (212, 200) and len(list(h3.api.G.
 # promotion box and two players
 h3.L.eval('function(a) local p = a.R.from_fen("7k/P7/8/8/8/8/8/K7 w - - 0 1") a.new("two", 2, 1) a.G.pos = p end')(h3.api); draw(h3)
 sq(h3, 'a7'); sq(h3, 'a8'); assert h3.api.ui.modal() is not None; shot(h3, 'promo'); press(h3, 'Knight'); assert h3.api.G.pos.b[91] == 2
+# settings: every set and dark mode draw on every screen, and the choice is kept
+h6 = new(old); tap(h6, 350, 625); assert h6.api.screen() == 'settings'; shot(h6, 'settings')
+for k in range(11):
+    x, y = 12 + (k % 3) * 156 + 70, 198 + (k // 3) * 144 + 60
+    tap(h6, x, y)
+    for dark in (False, True):
+        if ('dark=' + str(dark).lower()) not in str(h6.L.globals().store['settings.txt']): tap(h6, 240, 90)
+        for scr in ('home', 'play', 'puzzle'): h6.api.set_screen(scr); draw(h6)
+        h6.api.set_screen('settings'); draw(h6)
+for scr in ('home', 'play'): h6.api.set_screen(scr); shot(h6, 'dark_' + scr)
+# every picture the app can ask for exists
+src = open(os.path.join(B, '..', 'app', 'src', 'pieces.lua')).read()
+for k in (6, 7, 11, 13, 16, 17, 18, 19, 20, 21):
+    for suffix, chs in (('i', 'KQRBNPkqrbnp'), ('m', 'kqrbnp'), ('h', 'KNPknp'), ('n', 'p')):
+        for ch in chs: assert "P.s%d%s.c['%s']" % (k, suffix, ch) in src, (k, suffix, ch)
+again = new({k: str(v) for k, v in h6.L.globals().store.items()})
+assert 'set=s21' in str(again.L.globals().store['settings.txt']) and 'dark=true' in str(again.L.globals().store['settings.txt'])
+h7 = new(old); print('open settings', h7.cost(lambda: h7.tap(350, 633))); a = h7.cost(lambda: h7.tap(238, 298)); b = h7.cost(lambda: h7.tap(240, 98))
+print('pick set', a, 'dark toggle', b)
 # cost
 h4 = new(old); draw(h4); print('open levels', h4.cost(lambda: h4.tap(240, 190))); print('open puzzle', h4.cost(lambda: h4.tap(240, 130))); P4 = h4.api.PZ
 m = str(P4.puzzle.moves[P4.ply]); f = P4.me == 'b'

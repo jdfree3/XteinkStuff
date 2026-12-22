@@ -2,6 +2,10 @@
 -- 480 x 792 1 bit BMP and drawn with a single image command. Native text goes on top. If the host
 -- cannot decode the image, the same list is drawn as plain vector frames.
 local G = require('glyphs')
+local P = require('pieces')                     -- the selectable piece sets, one character per number
+local DEC = {}
+for i = 1, #P.ALPHA do DEC[P.ALPHA:byte(i)] = i - 1 end
+for name, set in pairs(P) do if name ~= 'ALPHA' then G[name] = set end end
 
 -- Speed: the picture is kept as 33 bands of 24 rows. A frame repaints only bands whose list of shapes
 -- changed. Shapes go into three layers, each cached on top of the one before: C.layer(1) for what never
@@ -108,6 +112,13 @@ local function span(y, x0, x1, mode, step)
       for k = i + 1, j - 1 do row[k] = 0 end
       row[j] = row[j] & ~b
     end
+  elseif step == 1 then
+    local c = (y % 2 == 0) and 0xAAAAAAAA or 0x55555555
+    row[i] = row[i] | (c & a)
+    if i ~= j then
+      for k = i + 1, j - 1 do row[k] = row[k] | c end
+      row[j] = row[j] | (c & b)
+    end
   else
     local d = DOTS[step] or dot_words(step)
     row[i] = row[i] | (d[i] & a)
@@ -168,11 +179,13 @@ local function glyph(set, ch)
   local gl = G[set].c[ch]
   if not gl then return nil end
   local d, p, list, wide = gl[2], 1, {}, 0
+  local dec = gl[3] and DEC
+  local function at(i) local v = d:byte(i); if dec then return dec[v] end return v end
   while p <= #d do
-    local n = d:byte(p); p = p + 1
+    local n = at(p); p = p + 1
     local runs = {}
     for _ = 1, n do
-      local s, len = d:byte(p, p + 1); p = p + 2
+      local s, len = at(p), at(p + 1); p = p + 2
       runs[#runs + 1] = { s, s + len - 1 }
       if s + len > wide then wide = s + len end
     end

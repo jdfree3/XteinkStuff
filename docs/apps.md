@@ -8,7 +8,7 @@
 | NYT Games | `nytgames` | jdfree3/X4nytgames (private) | the day's Wordle and Connections fetched from NYT on the device (`net`), with past puzzles and a solved tracker; 0.3.4, Letter Blocks look, fast band painter (Dec 2026) |
 | Rim Runner | `rimrunner` | `apps/rimrunner` | Firefly style space trader; `DESIGN.md` plus the live Claude Docs design doc; 0.17.1 (Dec 2026) |
 | Sudoku | `gridsudoku` | `apps/gridsudoku` | own generated puzzles; Flag feature (test a guess, Clear flag or Rewind); main menu holds New puzzle, difficulty and conflict marks so the board only has play buttons; Letter Blocks look shared with NYT Games (canvas.lua, glyphs from tools/make_glyphs.py), Stats screen (times, streaks, last 7 days, flags); 0.4.5 fast band painter, quiet board, corner dots on related cells, ring on same digit (one frame, bold givens, light entries), pad counts; glyphs keep rows above cap height (lift) (Dec 2026) |
-| Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer, stats; Letter Blocks look, own piece art (`tools/pieces_art.py`); 0.3.0 (Dec 2026) |
+| Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer, stats; Letter Blocks look, own piece art (`tools/pieces_art.py`); Settings screen with 11 piece sets (the extra ten baked by `make_pieces.py` from `assets/piece_sets.json`) and a dark mode that swaps piece art and square shading for the reader's dark mode; 0.4.0 (Dec 2026) |
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
 | Topple Buddies | `topple` | `apps/topple` | domino chain logic puzzle with buddy faces; 700 tables made on the PC; 0.2.2 (Dec 2026) |
 

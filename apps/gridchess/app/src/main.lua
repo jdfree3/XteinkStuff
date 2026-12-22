@@ -28,7 +28,17 @@ local PER = 400
 
 local COUNTS = { @COUNTS@ }            -- puzzles per level, filled in by prebuild.py
 
-local screen = 'home'          -- home, tiers, puzzle, list, play, stats
+local screen = 'home'          -- home, tiers, puzzle, list, play, stats, settings
+
+-- piece sets: board ink and mask, home card ink and mask. Classic is the original art.
+local SETS = { { id = 'classic', name = 'Classic', i = 'pi', m = 'pm', h = 'hi', n = 'hm', off = 0 } }
+for _k, s in ipairs({ { 's6', 'Arch' }, { 's7', 'Bell' }, { 's11', 'Blend' }, { 's13', 'Arcade' }, { 's16', 'Clean' },
+                      { 's17', 'Slim' }, { 's18', 'Stout' }, { 's19', 'Plinth' }, { 's20', 'Dome' }, { 's21', 'Swoop' } }) do
+  local id = s[1]
+  SETS[#SETS + 1] = { id = id, name = s[2], i = id .. 'i', m = id .. 'm', h = id .. 'h', n = id .. 'n', off = 8 }
+end
+-- dark: the reader inverts the whole screen, so the app draws pieces and squares the other way round
+local OPT = { set = 1, dark = false }
 local msg, ERR = nil, nil
 
 ------------------------------------------------------------------ drawing
@@ -65,8 +75,15 @@ local function topbar(label, sub)
 end
 
 -- a piece: its silhouette is cleared to white first, so it stands out on a dotted square
-local function draw_piece(key, x, y)
-  cv.stamp('pi', x, y, key, 'pm', key:lower())
+local SWAP, LOW = {}, {}
+for ch in ('KQRBNP'):gmatch('.') do
+  local l = ch:lower()
+  SWAP[ch], SWAP[l], LOW[ch], LOW[l] = l, ch, l, l
+end
+local function art_of(key) if OPT.dark then return SWAP[key] end return key end
+local function draw_piece(key, x, y, set)
+  set = set or SETS[OPT.set]
+  cv.stamp(set.i, x, y, OPT.dark and SWAP[key] or key, set.m, LOW[key])
 end
 
 ------------------------------------------------------------------ boxes over the screen
@@ -119,14 +136,16 @@ local function draw_board(flip, piece_at, on_sq)
   cv.base(true)
   local B = 8 * SQ + 6
   raised(BX, BY, B, B, 14, 3, 5)
+  local shade, step = 0, 2
+  if OPT.dark then shade, step = 1, 1 end
   for r = 0, 7 do
     for f = 0, 7 do
       local x, y = sq_xy(f, r, flip)
-      if (f + r) % 2 == 0 then
-        cv.dots(x, y, SQ, SQ, ((f == 0 or f == 7) and (r == 0 or r == 7)) and 11 or 0, 2)
+      if (f + r) % 2 == shade then
+        cv.dots(x, y, SQ, SQ, ((f == 0 or f == 7) and (r == 0 or r == 7)) and 11 or 0, step)
         if (f == 0 or f == 7) and (r == 0 or r == 7) then      -- only the corner at the frame stays rounded
-          cv.dots(x > 240 and x or x + 12, y, SQ - 12, SQ, 0, 2)
-          cv.dots(x, y > 300 and y or y + 12, SQ, SQ - 12, 0, 2)
+          cv.dots(x > 240 and x or x + 12, y, SQ - 12, SQ, 0, step)
+          cv.dots(x, y > 300 and y or y + 12, SQ, SQ - 12, 0, step)
         end
       end
     end
@@ -140,11 +159,14 @@ local function draw_board(flip, piece_at, on_sq)
     cv.word('tiny', x + SQ - 7, y + SQ - 8, ('abcdefgh'):sub(k + 1, k + 1))
   end
   cv.layer(2)
+  local set, swap, stamp = SETS[OPT.set], OPT.dark and SWAP, cv.stamp
+  local ink, mask, off = set.i, set.m, (SQ - PIC) // 2
+  local x0, y0 = BX + 3, BY + 3
   for r = 0, 7 do
     for f = 0, 7 do
-      local x, y = sq_xy(f, r, flip)
+      local x, y = x0 + (flip and 7 - f or f) * SQ, y0 + (flip and r or 7 - r) * SQ
       local key = piece_at(f, r)
-      if key then draw_piece(key, x + (SQ - PIC) // 2, y + (SQ - PIC) // 2) end
+      if key then stamp(ink, x + off, y + off, swap and swap[key] or key, mask, LOW[key]) end
       if on_sq then hit(x, y, SQ, SQ, function() on_sq(f, r) end) end
     end
   end
@@ -244,6 +266,32 @@ local function stat_game(level, r)
   local k = (r > 0 and 'w' or r < 0 and 'l' or 'd') .. level
   ST[k] = ST[k] + 1
   save_stats()
+end
+
+------------------------------------------------------------------ settings
+
+local function load_opts()
+  local t = kit.kv(kit.read('settings.txt'))
+  OPT.set, OPT.dark = 1, t.dark == 'true'
+  for k, s in ipairs(SETS) do if s.id == t.set then OPT.set = k end end
+end
+local function save_opts() save('settings.txt', 'set=' .. SETS[OPT.set].id .. '\ndark=' .. tostring(OPT.dark)) end
+
+local function draw_settings()
+  topbar('Settings')
+  button(24, 68, 432, 56, OPT.dark and 'Dark mode: On' or 'Dark mode: Off', 'medium',
+         function() OPT.dark = not OPT.dark; save_opts() end, OPT.dark and 5 or 2)
+  ctext(W // 2, 136, 'Turn on when the reader is in dark mode.', 'small')
+  cv.word_left('head', 24, 176, 'Pieces')
+  for k, s in ipairs(SETS) do
+    local x, y = 12 + ((k - 1) % 3) * 156, 198 + ((k - 1) // 3) * 144
+    local on = k == OPT.set
+    raised(x, y, 144, 130, 14, on and 5 or 1, 4)
+    draw_piece('K', x + 10, y + 20, s)
+    draw_piece('n', x + 74, y + 20, s)
+    ctext(x + 72, y + 98, s.name, on and 'medium' or 'small')
+    hit(x, y, 144, 130, function() OPT.set = k; save_opts() end)
+  end
 end
 
 ------------------------------------------------------------------ puzzles: data
@@ -917,12 +965,18 @@ local function draw_home()
     raised(24, y, 432, 136, 18, 3, 8)
     cv.word_left('title', 48, y + 48, it[1])
     text(48, y + 78, fit(it[2], 'medium', k == 3 and 236 or 280), 'medium')
-    if k == 1 then cv.pic('hi', 336, y + 14, 'n')
-    elseif k == 2 then cv.pic('hi', 336, y + 14, 'k')
-    else cv.pic('hi', 350, y + 10, 'p'); cv.wipe('hm', 300, y + 20, 'p'); cv.pic('hi', 300, y + 20, 'P') end
+    local set = SETS[OPT.set]
+    local o = set.off
+    if k == 1 then cv.pic(set.h, 336 + o, y + 14 + o, art_of('n'))
+    elseif k == 2 then cv.pic(set.h, 336 + o, y + 14 + o, art_of('k'))
+    else
+      cv.pic(set.h, 350 + o, y + 10 + o, art_of('p')); cv.wipe(set.n, 300 + o, y + 20 + o, 'p')
+      cv.pic(set.h, 300 + o, y + 20 + o, art_of('P'))
+    end
     hit(24, y, 432, 136, function() msg = nil; it[3]() end)
   end
-  button(24, 594, 432, 62, 'Stats', 'medium', function() screen = 'stats' end)
+  button(24, 594, 208, 62, 'Stats', 'medium', function() screen = 'stats' end)
+  button(248, 594, 208, 62, 'Settings', 'medium', function() screen = 'settings' end)
   text(24, 750, 'Puzzles from Lichess', 'small')
   rtext(W - 8, 762, VERSION, 'small')
 end
@@ -942,6 +996,7 @@ function on_draw(c, gg)
     elseif screen == 'puzzle' then draw_puzzle()
     elseif screen == 'list' then draw_list()
     elseif screen == 'stats' then draw_stats()
+    elseif screen == 'settings' then draw_settings()
     else draw_play() end
     if ui.modal() then draw_modal() end
     local shift = { image = function(_, img, x, y) gg:image(img, x, y + TOP) end,
@@ -949,7 +1004,7 @@ function on_draw(c, gg)
       line = function(_, x1, y1, x2, y2, o) gg:line(x1, y1 + TOP, x2, y2 + TOP, o) end }
     local large = kit.font('large')
     cv.paint(shift, function(x, y, str, set)
-      if set == 'pi' or set == 'hi' then x, y = x + 20, y + 14 end        -- no picture: letters for pieces
+      if set == 'pi' or set == 'hi' or set:match('^s%d') then x, y = x + 20, y + 14 end        -- no picture: letters for pieces
       gg:text(x, y + TOP, str, { font = (set == 'tiny' or set == 'num') and kit.font('small') or large })
     end)
     for _k, t in ipairs(TEXTS) do gg:text(t[1], t[2] + TOP, t[3], { font = kit.font(t[4]) }) end
@@ -961,7 +1016,7 @@ end
 go_back = function()
   if screen == 'list' then screen = 'puzzle'
   elseif screen == 'puzzle' then screen = 'tiers'
-  elseif screen == 'tiers' or screen == 'play' or screen == 'stats' then screen = 'home'
+  elseif screen == 'tiers' or screen == 'play' or screen == 'stats' or screen == 'settings' then screen = 'home'
   else return false end
   return true
 end
@@ -1005,6 +1060,7 @@ end
 
 function on_load(c)
   local ok, e = pcall(function()
+    load_opts()
     load_stats()
     pz_load()
     local k = PZ.bank
@@ -1016,7 +1072,7 @@ function on_load(c)
     end
     g_load()
     local s = kit.read('screen.txt')
-    screen = (s == 'puzzle' or s == 'list' or s == 'tiers' or s == 'play' or s == 'stats') and s or 'home'
+    screen = (s == 'puzzle' or s == 'list' or s == 'tiers' or s == 'play' or s == 'stats' or s == 'settings') and s or 'home'
     if screen == 'play' and not (G.started and #G.history > 0) then screen = 'home' end
     if screen == 'list' then screen = 'puzzle' end
     if G.mode == 'ai' and not G.result and #G.history > 0 and G.pos.side ~= G.me then start_thinking('move') end
