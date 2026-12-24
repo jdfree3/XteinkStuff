@@ -50,15 +50,20 @@ L.execute("ctx.image={decode=function(self,b) return pydecode(b) end}; ctx.capab
 G=L.globals()
 # the package data section: build/data files, read line by line like the device reader
 class _Reader:
-    def __init__(self, lines): self.lines=lines; self.i=0
+    def __init__(self, text): self.t=text; self.p=0
+    def seek(self, n): self.p=int(n)
     def read_line(self, *a):
-        if self.i>=len(self.lines): return None
-        self.i+=1; return self.lines[self.i-1]
+        if self.p>=len(self.t): return None
+        e=self.t.index('\n',self.p); l=self.t[self.p:e]; self.p=e+1; return l
     def close(self, *a): pass
+_DATA={}
 def _open_text(self, name, opts=None):
     p=os.path.join(BUILD,'data',name)
     if not os.path.exists(p): return None
-    return _Reader(open(p,encoding='utf-8').read().split('\n')[:-1])
+    if name not in _DATA: _DATA[name]=open(p,'rb').read().decode('latin-1')
+    r=_Reader(_DATA[name]); t=L.table()
+    t['read_line']=lambda self,*a: r.read_line(); t['seek']=lambda self,n: r.seek(n); t['close']=lambda self: None
+    return t
 L.execute("ctx.package={}")
 L.eval("ctx").package.open_text=_open_text
 G.on_load(G.ctx)
@@ -118,7 +123,8 @@ def render(path,o=None):
             from io import BytesIO
             img=a[0]; x,y=int(a[1])*SS,int(a[2])*SS
             pic=Image.open(BytesIO(IMGS[int(img['id'])])).convert('L')
-            pic=pic.resize((pic.width*SS,pic.height*SS),Image.NEAREST)
+            opt=a[3] if len(a)>3 else None
+            pic=pic.resize((int(og(opt,'w') or pic.width)*SS,int(og(opt,'h') or pic.height)*SS),Image.NEAREST)
             im.paste(pic,(x,y))
         elif k=='text':
             x,y,s2=a[:3]; opt=a[3] if len(a)>3 else None

@@ -308,12 +308,14 @@ The campaign has three acts of 20 days each, 60 days in all. A short story page 
 | Act | Days | Goal | Unlocks |
 | --- | --- | --- | --- |
 | 1 Dust | 1 to 20 | Pay 700 of the Ariati note by the end of day 20 | Mk I yard work, 3 berths (the Captain and 2 hands) |
-| 2 Iron | 21 to 40 | Pay 1,600 in all by the end of day 40; choose a side in the water rights dispute: Ariati, Settler League or Free Traders | Mk II yard work, 4 berths, episodes for the side you took |
+| 2 Iron | 21 to 40 | Pay 1,800 in all by the end of day 40; choose a side in the water rights dispute: Ariati, Settler League or Free Traders | Mk II yard work, 4 berths, episodes for the side you took |
 | 3 Rim | 41 to 60 | Run the final job the Captain's past has been waiting for; clear the rest of the note | Mk III yard work, 5 berths, the two part final job |
 
 **Reputation.** Three factions, the Ariati, the Settler League and the Free Traders, each tracked from -5 to +5 and shown as hostile, cool, neutral, friendly, trusted or sworn. Each point moves buy and sell prices by 2 percent at that faction's ports, and reputation and the side you took decide which episodes can appear.
 
-**The Ariati note.** The ship starts 2,500 credits in debt. Payments are made with the Pay note button on the port screen at any hub or Ariati port (marked with a diamond on the fly map), in steps of 100 or 500, the amount due, or all you can spare. Installments fall due at the end of day 20 (700 paid in all) and day 40 (1,600 paid in all). A paid installment adds 1 Ariati reputation; a miss adds a 400 credit fee and costs 2. A second miss ends the run: the Ariati repossesses the ship. Paying ahead also opens the next mark at the shipyards early.
+**The Ariati note.** The ship starts 4,500 credits in debt. Payments are made with the Pay note button on the port screen at any hub or Ariati port (marked with a diamond on the fly map), in steps of 100 or 500, the amount due, or all you can spare. Installments fall due at the end of day 20 (700 paid in all) and day 40 (1,800 paid in all). A paid installment adds 1 Ariati reputation; a miss adds a 400 credit fee and costs 2. A second miss ends the run: the Ariati repossesses the ship. Paying ahead also opens the next mark at the shipyards early. Runs started before 0.18.0 keep the old note of 2,500 (700 and 1,600).
+
+**Difficulty (0.18.0).** Josh often owned the ship by the end of Act One. The cause was luxuries: a hold of fine art or medical stims barely moved the market. Now each crate of a good worth 80 credits or more moves its price by 3 percent instead of 1, so a hold of mixed goods beats a hold of art, and the note is larger. `tests/hardbot.py` plays four levels of captain. For the expert (the best of eight tries on a chart it can read), paid off in Act One went from 38 to 0 percent, in Act Two from 45 to 21, in Act Three from 7 to 36, and the median day from 24 to 53. Fights and enemies are unchanged.
 
 **Story beats.** (1) Day 5: an Ariati clerk calls about the note. (2) Day 21: the first installment, in a paid or a late version. (3) Day 23: the water rights dispute, where the crew picks a side. (4) Day 41: the second installment, paid or late. (5) Day 43: the final job is offered, written separately for each of the five Captain backgrounds (an old sergeant's convoy, a smuggling partner's last run, the Rim Cup race, a fever outbreak, a long con). (6) Day 50: the job itself. Homework done in part one lowers the difficulty of part two by 1. Some finales end in a fight, and only a won fight counts as the job done.
 
@@ -356,6 +358,8 @@ The seven mockup screens are the target UI, plus two setup screens at the start 
 - Art is pre dithered 1 bit images, decoded once and cached.
 
 **Fonts.** The system supplies three sizes (20, 24 and 30 pixel). Display type from the mockups (a Western slab face) cannot be loaded as a font, so titles are pre rendered as images where needed and body text uses the system font.
+
+**Faces in the stories (0.18.0).** In crew scenes, departures, goodbyes and hirings, whoever speaks has their portrait beside the words: the one who starts on the left, the one who answers on the right.
 
 ## UI and UX design philosophy
 
@@ -405,7 +409,9 @@ The game ships as one XTAPP (Lua 5.5, API 2.x) built with the same pack tool as 
 
 **Saves.** One save slot written after every action. It stores the seed, the generated candidates not yet hired, the full crew and ship state, systems added during play, day, credits, fuel, cargo, reputation, flags, seen episodes and the second random stream. The map can be rebuilt from the seed plus the list of added systems, so the save stays small.
 
-**Art pipeline.** Portraits, ships and the map are drawn natively from generated parameters with polygons, polylines and circles, so any generated character or hull has art and no image files are decoded. Device notes show PNG decode closed the app in early probes, and layered transparency is unproven, so the original layered image plan was dropped.
+**Rendered art (0.18.0, Dec 2026).** Ships, modules, enemies and places are modeled in 3D in Blender (`art3d/`), rendered from one fixed camera and inked to pure black and white with angled hatching (option A, chosen by Josh over three tones and dithering). A ship is a stack of one bit layers: the hull, then for each slot a shadow layer and a body layer, so any loadout is drawn from 39 pieces a hull. Nine port scenes (hub, town and rock, each in an Ariati, Settler League and Free Trader style), the old gate, the hidden settlement, the cache, the cantina, a wreck and a ring storm are whole pictures 456 by 180, and the player's ship, with its real modules, is stamped onto the pad. Everything sits in `app/data/art.txt` as hex records and is read by seeking. If the host refuses the file or the pictures, the vector art below is drawn instead.
+
+**Art pipeline, before 0.18.0 and as the fallback.** Portraits, ships and the map are drawn natively from generated parameters with polygons, polylines and circles, so any generated character or hull has art and no image files are decoded. Device notes show PNG decode closed the app in early probes, and layered transparency is unproven, so the original layered image plan was dropped.
 
 | Asset | How it is drawn |
 | --- | --- |

@@ -159,6 +159,9 @@ end
 -- a beat of what someone is doing, then what they say, with no tag needed
 local function lead(beat_text, line) return beat_text .. ' "' .. talk(line) .. '"' end
 
+-- a paragraph with the face of whoever is talking; side 2 sits on the right
+local function said(m, s, side) return { s, who = m.id, side = side or 1 } end
+
 local function solo(S, st, p, c, tok)
   local cand = {}
   for _k, s in ipairs(B3.SOLO) do
@@ -185,6 +188,7 @@ local function focus(S, st, p, c, tok, m)
   if q.s > 0 and q.s < 3 then
     paras[2] = paras[2] .. ' There ' .. (3 - q.s == 1 and 'was one step' or ('were ' .. num(3 - q.s) .. ' steps')) .. ' left on that road, and ' .. m.name .. ' knew it.'
   end
+  paras[1] = said(m, paras[1])
   return { title = m.name, paras = paras }
 end
 
@@ -232,12 +236,14 @@ local function vignette(S, st)
   local used = {}
   -- the setting, then each of them comes into the talk with a beat of what they are doing
   paras[1] = fill(pick(p, c, B1.SETTINGS), tok)
-  paras[2] = lead(beat(p, S, A, tok), fill(l[1], tok))
+  paras[2] = said(A, lead(beat(p, S, A, tok), fill(l[1], tok)))
   if p(2) == 1 then paras[3] = lead(beat(p, S, Bm, tok), fill(l[2], tok))
   else paras[3] = tagged(p, S, Bm, fill(l[2], tok), used, false) end
-  paras[4] = tagged(p, S, A, fill(l[3], tok), used, p(2) == 1)
+  paras[3] = said(Bm, paras[3], 2)
+  paras[4] = said(A, tagged(p, S, A, fill(l[3], tok), used, p(2) == 1))
   if p(3) == 1 then paras[5] = '"' .. talk(fill(l[4], tok)) .. '"'
   else paras[5] = tagged(p, S, Bm, fill(l[4], tok), used, p(3) == 1) end
+  paras[5] = said(Bm, paras[5], 2)
   local closers = c.warm and B1.CLOSE_WARM or (c.cold and B1.CLOSE_COLD or B1.CLOSE)
   local cl = {}
   for _k, e in ipairs(closers) do if ok(c, e) then cl[#cl + 1] = e end end
@@ -261,7 +267,7 @@ local function depart(S, st)
     paras[2] = fill(text(mood[p(#mood)]), tok, { N = m.name })
   else
     local says = B3.DEPART_SAY[m.role] or B3.DEPART_SAY.Captain
-    paras[2] = lead(beat(p, S, m, tok), fill(says[p(#says)], tok))
+    paras[2] = said(m, lead(beat(p, S, m, tok), fill(says[p(#says)], tok)))
   end
   local n = R.hold_used(S)
   local hold = n == 0 and 'The hold was empty' or (upper1(num(n)) .. (n == 1 and ' crate rode' or ' crates rode') .. ' in the hold')
@@ -286,6 +292,7 @@ local function place(S, st)
   local m = party[p(#party)]
   if B3.REACT_Q[m.quirk] and p(3) == 1 then paras[3] = m.name .. ' ' .. B3.REACT_Q[m.quirk]
   else local r = B3.REACT[m.role] or B3.REACT.Captain; paras[3] = m.name .. ' ' .. fill(r[p(#r)], tok) end
+  if paras[3]:find('"') then paras[3] = said(m, paras[3]) end
   paras[4] = 'Locals will tell you that ' .. sys.name .. ' makes ' .. D.GOODS[sys.makes]:lower() .. ' and wants ' .. D.GOODS[sys.needs]:lower() .. ', and both are worth knowing before you start haggling.'
   local nb = {}
   for _k, j in ipairs(sys.adj or {}) do if S.map.known[j] then nb[#nb + 1] = S.map.sys[j].name end end
@@ -349,7 +356,7 @@ local function walkout(S, st)
   local p = picker(S.seed + st.a, 450)
   local paras = {
     fill(B3.WALKOUT[p(#B3.WALKOUT)], {}, { N = n .. ' the ' .. role }),
-    'At the dock, a bag sat packed by the airlock. ' .. n .. ' made no speech. "' .. talk(B3.WALKOUT_SAY[p(#B3.WALKOUT_SAY)]) .. '"',
+    said({ id = st.a }, 'At the dock, a bag sat packed by the airlock. ' .. n .. ' made no speech. "' .. talk(B3.WALKOUT_SAY[p(#B3.WALKOUT_SAY)]) .. '"'),
     'The Captain could have argued. Instead the Captain nodded, shook a hand and watched ' .. n .. ' walk down the ramp into the crowd. The berth would stay empty until the cantina offered someone new.',
     'The crew felt it for days. Better wages, better luck or a round at the cantina might keep the next one aboard.',
   }
@@ -369,7 +376,7 @@ local function recruit(S, st)
     fill(B3.CANTINA[p(#B3.CANTINA)], tok),
     cd.first .. ' ' .. cd.last .. ' sat at the back booth, a ' .. ro.name:lower() .. ' with a tidy kit bag and an untidy past. ' .. cd.first .. ' ' .. lower1(cd.story),
     beat(p, S, m, tok),
-    'The signing fee was ' .. R.hire_fee(cd) .. ' credits, and wages came to ' .. R.wage(cd) .. ' a week. ' .. tagged(p, S, m, fill(says[p(#says)], tok, { dest = 'wherever' }), {}, false) .. ' The Captain shook on it.',
+    said(m, 'The signing fee was ' .. R.hire_fee(cd) .. ' credits, and wages came to ' .. R.wage(cd) .. ' a week. ' .. tagged(p, S, m, fill(says[p(#says)], tok, { dest = 'wherever' }), {}, false) .. ' The Captain shook on it.'),
   }
   return { title = 'A New Hand', paras = paras }
 end
@@ -408,8 +415,12 @@ function ST.make(S, st)
   local f = ({ launch = launch, depart = depart, vignette = vignette, place = place, epilogue = epilogue, walkout = walkout, recruit = recruit, act = act })[st.kind]
   local s = f(S, st)
   local out = {}
-  for _k, para in ipairs(s.paras) do if para and para ~= '' then out[#out + 1] = clean(para) end end
-  return { title = clean(s.title), paras = out }
+  local faces = {}
+  for _k, para in ipairs(s.paras) do
+    if type(para) == 'table' then out[#out + 1] = clean(para[1]); faces[#out] = para
+    elseif para and para ~= '' then out[#out + 1] = clean(para) end
+  end
+  return { title = clean(s.title), paras = out, faces = faces }
 end
 
 -- Is a crew scene due for this departure? A flight pair is chosen from the seed and the day.

@@ -10,7 +10,7 @@ local R = {}
 
 R.DAYS = 60
 R.START_CR = 500
-R.P = { makes = 55, needs = 160, impact = 1, ease = 2, wage = 100 }
+R.P = { makes = 55, needs = 160, impact = 1, ease = 2, wage = 100, lux = 3, mid = 1 }
 
 ------------------------------------------------------------------ randomness
 
@@ -252,8 +252,12 @@ local function add_impact(S, sys, g, dn)
   S.imp = S.imp or {}
   S.imp[sys * 100 + g] = { n = impact_n(S, sys, g) + dn, d = S.day }
 end
+-- how many percent one crate moves the price: a port can only drink so much fine art
+function R.depth(g)
+  return R.P.impact * (D.BASE[g] >= 80 and R.P.lux or R.P.mid)
+end
 function R.level(S, sys, g)
-  local pm = math.max(30, math.min(180, 100 + R.P.impact * impact_n(S, sys, g)))
+  local pm = math.max(30, math.min(220, 100 + R.depth(g) * impact_n(S, sys, g)))
   return R.price(S, sys, g) * pm // 100
 end
 
@@ -541,6 +545,7 @@ end
 
 function R.start(S)
   S.day, S.cr, S.owed, S.rn, S.arr = 1, R.START_CR, 0, 0, 1
+  R.set_terms(S, R.TERMS)
   S.loc = S.map.home
   S.fuel = R.fuel_max(S)
   S.hull = R.hull_max(S)
@@ -921,24 +926,31 @@ function R.ep_queue(S)
 end
 
 -- long story text lives in the package data section (data/eptext.txt, written by prebuild.py);
--- an episode holds its number. The file is read once, the first time a story needs it.
-local ETXT
+-- an episode holds its number. Texts are in number order; only the last few read are kept, since the
+-- whole file would take about 80 KB of the heap for the rest of the session.
+local ETXT, EORD = {}, {}
 local function etext(n)
-  if not ETXT then
-    ETXT = {}
-    local P = ctx and ctx.package
-    local ok, r = pcall(function() return P:open_text('eptext.txt', { max_line_bytes = 512 }) end)
-    if ok and r and type(r) ~= 'string' then
-      while true do
-        local ok2, line = pcall(function() return r:read_line() end)
-        if not ok2 or line == nil then break end
-        local k, part = line:match('^(%d+) (.*)$')
-        if k then k = tonumber(k); ETXT[k] = ETXT[k] and (ETXT[k] .. ' ' .. part) or part end
-      end
-      pcall(function() r:close() end)
+  if ETXT[n] then return ETXT[n] end
+  local got
+  local P = ctx and ctx.package
+  local ok, r = pcall(function() return P:open_text('eptext.txt', { max_line_bytes = 512 }) end)
+  if ok and r and type(r) ~= 'string' then
+    local want = n .. ' '
+    while true do
+      local ok2, line = pcall(function() return r:read_line() end)
+      if not ok2 or line == nil then break end
+      if line:sub(1, #want) == want then
+        local part = line:sub(#want + 1)
+        got = got and (got .. ' ' .. part) or part
+      elseif got then break end
     end
+    pcall(function() r:close() end)
   end
-  return ETXT[n] or ('(story text ' .. n .. ' missing from the package)')
+  if not got then return '(story text ' .. n .. ' missing from the package)' end
+  ETXT[n] = got
+  EORD[#EORD + 1] = n
+  if #EORD > 6 then ETXT[table.remove(EORD, 1)] = nil end
+  return got
 end
 
 function R.ep_tokens(S, s)
@@ -1476,9 +1488,17 @@ end
 
 ------------------------------------------------------------------ campaign: acts, the Ariati note, reputation, endings
 
-R.NOTE = 2500
-R.INST = { { day = 20, paid = 700 }, { day = 40, paid = 1600 } }
+-- terms 1 is the note runs started before 0.18.0 signed; they keep it
+local TERMS = { { note = 2500, 700, 1600 }, { note = 4500, 700, 1800 } }
+R.TERMS = #TERMS
+R.INST = { { day = 20, paid = 700 }, { day = 40, paid = 1800 } }
 R.MISS_FEE = 400
+function R.set_terms(S, t)
+  S.terms = TERMS[t] and t or R.TERMS
+  local q = TERMS[S.terms]
+  R.NOTE, R.INST[1].paid, R.INST[2].paid = q.note, q[1], q[2]
+end
+R.set_terms({}, R.TERMS)
 R.ACT_NAME = { 'Act One: Dust', 'Act Two: Iron', 'Act Three: Rim' }
 R.FAC = { 'the Ariati', 'the Settler League', 'the Free Traders' }
 

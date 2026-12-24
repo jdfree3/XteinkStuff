@@ -2,6 +2,8 @@
 -- drawn with polygons, polylines and circles, so any generated crew member or hull has art and no
 -- image files are decoded (PNG decode closed the app on the device in earlier probes).
 local A = {}
+local SP = require('sprites')
+A.SP = SP
 local WHITE = { fill = true, color = 0 }
 local BLACK = { fill = true }
 
@@ -588,7 +590,12 @@ end
 
 -- a banner for a port inside a w x h frame at x, y. Hub: an orbital station with a docked ship.
 -- Town: domes and low buildings on a landing field. Rock: an asteroid with a mining derrick.
-function A.port(gg, x, y, w, h, kind, seed, shape_i, have)
+function A.place_name(p)
+  if p.extra == 1 then return 'gate' elseif p.extra == 2 then return 'settlement' elseif p.extra == 3 then return 'cache' end
+  return p.kind .. '_' .. math.max(1, math.min(3, p.faction or 1))
+end
+function A.port(gg, x, y, w, h, kind, seed, shape_i, have, name)
+  if name and w == 456 and SP.place(gg, x, y, name, h, shape_i or 1, have) then return end
   have = have or { true }
   local rnd = lcg(seed or 1)
   gg:rect(x, y, w, h, BLACK)
@@ -668,7 +675,8 @@ end
 
 ------------------------------------------------------------------ event icons
 
-function A.event_icon(gg, x, y, w, h, kind, shape_i, have)
+function A.event_icon(gg, x, y, w, h, kind, shape_i, have, seed)
+  if w == 456 and SP.meeting(gg, x, y, h, kind, kind == 'patrol' and 2 or 1, shape_i or 1, have or { true }, seed) then A.frame(gg, x, y, w, h); return end
   gg:rect(x, y, w, h, BLACK)
   local T = mk(x, y, 1)
   for k = 1, 16 do gg:rect(x + 8 + (k * 97 + (shape_i or 1) * 31) % (w - 16), y + 8 + (k * 53) % (h - 16), 2, 2, WHITE) end
@@ -905,6 +913,7 @@ end
 
 -- enemy hulls, facing left, in a 200 by 100 box
 local function enemy_draw(gg, x0, y0, s, idx)
+  if SP.enemy(gg, x0 - 2, y0 + math.floor(50 * s) - (s < 0.8 and 28 or 60), idx, s < 0.8 and { w = 86, h = 57 } or nil) then return end
   local T = mk(x0, y0, s)
   local lw = 2
   if idx == 1 then
@@ -1059,10 +1068,14 @@ function A.battle(gg, x, y, w, h, o)
   local pdy = (o.pev or 0) > 0 and -14 or 0
   local dw, ox
   if fled then
-    dw, ox = A.ship_fit(gg, x + 16, y + 96, 80, 40, o.shape, o.have)
+    ox = x + 16
+    dw = SP.ship_small(gg, ox, y + 90, o.shape, o.have, { w = 88, h = 52 })
+    if not dw then dw, ox = A.ship_fit(gg, x + 16, y + 96, 80, 40, o.shape, o.have) end
     for k = 0, 2 do wq(gg, ox + dw + 6, y + 104 + k * 12, x + 200 + k * 30, y + 104 + k * 12, 2) end
   else
-    dw, ox = A.ship_fit(gg, x + 14, y + 56 + pdy, 190, 112, o.shape, o.have)
+    ox = x + 14
+    dw = SP.ship_small(gg, ox, y + 51 + pdy, o.shape, o.have)
+    if not dw then dw, ox = A.ship_fit(gg, x + 14, y + 56 + pdy, 190, 112, o.shape, o.have) end
   end
   local pcx, pcy = ox + dw // 2, cy + pdy
   local nose = ox + dw - 4
@@ -1186,6 +1199,7 @@ A.fxp = { burst = burst, dashed = dashed, arc = arc, cracks = cracks, smoke = sm
 -- a module drawn large in a 100 by 100 box, white on black, one design per model,
 -- with each mark adding visible hardware. v 0 draws an empty mounting bracket.
 function A.module(gg, x, y, size, slot, v, m)
+  if size == 126 and SP.module(gg, x, y, slot, v, m) then return end
   local T = mk(x, y, size / 100)
   local lw = 2
   local function box(x0, y0, x1, y1) return { x0, y0, x1, y0, x1, y1, x0, y1 } end
@@ -1327,7 +1341,8 @@ end
 ------------------------------------------------------------------ episode scenes
 
 -- scenes for episodes, white objects on a black field like every viewport
-function A.scene(gg, x, y, w, h, kind, seed)
+function A.scene(gg, x, y, w, h, kind, seed, shape_i, have)
+  if w == 456 and SP.place(gg, x, y, kind, h, kind ~= 'cantina' and shape_i or nil, have) then gg:rect(x, y, w, h, { line_width = 3 }); return end
   local T = mk(x, y, 1)
   if kind == 'cantina' then
     gg:rect(x, y, w, h, BLACK)

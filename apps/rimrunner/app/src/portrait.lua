@@ -55,6 +55,10 @@ end
 local DEC = {}
 for i = 1, #DATA.alpha do DEC[DATA.alpha:byte(i)] = i - 1 end
 
+-- runs are copied from ready made strips, which costs far fewer Lua steps than a loop over pixels
+local STRIP = { {}, {}, {} }
+for v = 1, 3 do for i = 1, 160 do STRIP[v][i] = v end end
+
 -- paint run length text into cv (values 1 black, 2 grey, 3 white; 0 leaves what is there)
 local function paint(cv, rle)
   local pos, i, L = 1, 1, #rle
@@ -67,16 +71,25 @@ local function paint(cv, rle)
       n = DEC[rle:byte(i + 2)] * 8100 + DEC[rle:byte(i + 3)] * 90 + DEC[rle:byte(i + 4)]
       i = i + 5
     end
-    if v > 0 then for q = pos, pos + n - 1 do cv[q] = v end end
+    if v > 0 then
+      local q, left = pos, n
+      while left > 0 do
+        local k = left < 160 and left or 160
+        table.move(STRIP[v], 1, k, q, cv)
+        q = q + k; left = left - k
+      end
+    end
     pos = pos + n
   end
 end
 
--- paint the look into a table of size*size values: 0 backdrop, 1 black, 2 grey, 3 white
-local function compose(look, size)
+-- paint the look into a table of size*size values: 1 black, 2 grey, 3 white. The backdrop is a
+-- diagonal hatch, a black pixel wherever (x + y) is a multiple of step; step 0 is plain white.
+local function compose(look, size, step)
   local set = DATA[size]
-  local cv = {}
-  for i = 1, size * size do cv[i] = 0 end
+  local cv, line = {}, {}
+  for i = 0, 2 * size do line[i + 1] = (step > 0 and i > 0 and i % step == 0) and 1 or 3 end
+  for y = 0, size - 1 do table.move(line, y + 1, y + size, y * size + 1, cv) end
   for _i, name in ipairs(layer_names(look)) do
     if set[name] then paint(cv, set[name]) end
   end
@@ -86,28 +99,15 @@ end
 local function le16(v) return string.pack('<I2', v) end
 local function le32(v) return string.pack('<I4', v) end
 
--- the backdrop is the old diagonal hatch: a black pixel wherever (x + y) is a multiple of step.
--- step 0 means a plain white backdrop.
-local function bg_black(x, y, step) return step > 0 and (x + y) % step == 0 and (x + y) > 0 end
-
 local function bmp8(cv, w, h, step)
   local rowlen = (w + 3) // 4 * 4
   local rows = {}
   local pad = string.rep('\0', rowlen - w)
-  local buf = {}
-  for y = h - 1, 0, -1 do        -- BMP rows run bottom to top
-    local base = y * w
-    for x = 0, w - 1 do
-      local v = cv[base + x + 1]
-      local idx
-      if v == 1 then idx = 0 elseif v == 2 then idx = 1 elseif v == 3 then idx = 2
-      else idx = bg_black(x, y, step) and 0 or 2 end
-      buf[x + 1] = idx
-    end
-    rows[#rows + 1] = string.char(table.unpack(buf, 1, w)) .. pad
+  for y = h - 1, 0, -1 do        -- BMP rows run bottom to top; the values are the palette numbers
+    rows[#rows + 1] = string.char(table.unpack(cv, y * w + 1, y * w + w)) .. pad
   end
-  local pal = { string.char(0, 0, 0, 0), string.char(124, 124, 124, 0), string.char(255, 255, 255, 0) }
-  local palette = table.concat(pal) .. string.rep('\0', 4 * 253)
+  local pal = { string.char(0, 0, 0, 0), string.char(0, 0, 0, 0), string.char(124, 124, 124, 0), string.char(255, 255, 255, 0) }
+  local palette = table.concat(pal) .. string.rep('\0', 4 * 252)
   local pix = table.concat(rows)
   local off = 14 + 40 + #palette
   return 'BM' .. le32(off + #pix) .. le16(0) .. le16(0) .. le32(off)
@@ -128,8 +128,7 @@ local function bmp1(cv, w, h, step)
       local white
       if v == 1 then white = false
       elseif v == 2 then white = (x + y) % 3 ~= 0
-      elseif v == 3 then white = true
-      else white = not bg_black(x, y, step) end
+      else white = true end
       acc = acc * 2 + (white and 1 or 0)
       nb = nb + 1
       if nb == 8 then bi = bi + 1; bytes[bi] = acc; acc = 0; nb = 0 end
@@ -193,7 +192,8 @@ end
 function P.draw(gg, x, y, size, look, plain)
   if not DATA[size] then return false end
   return show(gg, x, y, key_of(look, size, plain), function()
-    return compose(look, size), size, size, plain and 0 or (size >= 100 and 4 or 5)
+    local step = plain and 0 or (size >= 100 and 4 or 5)
+    return compose(look, size, step), size, size, step
   end)
 end
 

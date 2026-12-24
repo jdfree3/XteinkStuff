@@ -1,0 +1,10 @@
+{
+  "app_id": "rimart",
+  "display_name": "Rim Art Test",
+  "version": "0.1.0",
+  "author": "Josh",
+  "description": "Tests the 3D rendered ship art for Rim Runner: a Hauler built from stacked module layers, with timings.",
+  "entry": "index.lua",
+  "api": "2.26",
+  "permissions": []
+}

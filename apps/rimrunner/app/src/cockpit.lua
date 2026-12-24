@@ -576,7 +576,13 @@ function C.home_scene(gg, sh, S, shape, have)
     C.hatch(gg, 226, ys, 28, yh, 9, 1)
   end
   C.stars(gg, 40, ys + 10, 400, 150, 30, S.seed, true)
-  if shape then A.ship_fit(gg, 70, ys + 30, 340, 140, shape, have or { [S.starter or 1] = true }) end
+  if shape then
+    local hv = have or { [S.starter or 1] = true }
+    if not A.SP.ship_big(gg, 90, ys + 46, shape, hv, 5, 134) then A.ship_fit(gg, 70, ys + 30, 340, 140, shape, hv) end
+    -- the window frame stands in front of the ship
+    if sh == 6 then pillar(gg, 150, ys + 8, 180)
+    elseif sh == 3 then gg:rect(226, ys, 28, 190, WHITE); C.hatch(gg, 226, ys, 28, 190, 9, 1) end
+  end
   gg:rect(60, ys + 196, 360, 62, WHITE)
   gg:rect(60, ys + 196, 360, 62, { line_width = 3 })
   gg:rect(66, ys + 202, 348, 50, { line_width = 1 })
@@ -602,7 +608,7 @@ function C.home_decor(gg, sh, S)
     for i = 0, 5 do C.toggle(gg, 24 + i * 40, 640, i % 3 == 0) end
     C.lamp(gg, 440, 760, true); C.lamp(gg, 410, 760, false)
   elseif sh == 4 then
-    C.scope(gg, 110, 690, 80, S.seed, 3)
+    C.scope(gg, 110, 704, 66, S.seed, 3)
     for i = 0, 5 do C.toggle(gg, 240 + i * 36, 640, i % 2 == 0) end
     C.vents(gg, 240, 700, 220, 4, 12)
     C.lamp(gg, 24, 780, true)
@@ -643,7 +649,9 @@ function C.story_frame(gg, title, page, pages)
   gg:rect(8, 8, W - 16, 708, { line_width = 4 })
   gg:rect(18, 18, W - 36, 688, { line_width = 2 })
   A.bolt(gg, 15, 15, 3); A.bolt(gg, W - 15, 15, 3); A.bolt(gg, 15, 709, 3); A.bolt(gg, W - 15, 709, 3)
-  T(gg, 32, 26, kit.short(title, 24), 'large')
+  title = kit.short(title, 28)
+  local big = kit.width(kit.font('large'), title) < W - 104
+  T(gg, 32, big and 26 or 30, title, big and 'large' or 'medium')
   C.hatch(gg, W - 66, 22, 40, 34, 7, 1)
   gg:line(24, 64, W - 24, 64, { line_width = 2 })
   gg:line(24, 68, W - 24, 68, { line_width = 1 })

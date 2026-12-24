@@ -96,6 +96,15 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   `h.cost(...)` in the harness on every build (`docs/workflow.md`, step 7). Josh confirmed both apps feel much better on the device (Dec 21, 2026).
 * Heavy work inside one frame (building a picture in Lua): call `ctx.budget:extend()` first.
 
+* **Stacked one bit art** (Rim Runner 0.18.0, Dec 23, 2026, PC only so far): pictures are kept as hex in a
+  fixed length data file, read by `open_text` and `r:seek(record * stride)`, turned into bytes with
+  `s:gsub('%x%x', TABLE)`, unpacked as 24 bit groups with `string.unpack('>I3I3...')`, masked together
+  and handed over as a 1 bit BMP. The C library calls keep a 456x164 scene with a 12 layer ship at about
+  50,000 Lua steps. `table.move` from ready made strips made portraits about five times cheaper.
+  Each record starts with its own number, so a reader that does not seek is noticed at once.
+  To confirm on the device: seeking in a 1.2 MB file, speed, and memory.
+* Do not keep big text in memory: Rim Runner now reads only the episode text it needs (about 80 KB saved).
+
 ## Storage and data
 
 * `ctx.storage:write(name, data)`, `read(name)` (whole file; missing is `nil, 'not_found'`),
