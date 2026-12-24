@@ -74,8 +74,8 @@ local function layer(size, face, name)
   if not w then return nil end
   local e = DATA[size][w > 0 and face or 0]
   if w < 0 then w = -w end
-  local rec = e[1]
-  for i = 1, w - 1 do rec = rec + e[2]:byte(i) - 48 end
+  local rec = e[1] - 48 * (w - 1)
+  for _i, c in ipairs({ e[2]:byte(1, w - 1) }) do rec = rec + c end
   local n = e[2]:byte(w) - 48
   if n > 0 then return SP.text('por', rec, n) end
 end
@@ -87,46 +87,51 @@ for i = 1, #DATA.alpha do DEC[DATA.alpha:byte(i)] = i - 1 end
 -- runs are copied from ready made strips, which costs far fewer Lua steps than a loop over pixels
 local STRIP = { {}, {}, {} }
 for v = 1, 3 do for i = 1, 160 do STRIP[v][i] = v end end
+local GAP, LEN, NUM = {}, {}, {}
+for b, d in pairs(DEC) do
+  if d < 88 then GAP[b] = d // 8; LEN[b] = d % 8 + 1; NUM[b] = d end
+end
+local function long(s, at) return DEC[s:byte(at + 1)] * 6400 + DEC[s:byte(at + 2)] * 80 + DEC[s:byte(at + 3)] end
 
--- by byte: the value and the length of a one character run
-local RV, RN = {}, {}
-for b, d in pairs(DEC) do if d < 88 then RV[b] = d // 22; RN[b] = d % 22 + 1 end end
-
--- paint run length text into cv (values 1 black, 2 grey, 3 white; 0 leaves what is there)
-local function paint(cv, rle)
-  local pos, i, L = 1, 1, #rle
-  local move = table.move
+-- paint a layer into cv: 1 black, 3 white, what it does not cover stays. The text (art3d/ptpack.py) has two
+-- halves with a ~ between them: the shape, filled white, then only the black runs, given as gap and length.
+local function paint(cv, s)
+  local move, gap, len, num = table.move, GAP, LEN, NUM
+  local white, black = STRIP[3], STRIP[1]
+  local pos, i, fill = 1, 1, false
+  while true do
+    local b = s:byte(i)
+    if b == 126 then break end
+    local n = num[b]
+    if n then i = i + 1 else n = long(s, i); i = i + 4 end
+    if fill then
+      local q, left = pos, n
+      while left > 0 do
+        local k = left < 160 and left or 160
+        move(white, 1, k, q, cv)
+        q = q + k; left = left - k
+      end
+    end
+    fill = not fill
+    pos = pos + n
+  end
+  pos, i = 1, i + 1
+  local L = #s
   while i <= L do
-    local bs = { rle:byte(i, i + 63) }        -- 64 at a time: fewer calls
+    local bs = { s:byte(i, i + 63) }        -- 64 at a time: fewer calls
     local k, m = 1, #bs
     while k <= m do
       local b = bs[k]
-      local v = RV[b]
-      if v then
-        local n = RN[b]
-        if v > 0 then
-          if n < 3 then
-            cv[pos] = v
-            if n == 2 then cv[pos + 1] = v end
-          else move(STRIP[v], 1, n, pos, cv) end
-        end
+      local n = len[b]
+      if n then
+        pos = pos + gap[b]
+        if n == 1 then cv[pos] = 1 else move(black, 1, n, pos, cv) end
         pos = pos + n
         k = k + 1
-      elseif not DEC[b] then return           -- the spaces that fill the last record
+      elseif not DEC[b] then return         -- the spaces that fill the last record
       else
-        local at = i + k
-        v = DEC[rle:byte(at)]
-        local n = DEC[rle:byte(at + 1)] * 8100 + DEC[rle:byte(at + 2)] * 90 + DEC[rle:byte(at + 3)]
-        if v > 0 then
-          local q, left = pos, n
-          while left > 0 do
-            local c = left < 160 and left or 160
-            move(STRIP[v], 1, c, q, cv)
-            q = q + c; left = left - c
-          end
-        end
-        pos = pos + n
-        k = k + 5
+        pos = pos + long(s, i + k - 1)
+        k = k + 4
       end
     end
     i = i + k - 1

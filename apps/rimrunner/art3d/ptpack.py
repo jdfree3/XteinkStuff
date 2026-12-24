@@ -7,16 +7,24 @@ SIZES=(140,88,76,72,54,42); PAY,PER=240,120
 ALPHA=''.join(chr(c) for c in range(35,127) if chr(c) not in "'\\")
 NAMES=['face']+['eyes_%d'%i for i in(1,2,3)]+['mouth_%d'%i for i in(1,2,3)]+['hair_%d'%i for i in range(2,17)]+['beard_%d'%i for i in range(2,12)]+['prop_%d'%i for i in range(2,17) if i not in(5,14)]
 NAMES+=['sh_'+n for n in NAMES[7:]]; COATS=['coat_%d'%i for i in range(1,12)]+['prop_5','prop_14']
+def long(n): return ALPHA[88]+ALPHA[n//6400]+ALPHA[n//80%80]+ALPHA[n%80]
 def rle(a):
-    f=a.flatten(); e=np.flatnonzero(np.diff(f))+1; b=np.concatenate([[0],e]); n=np.diff(np.concatenate([b,[len(f)]])); o=[]
-    for v,m in zip(f[b],n):
-        v,m=int(v),int(m)
-        if m<=44:
-            while m>0: q=min(m,22); o.append(ALPHA[v*22+q-1]); m-=q
-        else: o.append(ALPHA[88]+ALPHA[v]+ALPHA[m//8100]+ALPHA[m//90%90]+ALPHA[m%90])
+    """two texts with ~ between them. First the shape: spans to fill white, as skip and length by turns, each one a
+    character (below 88) or a long form of four. Then the black runs: a character is 8 * gap + length - 1, gaps over 10 in the long form."""
+    f=a.flatten(); assert not (f==2).any(),'black and white only'; o=[]
+    def spans(m): e=np.flatnonzero(np.diff(np.r_[0,m.astype(np.int8),0])); return zip(e[::2],e[1::2])
+    pos=0
+    for p,q in spans(f>0):
+        for n in(p-pos,q-p): o.append(ALPHA[n] if n<88 else long(n))
+        pos=q
+    o.append(ALPHA[89]); pos=0
+    for p,q in spans(f==1):
+        g=p-pos
+        if g>10: o.append(long(g)); g=0
+        n=q-p
+        while n>0: m=min(n,8); o.append(ALPHA[g*8+m-1]); n-=m; g=0
+        pos=q
     return ''.join(o)
-
-
 recs=[]; idx=[]; tot={}
 for s in SIZES:
     row=[]
