@@ -77,6 +77,8 @@ def _read_text(self, name):
 L.eval("ctx").package.read_text=_read_text
 G.on_load(G.ctx)
 api=L.eval('__TEST.api')
+# these tests play a patient captain who waits for every screen; refreshtest.py covers the impatient one
+if api.V is not None: L.execute('RAWINPUT=on_input local V=__TEST.api.V on_input=function(c,ev) V.drawn=V.asked V.changed=false timers={} return RAWINPUT(c,ev) end')
 def draw():
     del ops[:]
     G.on_draw(G.ctx,G.gg)

@@ -2269,8 +2269,55 @@ local TAP = { home = tap_home, creator = tap_creator, pick = tap_pick, ship = ta
 local BACK = { crew = 'port', cantina = 'port', creator = 'home', pick = 'creator', ship = 'pick', market = 'port', dock = 'port', fly = 'port', status = 'port',
                port = 'home', ledger = 'home' }
 
+------------------------------------------------------------------ redraws and taps
+-- The host can lose a redraw that is asked for while it is busy with another one, which leaves the old
+-- screen up while the game has moved on; the next tap then hits a button nobody saw. So:
+--  * only a tap that did something asks for a redraw, never finger down or a move
+--  * the request is repeated from a timer until a frame was drawn after it, and once more after that
+--  * a tap is not acted on while a frame is owed, nor just after a new screen was drawn (GUARD ms)
+--  * the game is saved from a timer once the frame is out, not before it
+local GUARD, OWED_MAX = 400, 3000
+local V = { asked = 0, drawn = 0, asked_at = 0, drawn_at = 0, dirty = false, changed = false, ignored = 0 }
+local function invalidate() pcall(function() ctx:invalidate() end) end
+local function place()     -- what the player is looking at
+  return table.concat({ S.screen or '', tostring(S.pop), kit.modal() and 'box' or '', S.story and S.story.page or 0, S.ep and (S.ep.stage or '') .. (S.ep.page or 0) or '',
+    S.ev and S.ev.stage or '' }, '/')
+end
+local function flush()
+  if V.dirty then V.dirty = false; if S.cap and S.screen ~= 'home' then pcall(save) end end
+end
+local function refresh(changed)
+  V.asked = V.asked + 1
+  V.asked_at = kit.now_ms() or 0
+  V.changed = changed
+  local n, tries, extra = V.asked, 0, 0
+  invalidate()
+  local function again()
+    if n ~= V.asked then return end          -- a newer request has its own timer
+    tries = tries + 1
+    if V.drawn >= n then
+      extra = extra + 1
+      invalidate()                           -- a frame drawn while the panel was busy may not have shown
+      if extra == 1 then pcall(flush) end
+      if extra < 2 and changed then pcall(function() ctx:after(700, again) end) end
+    elseif tries < 12 then
+      invalidate()
+      pcall(function() ctx:after(80, again) end)
+    end
+  end
+  if not pcall(function() ctx:after(60, again) end) then flush() end
+end
+-- true when a tap now would land on a screen the player may not have seen yet
+local function too_early()
+  local t = kit.now_ms()
+  if not t then return false end
+  if V.drawn < V.asked then return t - V.asked_at < OWED_MAX and t >= V.asked_at end
+  return V.changed and t >= V.drawn_at and t - V.drawn_at < GUARD
+end
+
 function on_draw(c, gg)
   if not gg then return end
+  local owed = V.asked
   PG.init(c); PG.begin(); A.SP.begin()
   local ok, e = pcall(function()
     gg:clear(0)
@@ -2283,6 +2330,7 @@ function on_draw(c, gg)
   end)
   if not ok then DRAWERR = tostring(e); pcall(function() gg:text(8, H - 60, kit.short('draw ERR ' .. tostring(e), 46)) end) end
   PG.sweep(); A.SP.sweep()
+  if V.drawn < owed then V.drawn = owed; V.drawn_at = kit.now_ms() or 0 end
 end
 
 local function go_back()
@@ -2319,22 +2367,28 @@ local function tap(x, y)
 end
 
 function on_input(c, ev)
-  ERR = nil
-  local handled = true
+  if type(ev) ~= 'table' then return false end
+  local acted, handled = false, true
+  local before = place()
   local ok, e = pcall(function()
-    if type(ev) ~= 'table' then return end
-    if ev.type == 'pointer' and ev.phase == 'up' then
+    if ev.type == 'pointer' then
+      if ev.phase ~= 'up' then return end
+      if too_early() then V.ignored = V.ignored + 1; if V.drawn < V.asked then invalidate() end return end
+      flush()
+      acted = true
       tap(ev.x or 0, ev.y or 0)
     elseif ev.type == 'key' and ev.key == 'back' then
       if ev.phase ~= 'up' and ev.phase ~= nil then return end
+      if too_early() then return end
+      flush()
+      acted = true
       if kit.modal() then if kit.modal().cancel then kit.modal().cancel() end
-      elseif not go_back() then handled = false end
+      elseif not go_back() then handled = false; acted = false end
     end
   end)
-  if not ok then ERR = tostring(e) end
-  if S.alert and not kit.modal() then kit.show({ title = 'Ariati tow', lines = { S.alert }, rows = { { { 'OK', kit.close } } }, cancel = kit.close }); S.alert = nil end
-  if S.cap and S.screen ~= 'home' then pcall(save) end
-  kit.refresh()
+  if not ok then ERR = tostring(e); acted = true elseif acted then ERR = nil end
+  if S.alert and not kit.modal() then kit.show({ title = 'Ariati tow', lines = { S.alert }, rows = { { { 'OK', kit.close } } }, cancel = kit.close }); S.alert = nil; acted = true end
+  if acted then V.dirty = true; refresh(place() ~= before) end
   return handled
 end
 
@@ -2344,8 +2398,8 @@ function on_load(c)
   if not ok then ERR = tostring(e) end
 end
 
-function on_leave() if S.cap and S.screen ~= 'home' then pcall(save) end end
+function on_leave() V.dirty = false; if S.cap and S.screen ~= 'home' then pcall(save) end end
 
 if rawget(_G, '__TEST') then
-  __TEST.api = { PG = PG, K = K, C = C, SH = SH, ST = ST, A = A, S = S, G = G, D = D, R = R, build = build, tap = tap, load = load, save = save, hex = hex, kit = kit }
+  __TEST.api = { V = V, PG = PG, K = K, C = C, SH = SH, ST = ST, A = A, S = S, G = G, D = D, R = R, build = build, tap = tap, load = load, save = save, hex = hex, kit = kit }
 end
