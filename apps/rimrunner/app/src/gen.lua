@@ -45,8 +45,9 @@ G.backstory = backstory
 local LOOKS = { { 6, 6, 6, 6 }, { 16, 11, 11, 16 } }
 G.LOOKS = #LOOKS
 G.looks = #LOOKS
-function G.look(r)
-  local n = LOOKS[G.looks] or LOOKS[#LOOKS]
+-- set: which row to pick from, when it is not the run's own
+function G.look(r, set)
+  local n = LOOKS[set or G.looks] or LOOKS[#LOOKS]
   return { face = r.range(1, 6), hair = r.range(1, n[1]), beard = r.chance(45) and r.range(2, n[2]) or 1,
            coat = r.range(1, n[3]), prop = r.chance(55) and r.range(2, n[4]) or 1, eyes = r.range(1, 3), mouth = r.range(1, 3) }
 end

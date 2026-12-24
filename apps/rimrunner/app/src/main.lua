@@ -39,7 +39,7 @@ local function para(gg, x, y, s, w, maxl, f)
   for i = 1, n do txt(gg, x, y, ls[i], f); y = y + lh end
   return y
 end
-local GAME_SCREENS = { episode = true, port = true, market = true, dock = true, fly = true, status = true, event = true, flight = true, crew = true, cantina = true, combat = true }
+local GAME_SCREENS = { episode = true, port = true, market = true, dock = true, fly = true, status = true, event = true, flight = true, crew = true, look = true, cantina = true, combat = true }
 
 local function SH() return C.pick(S.seed) end
 local MENU = { 364, 58, 104, 28 }
@@ -180,14 +180,17 @@ local function build(seed, looks)
   S.recruits, S.added, S.flags, S.seen, S.epday, S.ep = {}, {}, {}, {}, 0, nil
   S.pq, S.rum, S.scan, S.cond, S.rel, S.burnwk = {}, {}, {}, {}, {}, -1
   S.visited, S.trips, S.story = {}, 0, nil
+  S.restyled, S.was = {}, nil
   S.morale, S.stn, S.gone, S.rested, S.csel = 3, {}, {}, nil, 1
 end
+
+local LOOK = { 'face', 'hair', 'beard', 'coat', 'prop', 'eyes', 'mouth' }
 
 local function save()
   local c = S.cap
   local l = c.look
   local sc = S.screen
-  if sc == 'market' or sc == 'dock' or sc == 'fly' or sc == 'status' or sc == 'crew' or sc == 'cantina' then sc = 'port' end
+  if sc == 'market' or sc == 'dock' or sc == 'fly' or sc == 'status' or sc == 'crew' or sc == 'look' or sc == 'cantina' then sc = 'port' end
   local cg, kn = {}, {}
   for g = 1, #D.GOODS do if (S.cargo[g] or 0) > 0 then cg[#cg + 1] = g .. ':' .. S.cargo[g] end end
   for i = 1, #S.map.sys do if S.map.known[i] then kn[#kn + 1] = i end end
@@ -216,6 +219,16 @@ local function save()
     local gn = {}
     for i = 1, #S.cands do if S.gone and S.gone[i] then gn[#gn + 1] = i end end
     lines[#lines + 1] = 'gone=' .. table.concat(gn, ',')
+    -- crew whose look was changed on the crew screen; everyone else is made again from the seed
+    local rs = {}
+    for i = 1, #S.cands do
+      if S.restyled[i] then
+        local v = {}
+        for k, key in ipairs(LOOK) do v[k] = S.cands[i].look[key] end
+        rs[#rs + 1] = i .. ':' .. table.concat(v, '.')
+      end
+    end
+    if #rs > 0 then lines[#lines + 1] = 'restyled=' .. table.concat(rs, ',') end
     local vs = {}
     for i = 1, #S.map.sys do if S.visited and S.visited[i] then vs[#vs + 1] = i end end
     lines[#lines + 1] = 'visited=' .. table.concat(vs, ',')
@@ -297,6 +310,14 @@ local function load()
   S.hired = ints(kv.hired)
   S.recruits = {}
   for k, ri in ipairs(ints(kv.recruits)) do S.recruits[k] = ri; S.cands[#S.cands + 1] = G.recruit(S.seed, k, ri, S.cands, S.cap.first) end
+  for i, v in (kv.restyled or ''):gmatch('(%d+):([%d%.]+)') do
+    local cd = S.cands[tonumber(i)]
+    if cd then
+      local k = 0
+      for n in v:gmatch('%d+') do k = k + 1; if LOOK[k] then cd.look[LOOK[k]] = tonumber(n) end end
+      S.restyled[tonumber(i)] = true
+    end
+  end
   S.starter = tonumber(kv.starter) or 1
   -- saves from before the hull choice keep their old seeded ship
   local hc = tonumber(kv.hullc)
@@ -533,6 +554,37 @@ local function id_card(gg, c, bg, o)
   end
 end
 
+-- the seven look settings, shared by the captain creator and the crew's look page
+local function draw_opts(gg, look)
+  local fs = kit.font('small')
+  for i, op in ipairs(OPT) do
+    local x, y = cell(i)
+    local n = #op[3]
+    local v = look[op[2]] or 1
+    gg:rect(x, y, CELL_W, CELL_H, { line_width = 1 })
+    btn(gg, x, y, ARW, CELL_H, '<', true, 'small')
+    btn(gg, x + CELL_W - ARW, y, ARW, CELL_H, '>', true, 'small')
+    local cx, cw = x + ARW, CELL_W - 2 * ARW
+    local lab = op[1] .. ' ' .. v .. '/' .. n
+    txt(gg, cx + (cw - kit.width(fs, lab)) // 2, y + 1, lab, 'small')
+    local name = kit.short(op[3][v] or '?', 14)
+    txt(gg, cx + (cw - kit.width(fs, name)) // 2, y + 21, name, 'small')
+  end
+end
+local function tap_opts(x, y, look)
+  for i, op in ipairs(OPT) do
+    local cx, cy = cell(i)
+    if in_rect(x, y, cx, cy, CELL_W, CELL_H) then
+      local n = #op[3]
+      local v = look[op[2]] or 1
+      if x < cx + CELL_W // 2 then v = (v - 2) % n + 1 else v = v % n + 1 end
+      look[op[2]] = v
+      return true
+    end
+  end
+  return false
+end
+
 local function draw_creator(gg)
   local c = S.cap
   local bg = D.CAP_BG[c.bg]
@@ -545,20 +597,7 @@ local function draw_creator(gg)
   gg:line(0, 52, W, 52, { line_width = 1 })
   gg:polygon({ W // 2 - 8, 50, W // 2, 44, W // 2 + 8, 50, W // 2, 56 }, { fill = true })
   id_card(gg, c, bg, o)
-  local fs = kit.font('small')
-  for i, op in ipairs(OPT) do
-    local x, y = cell(i)
-    local n = #op[3]
-    local v = c.look[op[2]] or 1
-    gg:rect(x, y, CELL_W, CELL_H, { line_width = 1 })
-    btn(gg, x, y, ARW, CELL_H, '<', true, 'small')
-    btn(gg, x + CELL_W - ARW, y, ARW, CELL_H, '>', true, 'small')
-    local cx, cw = x + ARW, CELL_W - 2 * ARW
-    local lab = op[1] .. ' ' .. v .. '/' .. n
-    txt(gg, cx + (cw - kit.width(fs, lab)) // 2, y + 1, lab, 'small')
-    local name = kit.short(op[3][v] or '?', 14)
-    txt(gg, cx + (cw - kit.width(fs, name)) // 2, y + 21, name, 'small')
-  end
+  draw_opts(gg, c.look)
   local x8, y8 = cell(8)
   btn(gg, x8, y8, CELL_W // 2 - 3, CELL_H, 'Name', true, 'small')
   btn(gg, x8 + CELL_W // 2 + 3, y8, CELL_W // 2 - 3, CELL_H, 'Random', true, 'small')
@@ -592,16 +631,7 @@ end
 local function tap_creator(x, y)
   local c = S.cap
   if in_rect(x, y, SEED_BTN[1], SEED_BTN[2], SEED_BTN[3], SEED_BTN[4]) then build(S.seed * 31 % 16777213 + 7); return end
-  for i, op in ipairs(OPT) do
-    local cx, cy = cell(i)
-    if in_rect(x, y, cx, cy, CELL_W, CELL_H) then
-      local n = #op[3]
-      local v = c.look[op[2]] or 1
-      if x < cx + CELL_W // 2 then v = (v - 2) % n + 1 else v = v % n + 1 end
-      c.look[op[2]] = v
-      return
-    end
-  end
+  if tap_opts(x, y, c.look) then return end
   local x8, y8 = cell(8)
   if in_rect(x, y, x8, y8, CELL_W // 2, CELL_H) then
     S.rolls = S.rolls + 1
@@ -1871,6 +1901,77 @@ end
 
 local function member_look(m) return m.cd and m.cd.look or S.cap.look end
 
+------------------------------------------------------------------ changing a look
+
+local draw_crew
+
+-- Changes apply as they are made; S.was holds the look from when the page was opened, for Undo.
+local function open_look(m)
+  if not m then return end
+  local w = { id = m.id, flag = S.restyled[m.id] }
+  for _k, key in ipairs(LOOK) do w[key] = member_look(m)[key] end
+  S.was = w
+  S.screen = 'look'
+end
+
+local function look_member()
+  for _k, m in ipairs(R.party(S)) do if S.was and m.id == S.was.id then return m end end
+end
+
+local function look_changed(m)
+  for _k, key in ipairs(LOOK) do if member_look(m)[key] ~= S.was[key] then return true end end
+  return false
+end
+
+local function draw_look(gg)
+  local m = look_member()
+  if not m then S.screen = 'crew'; return draw_crew(gg) end
+  header(gg, 'Change look', m.name)
+  local look = member_look(m)
+  if not PG.draw(gg, 28, 104, 140, look, true) then A.portrait(gg, 28, 104, 140, look) end
+  txt(gg, 196, 108, kit.short(m.name, 14), 'large')
+  txt(gg, 196, 146, m.role, 'medium')
+  para(gg, 196, 180, 'A new look is free and changes nothing else.', W - 212, 3)
+  gg:line(12, 246, W - 12, 246, { line_width = 2 })
+  draw_opts(gg, look)
+  local x8, y8 = cell(8)
+  btn(gg, x8, y8, CELL_W, CELL_H, 'Random', true, 'small')
+  C.readout(gg, 12, 474, W - 24, 242)
+  local y = 488
+  if m.cd then
+    y = para(gg, 26, y, m.cd.story, W - 52, 5) + 6
+    para(gg, 26, y, 'Quirk, ' .. m.cd.quirk.name .. '. ' .. m.cd.quirk.text, W - 52, 3)
+  else
+    y = para(gg, 26, y, D.CAP_BG[S.cap.bg].name .. '. Captain of the ' .. S.ship.name .. '.', W - 52, 2) + 6
+    para(gg, 26, y, 'The whole crew knows this face.', W - 52, 2)
+  end
+  local BR = C.bar(SH(), 'pair')
+  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], 'Undo changes', look_changed(m))
+  btn(gg, BR.back[1], BR.back[2], BR.back[3], BR.back[4], 'Back', true)
+end
+
+local rolls = 0
+local function tap_look(x, y)
+  local m = look_member()
+  if not m then S.screen = 'crew'; return end
+  local look = member_look(m)
+  local BR = C.bar(SH(), 'pair')
+  if C.hit(x, y, BR.back) then S.screen = 'crew'; return end
+  if C.hit(x, y, BR.main) then
+    for _k, key in ipairs(LOOK) do look[key] = S.was[key] end
+    S.restyled[m.id] = S.was.flag
+    return
+  end
+  local x8, y8 = cell(8)
+  if in_rect(x, y, x8, y8, CELL_W, CELL_H) then
+    -- a generator of its own, so a new face never moves the dice of the run
+    rolls = rolls + 1
+    local n = G.look(G.rng((kit.now_ms() or 0) + rolls * 7919), G.LOOKS)
+    for _k, key in ipairs(LOOK) do look[key] = n[key] end
+  elseif not tap_opts(x, y, look) then return end
+  if m.id > 0 then S.restyled[m.id] = true end
+end
+
 -- crew rows shrink as berths open up across the acts
 local function crew_geo()
   local n = R.berths(S)
@@ -1879,7 +1980,7 @@ local function crew_geo()
   return n, step, st0, st0 + 4 * 34 + 2
 end
 
-local function draw_crew(gg)
+function draw_crew(gg)
   header(gg, 'Crew', 'Berths and stations')
   txt(gg, 12, 96, 'Morale', 'small')
   A.pips(gg, 84, 97, S.morale or 3)
@@ -1955,9 +2056,10 @@ local function draw_crew(gg)
   else
     cp(y, m.trait .. '. Captain of the ' .. S.ship.name .. '.', 2)
   end
-  local BR = C.bar(SH(), 'pair')
+  local BR = C.bar(SH(), 'triple')
   btn(gg, BR.back[1], BR.back[2], BR.back[3], BR.back[4], 'Back', true)
-  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], 'Dismiss ' .. kit.short(m.name, 10), m.cd ~= nil)
+  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], 'Change look', true)
+  btn(gg, BR.aux[1], BR.aux[2], BR.aux[3], BR.aux[4], 'Dismiss', m.cd ~= nil, 'small')
 end
 
 local function tap_crew(x, y)
@@ -1972,9 +2074,10 @@ local function tap_crew(x, y)
       return
     end
   end
-  local BR = C.bar(SH(), 'pair')
+  local BR = C.bar(SH(), 'triple')
   if C.hit(x, y, BR.back) then S.screen = 'port'; return end
-  if C.hit(x, y, BR.main) then
+  if C.hit(x, y, BR.main) then open_look(party[S.csel]); return end
+  if C.hit(x, y, BR.aux) then
     local m = party[S.csel]
     if not m or not m.cd then ok_modal('The Captain does not leave the ship.'); return end
     local i = m.id
@@ -2262,11 +2365,11 @@ end
 ------------------------------------------------------------------ host
 
 local DRAW = { home = draw_home, creator = draw_creator, pick = draw_pick, ship = draw_ship, port = draw_port, market = draw_market,
-               dock = draw_dock, fly = draw_fly, status = draw_status, episode = draw_episode, event = draw_event, ledger = draw_ledger, flight = draw_flight, story = draw_story, crew = draw_crew, cantina = draw_cantina, combat = draw_combat }
+               dock = draw_dock, fly = draw_fly, status = draw_status, episode = draw_episode, event = draw_event, ledger = draw_ledger, flight = draw_flight, story = draw_story, crew = draw_crew, look = draw_look, cantina = draw_cantina, combat = draw_combat }
 local TAP = { home = tap_home, creator = tap_creator, pick = tap_pick, ship = tap_ship, port = tap_port, market = tap_market,
               dock = tap_dock, fly = tap_fly, status = tap_status, episode = tap_episode,
-              event = tap_event, ledger = tap_ledger, flight = tap_flight, story = tap_story, crew = tap_crew, cantina = tap_cantina, combat = tap_combat }
-local BACK = { crew = 'port', cantina = 'port', creator = 'home', pick = 'creator', ship = 'pick', market = 'port', dock = 'port', fly = 'port', status = 'port',
+              event = tap_event, ledger = tap_ledger, flight = tap_flight, story = tap_story, crew = tap_crew, look = tap_look, cantina = tap_cantina, combat = tap_combat }
+local BACK = { crew = 'port', look = 'crew', cantina = 'port', creator = 'home', pick = 'creator', ship = 'pick', market = 'port', dock = 'port', fly = 'port', status = 'port',
                port = 'home', ledger = 'home' }
 
 ------------------------------------------------------------------ redraws and taps

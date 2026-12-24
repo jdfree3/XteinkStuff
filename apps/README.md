@@ -9,7 +9,7 @@ python3 tools/build_app.py apps/<folder>
 
 | folder | app | version | how it builds | notes |
 |---|---|---|---|---|
-| `rimrunner` | Rim Runner | 0.20.1 | gamekit bundle of `app/src`; `prebuild.py` moves story text to data | space trading game; `art3d/` makes the rendered art; `DESIGN.md` is the design doc (exported Dec 8, 2026), `art/portraits` holds Josh's layer PNGs, the models for the 3D portraits (used in the game up to 0.18.2 through `art_prep.py`), `tests/` has the harness, fuzzers and bots |
+| `rimrunner` | Rim Runner | 0.21.0 | gamekit bundle of `app/src`; `prebuild.py` moves story text to data | space trading game; `art3d/` makes the rendered art; `DESIGN.md` is the design doc (exported Dec 8, 2026), `art/portraits` holds Josh's layer PNGs, the models for the 3D portraits (used in the game up to 0.18.2 through `art_prep.py`), `tests/` has the harness, fuzzers and bots |
 | `gridchess` | Chess | 0.2.0 | `prebuild.py` fills the board tiles from `assets/`, then gamekit bundle | Lichess puzzles by difficulty in `app/data/`, play vs computer |
 | `gridsudoku` | Sudoku | 0.1.0 | `prebuild.py` writes `index.lua` from `template.lua` and `puzzles.json` | 480 generated puzzles, no gamekit |
 | `godfreegazette` | Godfrey Gazette | 0.5.2 | hand written `app/index.lua` | daily newspaper, six sections (World and US, Tech and AI, Business, Inspiring, Idaho, Gaming), a photo on the front page, each section and each story; `tests/t_pics.py` runs it against a clone of the paper repo; the content and the daily task live in jdfree3/x4-daily-paper |
