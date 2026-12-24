@@ -1,7 +1,7 @@
 {
   "app_id": "godfreegazette",
   "display_name": "Godfrey Gazette",
-  "version": "0.5.0",
+  "version": "0.5.2",
   "author": "Josh",
   "description": "A daily newspaper written each morning: a front page, six sections with photos, readable pages, QR links, and the last 7 editions.",
   "entry": "index.lua",

@@ -6,7 +6,7 @@ import harness
 from harness import Harness, CTX
 from io import BytesIO
 from lupa import lua55
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 REPO=os.path.join(sys.argv[1] if len(sys.argv)>1 else '../x4-daily-paper',''); BUILD=ROOT+'/apps/godfreegazette/build'; OUT='/tmp/gazette_shots/'; os.makedirs(OUT,exist_ok=True)
 SER='/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf'
 F={20:ImageFont.truetype(SER,19),24:ImageFont.truetype(SER,23),30:ImageFont.truetype(SER,28)}
@@ -42,6 +42,7 @@ class P(Harness):
         for o in ops:
             if o[0]=='image': assert o[1]['id'] in s.alive,'drew a released image'
         return ops
+    dark=False
     def step(s):
         if not s.pend: return False
         u,cb=s.pend.pop(0); path=REPO+u.split('/main/')[1]
@@ -68,17 +69,19 @@ class P(Harness):
             elif k=='image':
                 i=Image.open(BytesIO(s.imgs[o[1]['id']])).convert('L')
                 if len(o)>4 and o[4]: i=i.resize((int(o[4]['w']),int(o[4]['h'])))
+                if len(o)>4 and o[4] and o[4]['invert']: i=ImageOps.invert(i)
                 im.paste(i.convert('1').convert('L'),(int(o[2]),int(o[3])))
+        if s.dark: im=ImageOps.invert(im)          # what the firmware does to the finished screen
         im.save(OUT+name+'.png'); return ops
 def home(h): h.S.screen='home'; return h
 if __name__=='__main__':
     h=P(); h.run(3); n=len(h.shot('pend_home')); print('home before the photo arrives, ops',n, h.pend[0][0][-30:])
     h.run(); print('requests',len(h.urls),'duplicates',len(h.urls)-len(set(h.urls)), 'stored files',len(h.store()), 'redraw requests',h.inval)
     st=h.store()
-    pics=[k for k in st if k.startswith('pic_')]; print('photos stored',len(pics)); assert len(pics)==29
-    for d in ['2026-12-21','2026-12-20']:
-        h=P(store=st) if d=='2026-12-21' else h
-        if d!='2026-12-21':
+    pics=[k for k in st if k.startswith('pic_')]; print('photos stored',len(pics)); E=[e['date'] for e in json.load(open(REPO+'editions/archive.json'))['editions']]; ix=json.load(open(REPO+f'editions/archive/{E[0]}/index.json')); assert len(pics)==sum('picture' in t for q in ix['sections'] for t in [q,*q['articles']])
+    for d in E[:2]:
+        h=P(store=st) if d==E[0] else h
+        if d!=E[0]:
             h.S.sel=d; h.S.screen='summary'; h.draw(); hs=[v for k,v in h.S.hits.items()]; hs[1].fn()
         h.run(); h.S.status=None; h.shot('p_home_'+d[-2:])
         nsec=len(h.S.idx.sections)
@@ -103,13 +106,30 @@ if __name__=='__main__':
                 assert got==want or got==want[:len(got)] and want[len(got)]=='Source:',(d,i,a,len(got),len(want),[x for x in zip(got,want) if x[0]!=x[1]][:3])
         print()
     print('all story text intact; most images decoded at once',h.maxalive)
+    # dark mode switch
+    def inv(ops): return [bool(o[4] and o[4]['invert']) if len(o)>4 else False for o in ops if o[0]=='image' and not (len(o)>4 and o[4] and o[4]['w']==28)]
+    k=P(store=st); k.run(); k.S.status=None; assert inv(k.draw())==[False,False]
+    b=k.S.pic_box; hold=lambda x,y:k.G.on_input(k.G.ctx,k.L.table(type='pointer',phase='up',gesture='long',x=x,y=y))
+    hold(b.x+50,b.y+50); k.dark=True; assert inv(k.shot('dark_home'))==[False,True] and k.S.screen=='home','photo inverted, masthead not'
+    k.S.screen='section'; k.S.sec=2; assert inv(k.shot('dark_section'))==[True]
+    [v for _,v in k.S.hits.items()][1].fn(); k.run(); assert inv(k.shot('dark_story'))==[True]
+    k.S.screen='editions'; k.S.lpage=1; ops=k.shot('dark_editions'); assert any(o[0]=='text' and o[3]=='Photos: dark' for o in ops)
+    k2=P(store=dict(k.L.eval('store').items())); k2.run(); assert k2.S.dark and inv(k2.draw())[-1]; print('choice kept after restart')
+    k.S.screen='editions'; k.draw(); [v for _,v in k.S.hits.items()][1].fn(); assert not k.S.dark; k.S.screen='home'; assert inv(k.draw())==[False,False]; print('hold and button both switch photos')
+    n=len(k.urls); hold(240,780); print('hold elsewhere still refreshes', len(k.urls)>n or len(k.pend)>0, k.S.dark)
+    # sun and moon in the masthead
+    t=P(store=st); t.run(); t.S.status=None
+    def mark(): return [o for o in t.shot('mark_dark' if t.S.dark else 'mark_light') if o[0]=='image' and len(o)>4 and o[4] and o[4]['w']==28]
+    a=mark(); ida=a[0][1]['id']; t.G.on_input(t.G.ctx,t.L.table(type='pointer',phase='up',gesture='tap',x=240,y=87)); assert t.S.dark and t.S.screen=='home'
+    t.dark=True; b=mark(); assert b[0][1]['id']!=ida; print('mark at',b[0][2],b[0][3])
+    t.G.on_input(t.G.ctx,t.L.table(type='pointer',phase='up',gesture='tap',x=240,y=87)); assert not t.S.dark; t.dark=False; assert mark()[0][1]['id']==ida; print('tapping the sun or moon switches')
     # failures
     e=P(store=st,offline=True); e.run(); e.shot('off_home'); print('offline with cache: photo shown',any(o[0]=='image' and o[1]['height']==116 for o in e.ops))
     m=P(missing=lambda u:'/p/' in u); m.run(); m.S.status=None; m.shot('miss_home'); m.S.screen='section'; m.S.sec=1; m.shot('miss_sec'); [v for k,v in m.S.hits.items()][1].fn(); m.shot('miss_read'); c=len(m.urls); [m.draw() for _ in range(20)]; m.run(); print('photos missing: extra requests',len(m.urls)-c)
     c=P(corrupt=lambda u:'/p/' in u); c.run(); [c.draw() for _ in range(9)]; c.run(); c.shot('bad_home'); print('corrupt photos ok')
     f=P(store=st,fail_images='all'); f.run(); f.shot('noimg'); print('no decoder ok')
-    r=P(); r.run(4); r.S.screen='home'; r.draw(); [v for k,v in r.S.hits.items()][0].fn(); r.draw(); r.run(1); r.run(1); r.draw(); print('opened story early: next request', r.pend[0][0][-30:]); r.missing=lambda u:'/p/' in u; r.run(); r.shot('late_fail'); print('photo fails while reading: relaid',r.S.L.pic is None)
-    old=json.load(open(REPO+'editions/archive.json'))['editions'][3]['date']; o=P(store=st); o.run(); o.S.sel=old; o.S.screen='summary'; o.draw(); [v for k,v in o.S.hits.items()][1].fn(); o.run(); o.S.status=None; o.shot('old_home'); print('edition without photos ok',old)
+    r=P(); r.run(4); r.S.screen='home'; r.draw(); r.S.hits[2].fn(); r.draw(); r.run(1); r.run(1); r.draw(); print('opened story early: next request', r.pend[0][0][-30:]); r.missing=lambda u:'/p/' in u; r.run(); r.shot('late_fail'); print('photo fails while reading: relaid',r.S.L.pic is None)
+    old=json.load(open(REPO+'editions/archive.json'))['editions'][-1]['date']; o=P(store=st); o.run(); o.S.sel=old; o.S.screen='summary'; o.draw(); [v for k,v in o.S.hits.items()][1].fn(); o.run(); o.S.status=None; o.shot('old_home'); print('edition without photos ok',old)
     random.seed(5); z=P(); mx=0
     for i in range(5000):
         x=random.random()

@@ -81,6 +81,11 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   three tone portraits showed on the device. It falls back to 1 bit BMP, then to vector drawing.
 * A plain grey baseline JPEG (432x116, no dithering in advance) is dithered by the firmware and looks
   good on the panel, a little darker than on a PC (Godfrey Gazette 0.4.0, Dec 21, 2026).
+* **Dark mode** flips the whole finished screen, photos included, and **an app cannot see it**: Dark Probe
+  0.1.0 compared 227 host values in light and dark mode and none changed (firmware 26120501, Dec 22, 2026).
+  `g:image(img, x, y, {w =, h =, invert = true})` draws a negative, which the flip turns back into the photo;
+  the Gazette lets the reader choose. `inverted`, `negative`, `mode`, `op`, `dark` and `no_invert` are ignored;
+  `color = 0` draws nothing.
 * **At most 8 decoded images alive at once.** Release ones you no longer draw, but **never
   release an image before the frame that draws it has finished**: release at the start of the
   next frame or in a sweep at the end of `on_draw` for images not drawn this frame.

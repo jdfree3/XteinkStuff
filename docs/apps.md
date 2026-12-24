@@ -2,7 +2,7 @@
 
 | app | app_id | source | notes |
 |---|---|---|---|
-| Godfrey Gazette | `godfreegazette` | `apps/godfreegazette`; content in [jdfree3/x4-daily-paper](https://github.com/jdfree3/x4-daily-paper) | daily newspaper; a scheduled Claude task writes `editions/latest/` each morning, a GitHub Action adds the photos, the app fetches both (`net`) |
+| Godfrey Gazette | `godfreegazette` | `apps/godfreegazette`; content in [jdfree3/x4-daily-paper](https://github.com/jdfree3/x4-daily-paper) | daily newspaper; a scheduled Claude task writes `editions/latest/` each morning, a GitHub Action adds the photos, the app fetches both (`net`); tap the sun or moon in the masthead to draw photos for light or dark mode |
 | Word of the Day | `wordoftheday` | `apps/wordoftheday`; content in jdfree3/x4-daily-paper | hard word plus engraving; also a lock screen (`lockscreen.lua`) |
 | Recipe Book | `recipebook` | [jdfree3/RecipeBook](https://github.com/jdfree3/RecipeBook) | recipes as standard JSON by type; a recipe-book skill adds recipes from a link; package in the repo root |
 | NYT Games | `nytgames` | jdfree3/X4nytgames (private) | the day's Wordle and Connections fetched from NYT on the device (`net`), with past puzzles and a solved tracker; 0.3.4, Letter Blocks look, fast band painter (Dec 2026) |
@@ -11,6 +11,7 @@
 | Chess | `gridchess` | `apps/gridchess` | Lichess puzzles by difficulty, play vs computer, stats; Letter Blocks look, own piece art (`tools/pieces_art.py`); Settings screen with 12 piece sets (Dome 3D is shaded and has its own dark mode art; the extra ones are baked by `make_pieces.py` from `assets/piece_sets.json`) and a dark mode that swaps piece art and square shading for the reader's dark mode; 0.5.0 repeats redraw requests and saves after the frame (Dec 2026) |
 | Rim Art Test | `rimart` | `apps/rimart` | probe for the stacked ship art, with timings on screen; not a real app (Dec 2026) |
 | LED Probe | `ledprobe` | `apps/ledprobe` | device probe, not a real app |
+| Dark Probe | `darkprobe` | `apps/darkprobe` | device probe for dark mode, not a real app |
 | Topple Buddies | `topple` | `apps/topple` | domino chain logic puzzle with buddy faces; 700 tables made on the PC; 0.2.2 (Dec 2026) |
 
 Icons: finished icons for every app but LED Probe are in `assets/icons` (see `docs/icon-style.md`); copy
