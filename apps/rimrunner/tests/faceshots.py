@@ -13,8 +13,8 @@ def start(sd):
     ms=[m for m in S.crew.values()] if S.crew is not None else []
     return ms
 api.build(7); look(S.cap,5,1,6,2,1,2,1); S.screen='creator'; shot('creator1')
-look(S.cap,1,2,1,4,3,2,1); shot('creator2')
-CR=[(3,6,6,6,1,1,1),(1,2,1,4,3,2,1),(6,4,1,5,5,1,2),(2,5,5,1,4,3,3),(4,3,2,3,2,1,1),(5,1,3,2,6,2,1)]
+look(S.cap,2,4,4,6,1,1,1); shot('creator2')
+CR=[(3,6,6,6,1,1,1),(1,2,1,4,3,2,1),(6,4,4,5,5,1,2),(2,5,5,1,4,3,3),(4,3,2,3,2,1,1),(5,1,3,2,6,2,1)]
 for q,(sd,a,b,c) in enumerate(((7,2,3,4),(33,3,4,2))):
     start(sd)
     for i,m in enumerate(S.cands.values()): look(m,*CR[(i+q)%6])

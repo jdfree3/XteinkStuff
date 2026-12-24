@@ -43,7 +43,7 @@ def mesh(G_,g,f,mat,name):
     for p in me.polygons: p.use_smooth=True
     me.materials.append(M[mat]); ob=bpy.data.objects.new(name,me); bpy.context.scene.collection.objects.link(ob); G_.o.append(ob)
 def mats():
-    for n,a in(('skin',.80),('hair',.24),('beard',.05),('cloth',.80),('grey',.27),('leather',.07),('band',.30)):
+    for n,a in(('skin',.80),('hair',.24),('beard',.05),('cloth',.80),('grey',.27),('leather',.07),('band',.30),('fur',.24)):
         m=bpy.data.materials.new(n); m.use_nodes=True; nt=m.node_tree; nt.nodes.clear(); o=nt.nodes.new('ShaderNodeOutputMaterial'); s=nt.nodes.new('ShaderNodeBsdfDiffuse'); s.inputs[0].default_value=(a,a,a,1); nt.links.new(s.outputs[0],o.inputs[0]); M[n]=m
 # ------------------------------------------------------------------ heads: Oval, Round, Square, Long, Broad, Heart
 #        skull w, h   cheek w  jaw w  jaw z   chin w  chin z  square
@@ -196,7 +196,7 @@ def beard(G_,g,hd,k,v):
         for i in range(9):      # short curls breaking the outline at the sides
             sd=(-1,1)[i%2]; u=i/8; x=sd*(jw+.17-.10*u); z0=cz+.42-.95*u; f=smin(f,chain(g,[(x*.95,-.20,z0),(x*1.10,-.22,z0-.13),(x*1.13+sd*.03,-.22,z0-.27)],(.09,.07,.012)),.015)
         f=smax(f,-ell(g,(0,-1.02,z-.02),(.15,.34,.052)),.015); f=smin(f,stache(.42,.26,.085),.02)
-    mesh(G_,g,f,'beard' if v>3 else 'leather','beard')      # small beards stay solid black, no strands
+    mesh(G_,g,f,'fur' if v>3 else 'leather','beard')        # beards have the colour of the hair; mustache and goatee are black
 # ------------------------------------------------------------------ coats: Uniform, Doctor coat, Tank top, Leather, Flight suit, Work vest
 def patch(g,b,o,P,th=.05): return np.maximum(np.maximum(np.abs(b-o)-th,poly(g.X,g.Z,P)),g.Y-.45)
 def ring(g,c,R_,r,ry=1,tilt=0): 
@@ -308,6 +308,19 @@ def render(lk,name,size=140):
 
 # ------------------------------------------------------------------ ink for faces
 import ink as INK, cv2
+def strands(d,t,div,ss,a,e,gap=None):
+    """a beard in lines that run down the face and draw together at the tip: broken in the light, close and heavy in the shade"""
+    H_,W_=d['z'].shape; gap=gap or (7.4 if W_/ss>=100 else 6.2); c=d['cam']; k=d['ppu']; X=((np.arange(W_)+.5-W_/2)/ss/k+c[0])[None,:]; Y=((H_/2-np.arange(H_)-.5)/ss/k+c[1])[:,None]; Z=c[2]-np.where(d['z']<1e3,d['z'],c[2])
+    r=(math.cos(a),math.sin(a),0); b=(math.sin(a)*math.cos(e),-math.cos(a)*math.cos(e),math.sin(e)); u=(-math.sin(a)*math.sin(e),math.cos(a)*math.sin(e),math.cos(e))
+    P=[X*r[i]+Y*u[i]+Z*b[i] for i in range(3)]; P=[q[ss//2::ss,ss//2::ss] for q in P]
+    th=np.arctan2(P[0],-(P[1]-.10)); low=np.clip(-.9-P[2],0,1.2); n=2.4*k*.80/gap
+    ph=n*(th*(1-.12*low)+.075*np.sin(P[2]*6.5+th*1.5)+.03*np.sin(P[2]*14+th*5))
+    f=np.floor(ph); g=np.maximum(np.abs(np.diff(ph,axis=1,append=ph[:,-1:])),1e-3)
+    fr=ph-f; one=np.roll(f,-1,1)!=f; two=one|(np.roll(one,1,1)&(g<.42))
+    q=np.sin(f*12.9898)*43758.5453; q=q-np.floor(q); dash=np.sin(P[2]*k*.42+q*6.28)                  # each strand has its own breaks
+    o=np.ones(t.shape,np.uint8); o[one&(dash<.30)&(t>.80)]=0; o[one&(t<=.80)&(t>.40)]=0; o[(one&(dash<.2)|two&(dash>=.2))&(t<=.44)&(t>.20)]=0
+    o[(t<=.20)&~(one&(dash>.35))]=0; o[div<-.40]=0
+    return o
 def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     """1 bit portrait. All hatching runs one way, against the backdrop. Skin gets shade, outlines and the
     edge of the nose, no creases. Hair is black in its grooves and shadows with paper white lights."""
@@ -328,7 +341,7 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     nx=sum(n[...,i]*right[i] for i in range(3)).astype(np.float32); nz=sum(n[...,i]*up[i] for i in range(3)).astype(np.float32)
     div=(np.roll(nx,-1,1)-np.roll(nx,1,1)-(np.roll(nz,-1,0)-np.roll(nz,1,0)))*(w/140)**.5
     inner=cv2.erode(m.astype(np.uint8),np.ones((3,3),np.uint8))>0
-    H=(cov('hair')>.5); th=T/.24
+    H=(cov('hair','fur')>.5); th=T/.24
     hr=tone(th,.92,.45,.26); hr=np.where((div<-.16)&(th<1.25),0,hr); hr=np.where((div<-.34),0,hr); img=np.where(H,hr,img)
     B=(cov('beard','leather')>.5); img=np.where(B,((div>.50)&(T/.06>.45)&inner).astype(np.uint8),img)
     hp=div-cv2.GaussianBlur(div,(0,0),3.0*(w/140)**.5); bd=B&(cov('beard')>.5)&(img==0)&inner
@@ -346,6 +359,10 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     lines=(q['occ']>=.30)|(INK.down(fold.astype(float),ss)>=.20)|((q['crease']>=.34)&(cov('cloth','grey','white')>.5)&~H)
     dk=(B|(cov('black')>.4)); lines&=~(cov('glow')>.34)
     img[lines&~dk]=0; img[lines&dk&(cov('black')<.4)]=1
+    F=cov('fur')>.5
+    if F.any(): img=np.where(F,strands(d,T/.24,div,ss,a,e),img)
+    if F.any():                                                # a line where a beard meets the skin
+        sk1=cv2.dilate((cov('skin')>.5).astype(np.uint8),np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8))>0; img[F&sk1]=0
     if not grey:                                               # a clear rim round eyes and mouth, or the hatching swallows them
         ft=cv2.dilate((cov('black')>.36).astype(np.uint8),np.ones((3,3),np.uint8))>0; img[ft&(cov('skin')>.5)&~lines]=1
     img[cov('glow')>.42]=1; img[cov('white')>.6]=1; img[cov('black')>.36]=0

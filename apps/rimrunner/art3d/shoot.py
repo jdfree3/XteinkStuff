@@ -39,6 +39,6 @@ def shoot(path,az,el,ppu=None,fit=None,pad=6,ss=3,spp=48,light=(-.35,-.75,1.0),h
     d={'rgb':g('Combined.R')[0],'a':g('Combined.A')[0],'n':np.stack([g('Normal.'+c)[0] for c in 'XYZ'],-1),'z':g('Depth.Z')[0] if g('Depth.Z') else g('Depth.V')[0],
        'id':(g('Object Index.X') or g('Object Index.V') or g('IndexOB.X'))[0],'mat':(g('Material Index.X') or g('Material Index.V') or g('IndexMA.X'))[0]}
     os.remove(path+'.exr')
-    d['ppu']=ppu
+    d['ppu']=ppu; d['cam']=np.array([(x0+x1)/2,(y0+y1)/2,Z.max()+20])
     if save: np.savez_compressed(path,**d)
     return d
