@@ -43,7 +43,7 @@ def mesh(G_,g,f,mat,name):
     for p in me.polygons: p.use_smooth=True
     me.materials.append(M[mat]); ob=bpy.data.objects.new(name,me); bpy.context.scene.collection.objects.link(ob); G_.o.append(ob)
 def mats():
-    for n,a in(('skin',.80),('hair',.24),('beard',.05),('cloth',.80),('grey',.27),('leather',.07),('band',.30),('fur',.24)):
+    for n,a in(('skin',.80),('hair',.24),('beard',.05),('cloth',.80),('grey',.27),('leather',.07),('band',.30),('fur',.24),('stub',.80),('crop',.60)):
         m=bpy.data.materials.new(n); m.use_nodes=True; nt=m.node_tree; nt.nodes.clear(); o=nt.nodes.new('ShaderNodeOutputMaterial'); s=nt.nodes.new('ShaderNodeBsdfDiffuse'); s.inputs[0].default_value=(a,a,a,1); nt.links.new(s.outputs[0],o.inputs[0]); M[n]=m
 # ------------------------------------------------------------------ heads: Oval, Round, Square, Long, Broad, Heart
 #        skull w, h   cheek w  jaw w  jaw z   chin w  chin z  square
@@ -113,6 +113,7 @@ def skull(g,k,o): sw,sh=FACE[k][:2]; return ell(g,(0,.12,.36),(sw+o,.94+o,sh+o))
 def hairline(g,z=.62,back=.35,side=.25):
     """negative where hair grows: above the forehead line in front, lower behind the ears"""
     t=np.clip((g.Y+.70)/.75,0,1); return (z-(z-side)*t-(side+back)*np.clip((g.Y-.10)/.25,0,1))-g.Z
+AF=None
 def hair(G_,g,k,v):
     r=random.Random(v*7+1); f=None
     if v==1: return
@@ -151,11 +152,74 @@ def hair(G_,g,k,v):
         c=(0,.24,.36+FACE[k][1]+.20); b=ell(g,c,(.28,.28,.20))
         for i in range(7): a=2*math.pi*i/7; b=smin(b,cap(g,(c[0]+math.cos(a)*.30,c[1]+math.sin(a)*.30,c[2]-.10),(c[0]+math.cos(a+1.3)*.17,c[1]+math.sin(a+1.3)*.17,c[2]+.20),.105,.09),.008)
         f=np.minimum(f,b)
-    if v!=3 and v!=2: pass
+    if v==7:   # Buzz cut
+        mesh(G_,g,smax(skull(g,k,.05),hairline(g,.70,.42,.26),.03),'crop','buzz'); return
+    if v in(8,10,14,9,15): f=smax(skull(g,k,.055 if v!=10 else .03),hairline(g,.80 if v!=14 else .62,.45,.30),.03)
+    if v==8:   # Long: parted in the middle, falling over the shoulders
+        for i in range(26):
+            sd=(-1,1)[i%2]; t=(i//2)/12; az=sd*(14+128*t); fr=max(0,1-t*1.6); w=.05*math.sin(i*2.3)
+            P=[scalp(k,sd*4,84-6*t,.05),scalp(k,az*.62,60,.10),scalp(k,az*.95 if t>.12 else az*1.6,26,.12)]
+            x=sd*(FACE[k][0]+.13-.05*t); y=-.10-.38*fr+.62*t; P+=[(x+w,y,-.35),(x*1.02-w,y-.10*fr,-.95),(x*(.98-.16*fr)+w,y-.22*fr,-1.50),(x*(.86-.22*fr),y-.30*fr,-2.02+.10*r.random())]
+            f=smin(f,chain(g,P,(.05,.09,.115,.12,.12,.10,.02)),.012)
+    if v==9:   # Ponytail: drawn back, tied high, the tail swinging out to the side
+        top=(-.10,.86,.92)
+        for i in range(24):
+            az=-158+316*i/23; e0=44-24*min(1,max(0,(abs(az)-30)/40)); f=smin(f,chain(g,[scalp(k,az,e0,.03),scalp(k,az*.96,(e0+66)/2,.075),scalp(k,az+(180-az if az>0 else -180-az)*.6,62,.08),top],(.05,.08,.08,.06)),.010)
+        f=smin(f,ell(g,top,(.17,.17,.17)),.03)
+        for i in range(9): a=2*math.pi*i/9; o=(.12*math.cos(a),.12*math.sin(a)); f=smin(f,chain(g,[top,(-.62+o[0],1.02+o[1],1.18+o[1]*.6),(-1.02+o[0]*1.5,.92+o[1],.66),(-1.10+o[0]*1.4,.80+o[1],.02),(-.98+o[0]*.4,.74,-.62-.12*(i%3))],(.08,.11,.12,.10,.015)),.010)
+    if v==10:  # Braids: two plaits over the shoulders
+        for i in range(16):     # from the hairline back over the head, then down to where the plaits start
+            sd=(-1,1)[i%2]; t=(i//2)/7; az=sd*(5+72*t); e0=46-24*max(0,t-.45)/.55; q=(sd*(FACE[k][0]+.10),-.02,-.30)
+            f=smin(f,chain(g,[scalp(k,az,e0,.03),scalp(k,sd*(8+82*t),70-22*t,.08),scalp(k,sd*(62+40*t),56-18*t,.10),scalp(k,sd*(96+14*t),20,.09),q],(.05,.088,.095,.085,.045)),.006)
+        mesh(G_,g,f,'fur','hair'); f=None       # the head in drawn strands, the plaits as solid knots
+        for sd in(-1,1):
+            for i in range(11):
+                u=i/10; q=(-1)**i; x=sd*(FACE[k][0]+.12-.10*u)+.055*q; y=-.04-.46*min(1,u*1.5); z=-.34-1.52*u; f=smin(f,ell(g,(x,y,z),(.135-.03*u,.13,.115)),.004) if f is not None else ell(g,(x,y,z),(.135,.13,.115))
+            x=sd*(FACE[k][0]+.03); mesh(G_,g,cap(g,(x,-.50,-1.93),(x,-.50,-1.98),.085),'black','tie')
+    if v==11:  # Afro
+        global AF
+        if AF is None: AF=Grid(-1.8,1.8,-1.35,1.8,-.62,2.2,.028)
+        h=AF; f=ell(h,(0,.24,.64),(1.36,1.14,1.07)); f=smax(f,-ell(h,(0,-1.05,-.06),(FACE[k][0]*1.0,.98,.84)),.10); R_=random.Random(5)
+        for i in range(420):
+            u=R_.uniform(-.85,1); a=R_.uniform(0,2*math.pi); q=math.sqrt(1-u*u); n=(q*math.cos(a),q*math.sin(a),u); c=(n[0]*1.35,.24+n[1]*1.13,.64+n[2]*1.06)
+            if c[1]<-.10 and c[2]<.80 and abs(c[0])<FACE[k][0]*1.02: continue
+            f=smin(f,ball(h,c,R_.uniform(.09,.13)),.03)
+        mesh(G_,h,f,'hair','hair'); return
+    if v==12:  # Dreads
+        f=smax(skull(g,k,.07),hairline(g,.74,.45,.25),.04)
+        for i in range(34):
+            az=-172+344*i/33+r.uniform(-3,3); fr=abs(az)<34; o=.12+.07*r.random(); w=r.uniform(-.06,.06); e0=r.uniform(58,80)
+            if fr: P=[scalp(k,az*.5,82,.05),scalp(k,az*.9,58,o+.02),scalp(k,(az if abs(az)>12 else 12*(1 if az>0 else -1))*1.75,34,o+.06),scalp(k,(1 if az>0 else -1)*(62+abs(az)*.3),2,.16)]; L=1.45
+            else: P=[scalp(k,az*.6,82,.05),scalp(k,az*.95,52,o),scalp(k,az,14,o+.04)]; L=1.95
+            b=P[-1]; P+=[(b[0]*1.03+w,b[1]*.95-.04,b[2]-L*.5),(b[0]*1.0-w,b[1]*.9-.08,b[2]-L*(.85+.2*r.random()))]; f=np.minimum(f,chain(g,P,(.05,)+(.088,)*(len(P)-2)+(.055,))-.012*np.cos(g.Z*30+i))
+    if v==13:  # Pompadour
+        f=smax(skull(g,k,.05),hairline(g,.74,.42,.26),.03)
+        for i in range(15):
+            t=i/14*2-1; x=t*.52; h=.50*(1-.45*t*t); P=[(x*1.05,-.66+.18*t*t,.78),(x*1.16,-1.00+.20*t*t,1.02),(x*1.10,-.86+.1*t*t,1.18+h*.55),(x*.95,-.35,1.26+h*.62),(x*.80,.35,1.20+h*.25),(x*.6,.92,.80)]; f=smin(f,chain(g,P,(.07,.13,.15,.15,.12,.05)),.014)
+        for i in range(12):
+            sd=(-1,1)[i%2]; e=8+9*(i//2); f=smin(f,chain(g,[scalp(k,sd*52,e+16,.04),scalp(k,sd*88,e+8,.07),scalp(k,sd*130,e,.05)],(.04,.07,.04)),.008)
+    if v==14:  # Bob: a straight fringe, cut at the jaw
+        zb=FACE[k][4]-.10
+        for i in range(36):
+            az=-170+340*i/35; fr=abs(az)<44; o=.10+.02*(i%2)
+            if fr: P=[scalp(k,az*.5,82,.05),scalp(k,az*.9,56,o),scalp(k,az,28,o),scalp(k,az,18,o-.02)]; f=smin(f,chain(g,P,(.07,.10,.10,.06)),.010)
+            else: b=scalp(k,az,20,o+.03); P=[scalp(k,az*.7,82,.05),scalp(k,az*.95,54,o),b,(b[0]*1.05,b[1]*1.0,-.25),(b[0]*.98,b[1]*.94,zb+.06)]; f=smin(f,chain(g,P,(.07,.11,.13,.14,.10)),.010)
+        f=np.maximum(f,zb-g.Z)
+    if v==15:  # Side part
+        for i in range(22):
+            t=i/21; y0=-.62+1.25*t; hz=math.sqrt(max(.05,1-((y0-.12)/1.0)**2)); a=(-.40,y0,.36+(FACE[k][1]+.04)*hz*.88); P=[a,(-.05,y0-.05*(1-t),.36+(FACE[k][1]+.17)*hz),(.42,y0-.03,.36+(FACE[k][1]+.10)*hz*.86),(FACE[k][0]+.06,y0+.06,.36+.30*hz)]; f=smin(f,chain(g,P,(.05,.11,.11,.04)),.012)
+        for i in range(8): e=14+7*i; f=smin(f,chain(g,[scalp(k,-46,e+6,.03),scalp(k,-84,e,.07),scalp(k,-128,e-8,.05)],(.035,.06,.04)),.008)
+    if v==16:  # Spikes
+        f=smax(skull(g,k,.06),hairline(g,.72,.42,.26),.04)
+        for i in range(46):
+            u=(i+.5)/46; e=90-72*u**.8; az=(i*137.5)%360-180
+            if abs(az)<70 and e<44: e=44+r.uniform(0,8)
+            if abs(az)<100 and e<14: e=16
+            L=.34+.16*r.random(); a=scalp(k,az,e,.0); b=scalp(k,az+r.uniform(-7,7),min(89,e+4),.10+L); f=smin(f,cap(g,a,b,.17,.012),.02)
     mesh(G_,g,f,'hair','hair')
 # ------------------------------------------------------------------ beards
 def beard(G_,g,hd,k,v):
-    """2 mustache, 3 goatee, 4 short beard, 5 mutton chops, 6 full beard"""
+    """2 mustache, 3 goatee, 4 short beard, 5 mutton chops, 6 full beard, 7 stubble, 8 handlebar, 9 walrus, 10 braided, 11 forked"""
     if v==1: return
     r=random.Random(3+v); z=mouthz(k); cz=FACE[k][6]; jw=FACE[k][3]; f=None; ax_=np.abs(g.X)
     hole=ell(g,(0,-.95,z-.01),(.17,.5,.060) if v!=3 else (.15,.5,.036)); ym=-.86
@@ -170,15 +234,15 @@ def beard(G_,g,hd,k,v):
     if v==3:
         o=ell(g,(0,-.70,(z+cz)/2-.05),(.30,.60,(z-cz)/2+.20)); f=smax(smax(hd-.07,np.maximum(o,g.Y+.35),.04),-hole,.02); f=smin(f,stache(.27,.22,.058),.02)
         for x in(-.12,-.04,.05,.13): f=smin(f,chain(g,[(x,-.78,cz+.10),(x*.8,-.76,cz-.06),(x*.3,-.70,cz-.20)],(.09,.08,.016)),.02)
-    if v in(4,6):
+    if v in(4,6,7,10,11):
         line=np.interp(ax_[:,0,0],[0,.2,.45,.62,.8],[z+.17,z+.15,z+.02,-.06,.12])[:,None,None]
-        reg=np.maximum(g.Z-line,g.Y-.12); d={4:.075,6:.13}[v]; f=smax(smax(hd-d,reg,.04),-hole,.02)
-    if v==4:
+        reg=np.maximum(g.Z-line,g.Y-.12); d={4:.075,6:.13,7:.014,10:.085,11:.10}[v]; f=smax(smax(hd-d,reg,.04),-hole,.02)
+    if v in(4,10,11):
         for i in range(46):    # locks, following the jaw down
             t=(i+.5)/46*2-1; a=t*78; x=math.sin(math.radians(a)); y=-math.cos(math.radians(a)); j=jw+.05
             p0=(x*j*.98,-.16+y*.60,(cz+.42-.34*(1-abs(t)))+.16*(i%2)+abs(t)*.32); L=.14*(1-.45*abs(t)); p1=(p0[0]*.90,p0[1]+.04,p0[2]-L*.6); p2=(p0[0]*.72,p0[1]+.10,p0[2]-L-.10-.08*r.random())
             f=smin(f,chain(g,[p0,p1,p2],(.085,.095,.014)),.02)
-        f=smin(f,stache(.33,.20,.06),.025)
+        f=smin(f,stache(.33,.20,.06) if v==4 else stache(.40,.24,.08),.025)
     if v==5:   # broad whiskers from the ear to the jaw, clean chin
         P=lambda s:[(s*.98,.14),(s*(jw*.80),.04),(s*(jw*.74),-.22),(s*(jw*.42),z+.06),(s*(jw*.40),z-.14),(s*(jw*.66),cz+.06),(s*1.02,cz+.20)]
         reg=np.minimum(poly(g.X,g.Z,P(1)),poly(g.X,g.Z,P(-1))); f=smax(hd-.085,np.maximum(reg,g.Y-.10),.05)
@@ -196,7 +260,19 @@ def beard(G_,g,hd,k,v):
         for i in range(9):      # short curls breaking the outline at the sides
             sd=(-1,1)[i%2]; u=i/8; x=sd*(jw+.17-.10*u); z0=cz+.42-.95*u; f=smin(f,chain(g,[(x*.95,-.20,z0),(x*1.10,-.22,z0-.13),(x*1.13+sd*.03,-.22,z0-.27)],(.09,.07,.012)),.015)
         f=smax(f,-ell(g,(0,-1.02,z-.02),(.15,.34,.052)),.015); f=smin(f,stache(.42,.26,.085),.02)
-    mesh(G_,g,f,'fur' if v>3 else 'leather','beard')        # beards have the colour of the hair; mustache and goatee are black
+    if v==8:   # waxed tips, curled up
+        f=stache(.36,.0,.10,.06)
+        for s in(-1,1): f=smin(f,chain(g,[(s*.28,ym+.0,z+.05),(s*.44,ym+.04,z+.0),(s*.58,ym+.10,z+.07),(s*.62,ym+.12,z+.20),(s*.53,ym+.10,z+.26)],(.08,.072,.058,.045,.024)),.02)
+    if v==9:   # hangs over the mouth and down past its corners
+        for i in range(25):
+            t=i/24*2-1; q=abs(t); w=.02*math.sin(i*2.1); P=[(t*.16,ym-.05,z+.17),(t*.36,ym-.10+.08*q,z+.10-.02*q),(t*.48+w,ym-.06+.13*q,z-.08-.12*q),(t*.50,ym-.01+.15*q,z-.17-.30*q*q)]; c=chain(g,P,(.06,.085,.075,.015)); f=c if f is None else smin(f,c,.012)
+    if v==10:  # a short beard with one long plait and a ring
+        for i in range(10): u=i/9; f=smin(f,ell(g,(.055*(-1)**i,-.72-.10*math.sin(u*2.4),cz-.10-.98*u),(.15-.045*u,.13,.105)),.004)
+        mesh(G_,g,cap(g,(0,-.76,cz-1.03),(0,-.76,cz-1.08),.125),'white','ring'); f=smin(f,chain(g,[(0,-.76,cz-1.08),(.02,-.74,cz-1.20),(-.01,-.72,cz-1.34)],(.09,.10,.015)),.01)
+    if v==11:  # two points
+        for s in(-1,1):
+            for i in range(9): a=2*math.pi*i/9; o=(.12*math.cos(a),.09*math.sin(a)); f=smin(f,chain(g,[(s*.26+o[0],-.56+o[1],cz+.10),(s*.32+o[0]*1.1,-.62+o[1],cz-.28),(s*.36+o[0]*.8,-.62+o[1],cz-.62),(s*(.46+.03*(i%2)),-.58,cz-1.00-.06*(i%3))],(.11,.115,.09,.014)),.010)
+    mesh(G_,g,f,'stub' if v==7 else 'fur' if v>3 and v!=8 else 'leather','beard')        # beards have the colour of the hair; mustache and goatee are black
 # ------------------------------------------------------------------ coats: Uniform, Doctor coat, Tank top, Leather, Flight suit, Work vest
 def patch(g,b,o,P,th=.05): return np.maximum(np.maximum(np.abs(b-o)-th,poly(g.X,g.Z,P)),g.Y-.45)
 def ring(g,c,R_,r,ry=1,tilt=0): 
@@ -244,6 +320,39 @@ def coat(G_,g,v):
         for s in(-1,1):
             mesh(G_,g,np.maximum(np.maximum(np.maximum(np.abs(bd-.17)-.035,np.abs(np.abs(g.X)-.84)-.10),-g.X*s),g.Y-.7),'white','stripe')
         mesh(G_,g,patch(g,bd,.23,[(.62,-2.86),(1.06,-2.84),(1.06,-3.08),(.62,-3.10)],.03),'white','tag'); mesh(G_,g,patch(g,bd,.255,[(.68,-2.94),(1.0,-2.93),(1.0,-2.98),(.68,-2.99)],.02),'black','tagline')
+    if v==7:   # Duster: a long coat with a storm flap, open over a shirt and braces
+        shell(.03,'cloth',None,'shirt'); collar(.55,.12,'cloth',.16,-1.72,.045)
+        for s in(-1,1): mesh(G_,g,np.maximum(np.maximum(np.maximum(np.abs(bd-.06)-.035,np.abs(np.abs(g.X)-.40)-.075),-g.X*s),g.Y-.5),'black','brace')
+        shell(.19,'grey',V(.80,-1.6,-5.2)); collar(.70,.20,'grey',.40,-1.68,.055,.18)
+        for s in(-1,1):
+            mesh(G_,g,patch(g,bd,.25,[(s*.44,-1.80),(s*.80,-1.86),(s*1.16,-2.20),(s*.92,-2.42),(s*1.02,-2.54),(s*.66,-3.5),(s*.56,-3.4)],.04),'grey','lapel')
+        fl=np.maximum(np.abs(bd-.24)-.045,-(g.Z+2.62-.10*np.cos(g.X*3))); fl=np.maximum(fl,.98-np.abs(g.X)); mesh(G_,g,fl,'grey','flap')
+    if v==8:   # Poncho with two woven bands
+        q=np.sqrt(g.X**2+((g.Y-.34)/.80)**2); th=np.arctan2(g.X,-(g.Y-.34)); dn=np.clip(-1.72-g.Z,0,3); rad=.50+.98*dn**.62; po=(q-rad)*.62-.028*np.cos(9*th+.5)*np.clip(dn,0,1)
+        po=np.maximum(po,g.Z+1.72); mesh(G_,g,po,'cloth','poncho'); m_=dn+.10*np.cos(2*th)
+        for a_,b_,mt in((.55,.74,'leather'),(.92,1.02,'leather')): mesh(G_,g,np.maximum(np.abs(po-.02)-.03,np.maximum(a_-m_,m_-b_)),mt,'band')
+        collar(.50,.10,'cloth',.0,-1.74,.06,.10); mesh(G_,g,patch(g,po,.03,[(-.03,-1.7),(.03,-1.7),(.0,-2.25)],.03),'black','slit')
+    if v==9:   # Bomber with a fleece collar
+        shell(.03,'cloth',None,'tee'); shell(.21,'leather',V(.34,-1.6,-2.7)); rr=random.Random(4); fc=None
+        for i in range(120):
+            a_=rr.uniform(-math.pi*.90,math.pi*.90); u=rr.random(); R_=.60+.30*u; c=(math.sin(a_)*R_,.30-math.cos(a_)*R_*.96,-1.60-.34*u+(-.30*max(0,math.cos(a_))**6)); b_=ball(g,c,rr.uniform(.12,.17)); fc=b_ if fc is None else smin(fc,b_,.02)
+        mesh(G_,g,fc,'hair','fleece'); mesh(G_,g,patch(g,bd,.24,[(-.025,-2.6),(.025,-2.6),(.025,-3.7),(-.025,-3.7)],.03),'white','zip')
+        for s in(-1,1): mesh(G_,g,patch(g,bd,.23,[(s*.60,-2.96),(s*.98,-2.90),(s*.99,-2.94),(s*.61,-3.0)],.03),'white','pocket')
+    if v==10:  # Space suit: ring collar, chest box, hoses
+        shell(.24,'cloth',None); ty=lambda R_,r_,z_: np.sqrt((np.sqrt(g.X**2+((g.Y-.30)/1.0)**2)-R_)**2+(g.Z-z_-.12*(g.Y-.3))**2)-r_
+        mesh(G_,g,ty(.74,.13,-1.78),'white','ring'); mesh(G_,g,ty(.80,.075,-1.95),'black','seal'); mesh(G_,g,ty(.70,.055,-1.63),'black','lip')
+        for s in(-1,1): mesh(G_,g,np.maximum(np.abs(bd-.26)-.05,np.abs(np.abs(g.X)-1.22)-.055)if s>0 else bd+9,'leather','seam')
+        mesh(G_,g,box(g,(0,-.72,-2.92),(.46,.14,.26),.05),'white','box'); 
+        for i,x in enumerate((-.28,-.10)): mesh(G_,g,ball(g,(x,-.86,-2.84),.062),'black','knob')
+        mesh(G_,g,box(g,(.20,-.86,-2.84),(.16,.03,.07),.01),'black','screen'); mesh(G_,g,box(g,(0,-.86,-3.04),(.34,.03,.025),.01),'black','slot')
+        for s in(-1,1): h_=chain(g,[(s*.40,-.70,-2.98),(s*.78,-.78,-3.05),(s*1.00,-.56,-2.72),(s*.84,-.40,-2.18)],(.075,.08,.08,.075))-.014*np.cos((g.Z+g.X*s)*46); mesh(G_,g,h_,'grey','hose')
+    if v==11:  # Dress suit with a bow tie
+        shell(.04,'white',None,'shirt'); collar(.55,.13,'white',.12,-1.72,.045); shell(.15,'leather',V(.60,-1.6,-3.3)); collar(.62,.12,'leather',.40,-1.74,.045)
+        for s in(-1,1):
+            mesh(G_,g,patch(g,bd,.20,[(s*.32,-1.80),(s*.68,-1.86),(s*.98,-2.24),(s*.74,-2.36),(s*.88,-2.46),(s*.07,-3.30),(s*.02,-3.14)],.035),'leather','lapel')
+            mesh(G_,g,cap(g,(s*.05,-.46,-1.96),(s*.24,-.42,-1.96),.035,.115),'black','bow')
+        mesh(G_,g,ball(g,(0,-.50,-1.96),.065),'black','knot'); mesh(G_,g,patch(g,bd,.18,[(.84,-2.62),(1.16,-2.58),(1.10,-2.46),(1.00,-2.54),(.92,-2.46)],.03),'white','square')
+        for z in(-2.35,-2.62,-2.9): mesh(G_,g,ball(g,(0,-.44-.05*(z<-2.5),z),.035),'black','stud')
 # ------------------------------------------------------------------ extras: Shades, Grey beard, Pipe, Bandolier, Eyepatch
 def extra(G_,g,gb,hd,k,v):
     sw=FACE[k][0]; z=mouthz(k); cz=FACE[k][6]
@@ -282,12 +391,73 @@ def extra(G_,g,gb,hd,k,v):
         mesh(G_,g,np.maximum(poly(g.X,g.Z,P),np.abs(g.Y-y)-.05),'leather','patch')
         d=np.abs((g.Z-.13)-.42*(g.X+.35))-.028; mesh(G_,g,np.maximum(np.maximum(np.abs(np.minimum(hd,skull(g,k,.0))-.03)-.035,d),np.where(g.X>-.40,-1,1)*.1-.0),'black','cord'); 
         d=np.abs((g.Z-.10)+.10*(g.X+.35))-.026; mesh(G_,g,np.maximum(np.maximum(np.abs(np.minimum(hd,skull(g,k,.0))-.03)-.035,d),g.X+.42),'black','cord2')
+    more(G_,g,gb,hd,k,v)
+HAT=None
+def more(G_,g,gb,hd,k,v):
+    """7 western hat, 8 officer cap, 9 knit cap, 10 goggles, 11 glasses, 12 cigar, 13 headset, 14 scarf, 15 scar, 16 optic"""
+    global HAT
+    sw,sh=FACE[k][:2]; z=mouthz(k)
+    if v in(7,8,9) and HAT is None: HAT=Grid(-2.0,2.0,-1.9,2.0,.0,2.35,.027)
+    h=HAT; tilt=lambda a,y0,z0: ((h.Y-y0)*math.cos(a)+(h.Z-z0)*math.sin(a),-(h.Y-y0)*math.sin(a)+(h.Z-z0)*math.cos(a))       # turned hat space: Y back, Z up; a>0 dips the front
+    topz=.36+sh
+    if v==7:
+        Y,Z=tilt(.17,.12,.80); X=h.X; q=np.sqrt((X/1.62)**2+(Y/1.42)**2); curl=.34*(X/1.62)**2*np.abs(X/1.62)-.06*(Y/1.42)**2
+        br=np.maximum((q-1)*1.2,np.abs(Z-curl)-.045); top=topz-.80+.46
+        t_=np.clip(Z/top,0,1); rx,ry=sw+.17-.16*t_,1.06-.18*t_; cr=(np.sqrt((X/rx)**2+(Y/ry)**2)-1)*.75; roof=top-.30*np.exp(-(X/.20)**2)*np.clip(.8-Y*.3,.4,1.1)-.10*np.clip(Y,0,1)
+        cr=smax(smax(cr,Z-roof,.10),-Z,.02); 
+        mesh(G_,h,br,'grey','brim'); mesh(G_,h,cr,'grey','crown'); mesh(G_,h,np.maximum(np.abs((np.sqrt((X/rx)**2+(Y/ry)**2)-1)*.75)-.035,np.abs(Z-.13)-.075),'black','hatband')
+    if v==8:
+        Y,Z=tilt(.13,.12,.72); X=h.X; q=np.sqrt((X/(sw+.13))**2+(Y/1.07)**2); mesh(G_,h,np.maximum((q-1)*.8,np.abs(Z-.17)-.17),'leather','capband')
+        c=np.sqrt((X/(sw+.42))**2+((Y+.02)/1.30)**2+((Z-.50)/.27)**2)-1; c=np.maximum(c*.27,.30-Z-.12*Y); mesh(G_,h,c,'cloth','captop')
+        vz=np.maximum(np.maximum(np.sqrt((X/(sw+.02))**2+((Y+.86)/.62)**2)-1,np.abs(Z-.02+.34*(-.86-Y)*.8+.10*X**2)-.035),Y+.92); mesh(G_,h,vz,'black','visor')
+        mesh(G_,h,np.maximum(np.sqrt((X/.17)**2+((Z-.32)/.20)**2)-1,np.abs(Y+1.12)-.10)*.17,'white','badge'); mesh(G_,h,np.maximum(np.sqrt((X/.07)**2+((Z-.32)/.09)**2)-1,np.abs(Y+1.16)-.10)*.07,'black','star')
+    if v==9:
+        Y,Z=tilt(-.10,.12,.62); X=h.X; th=np.arctan2(X,-Y); e_=np.sqrt((X/(sw+.17))**2+(Y/1.11)**2+(np.clip(Z,0,9)/(topz-.62+.26))**2)-1
+        b=e_*.8-.022*np.cos(34*th)*np.clip(1.1-Z,0,1); mesh(G_,h,np.maximum(b,.10-Z),'band','knit')
+        cf=np.abs((np.sqrt((X/(sw+.20))**2+(Y/1.14)**2)-1)*.85-.018*np.cos(34*th))-.075; mesh(G_,h,smax(cf,np.abs(Z-.15)-.18,.05),'band','cuff')
+    if v==10:  # pushed up on the forehead
+        for s in(-1,1):
+            c=E_(s*.32,-.80,.62); ax=E_(s*.22,-.90,.36); ax=ax/np.linalg.norm(ax); d=(g.X-c[0])*ax[0]+(g.Y-c[1])*ax[1]+(g.Z-c[2])*ax[2]; R_=np.sqrt(np.maximum((g.X-c[0])**2+(g.Y-c[1])**2+(g.Z-c[2])**2-d*d,0))
+            mesh(G_,g,np.maximum(np.maximum(R_-.29,np.abs(d-.05)-.17),.17-R_),'leather','cup'); mesh(G_,g,np.maximum(R_-.215,np.abs(d-.10)-.03),'white','lens'); mesh(G_,g,np.maximum(np.maximum(R_-.20,np.abs(d-.14)-.02),np.abs((g.X-c[0])-(g.Z-c[2])*.8+.03)-.03),'black','glint')
+        mesh(G_,g,cap(g,(-.08,-1.02,.66),(.08,-1.02,.66),.055),'black','bridge')
+        mesh(G_,g,np.maximum(np.maximum(np.abs(skull(g,k,.15))-.035,np.abs(g.Z-.60+.16*g.Y)-.10),-.52-g.Y),'leather','strap')
+    if v==11:
+        for s in(-1,1):
+            q=np.sqrt((g.X-s*.32)**2+(g.Z-.03)**2); y=-.93+.24*np.clip(np.abs(g.X)-.25,0,1)**1.3; mesh(G_,g,np.maximum(np.abs(q-.225)-.030,np.abs(g.Y-y)-.03),'black','rim')
+            mesh(G_,g,chain(g,[(s*.54,-.82,.08),(s*(sw+.03),-.30,.10),(s*(sw+.05),.10,.10)],(.026,.026,.026)),'black','arm')
+        mesh(G_,g,chain(g,[(-.10,-.98,.05),(0,-1.02,.10),(.10,-.98,.05)],(.028,.030,.028)),'black','bridge')
+    if v==12:
+        A_,B_=E_(.12,-.86,z-.01),E_(.74,-1.34,z-.10); mesh(G_,g,cap(g,A_,B_,.075,.095),'leather','cigar'); C_=A_+(B_-A_)*.36; D_=A_+(B_-A_)*.40; mesh(G_,g,cap(g,C_,D_,.092),'white','label'); mesh(G_,g,cap(g,B_,B_+(B_-A_)*.09,.098),'glow','ash')
+        for j in range(6): a=j*1.05; mesh(G_,g,ball(g,(.82+.07*math.sin(a),-1.36,z+.12+j*.13),.030+.012*j),'white','smoke')
+    if v==13:
+        x=-(sw+.10); mesh(G_,g,ell(g,(x-.02,.08,.02),(.13,.24,.29)),'leather','cup'); mesh(G_,g,ell(g,(x-.13,.06,.02),(.05,.12,.15)),'white','cap')
+        mesh(G_,g,chain(g,[(x-.06,-.10,-.14),(x+.06,-.55,z-.06),(-.34,-.98,z-.10),(-.20,-1.03,z-.09)],(.030,.030,.030,.030)),'black','boom'); mesh(G_,g,ell(g,(-.17,-1.04,z-.09),(.10,.07,.075)),'black','mic')
+        mesh(G_,g,chain(g,[(x-.04,.10,.28),(x+.0,.14,.62)],(.045,.035)),'black','band'); mesh(G_,g,chain(g,[(x-.05,.16,.26),(x-.12,.20,.95)],(.022,.016)),'black','aerial')
+    if v==14:
+        q=np.sqrt(gb.X**2+((gb.Y-.26)/1.0)**2); th=np.arctan2(gb.X,-(gb.Y-.26)); f=None
+        for zc,R_,r_ in((-1.80,.66,.20),(-2.02,.76,.21)): c=np.sqrt((q-R_)**2+((gb.Z-zc-.10*np.sin(th*1.0+.6)-.10*(gb.Y-.26))*.95)**2)-r_-.020*np.cos(7*th+gb.Z*16); f=c if f is None else smin(f,c,.03)
+        mesh(G_,gb,f,'band','scarf'); t_=smax(box(gb,(-.46,-.70,-2.72),(.21,.09,.58),.06),-9+gb.Y*0,.01)-.015*np.cos(gb.X*40); mesh(G_,gb,t_,'band','tail'); mesh(G_,gb,ell(gb,(-.44,-.70,-2.10),(.22,.17,.19)),'band','scarfknot')
+        for u in(-3.06,-3.18): mesh(G_,gb,np.maximum(np.abs(box(gb,(-.46,-.70,-2.72),(.21,.09,.58),.06)-.02)-.02,np.abs(gb.Z-u)-.03),'black','stripe')
+    if v==15:  # stitched, across the cheek on the near side
+        L=[(-.58,-.06),(-.50,-.20),(-.38,-.32),(-.25,-.50)]
+        def line(P,w): 
+            o=None
+            for a,b in zip(P,P[1:]):
+                dx,dz=b[0]-a[0],b[1]-a[1]; t=np.clip(((g.X-a[0])*dx+(g.Z-a[1])*dz)/(dx*dx+dz*dz),0,1); q=np.sqrt((g.X-a[0]-t*dx)**2+(g.Z-a[1]-t*dz)**2)-w; o=q if o is None else np.minimum(o,q)
+            return o
+        f=line(L,.026)
+        for u,v_ in((-.52,-.17),(-.42,-.29),(-.32,-.41)): f=np.minimum(f,line([(u-.065,v_-.085),(u+.065,v_+.085)],.020))
+        mesh(G_,g,np.maximum(np.maximum(f,np.abs(hd-.01)-.045),g.Y+.2),'black','scar')
+    if v==16:  # a machine eye on a strap
+        c=(-.33,-.88,.06); q=np.sqrt((g.X-c[0])**2+(g.Z-c[2])**2); mesh(G_,g,np.maximum(q-.25,np.abs(g.Y+.86)-.10),'leather','base'); mesh(G_,g,np.maximum(q-.185,np.abs(g.Y+1.03)-.12),'white','barrel'); mesh(G_,g,np.maximum(q-.115,np.abs(g.Y+1.14)-.04),'black','lens'); mesh(G_,g,ball(g,(-.37,-1.18,.10),.035),'glow','spark')
+        d=np.abs((g.Z-.10)+.06*(g.X+.35))-.055; mesh(G_,g,np.maximum(np.maximum(np.abs(np.minimum(hd,skull(g,k,.0))-.03)-.035,d),np.maximum(g.X+.50,-g.Y*0-9)),'black','strap'); d=np.abs((g.Z-.14)-.42*(g.X+.33))-.045; mesh(G_,g,np.maximum(np.maximum(np.abs(np.minimum(hd,skull(g,k,.0))-.03)-.035,d),-.16-g.X),'black','strap2')
+        mesh(G_,g,chain(g,[(-.52,-.84,.16),(-.62,-.80,.34),(-.70,-.50,.36)],(.030,.030,.030)),'black','wire')
 # ------------------------------------------------------------------
 LIFT=.24          # shoulders sit a little higher than they were sculpted
 HG=BG=None
 def bust(lk,hh=.026,bh=.029):
     global HG,BG
-    if HG is None: HG=Grid(-1.35,1.35,-1.5,1.35,-2.05,2.15,hh); BG=Grid(-2.05,2.05,-.75,1.4,-3.75,-.80,bh)
+    if HG is None: HG=Grid(-1.35,1.35,-1.5,1.35,-2.05,2.15,hh); BG=Grid(-2.05,2.05,-1.10,1.4,-3.75,-.80,bh)
     g=G('bust'); k=lk['face']; hd=lips(HG,head(HG,k),k)
     f=hd
     for s in(-1,1): f=smin(f,ear(HG,k,s),.03)
@@ -295,7 +465,7 @@ def bust(lk,hh=.026,bh=.029):
     if lk['prop']!=3: mouth(g,HG,hd,k,lk['mouth'])
     if 1: beard(g,HG,hd,k,lk['beard'])
     n=len(g.o); coat(g,BG,lk['coat']); low=g.o[n:]; n=len(g.o); extra(g,HG,BG,hd,k,lk['prop'])
-    if lk['prop']==5: low+=g.o[n:]
+    if lk['prop'] in(5,14): low+=g.o[n:]
     for o in low: o.location.z+=LIFT
     return g
 AZ,EL=-17,4
@@ -330,12 +500,12 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     y,x=np.mgrid[:h,:w]; ph=(x-y)%4
     alb={'skin':.80,'cloth':.80,'white':.82,'grey':.27,'hair':.24,'mid':.42}
     t=T/.80
-    lo=np.where(cov('skin')>.5,1,0)
+    lo=np.where(cov('skin','stub')>.5,1,0)
     def tone(t,a,b,c):
         if grey: return np.where(t>a*.86,1,np.where(t>c*1.5,2,0)).astype(np.uint8)
         return np.where(t>a,1,np.where(t>b,ph!=0,np.where(t>c,ph>1,0))).astype(np.uint8)
     img=tone(t,.62,.30,.10)
-    img=np.where(cov('skin')>.5,tone(t,.56,.25,.10),img); img=np.where(cov('grey')>.5,tone(T/.27,1.12,.42,.16),img)
+    img=np.where(cov('skin','stub')>.5,tone(t,.56,.25,.10),img); img=np.where(cov('grey')>.5,tone(T/.27,1.12,.42,.16),img)
     k,lab,st,_=cv2.connectedComponentsWithStats((img==0).astype(np.uint8),connectivity=8); img[(st[lab,4]<=3)]=1
     a,e=math.radians(az),math.radians(el); n=q['n']; right=(math.cos(a),math.sin(a),0); up=(-math.sin(a)*math.sin(e),math.cos(a)*math.sin(e),math.cos(e))
     nx=sum(n[...,i]*right[i] for i in range(3)).astype(np.float32); nz=sum(n[...,i]*up[i] for i in range(3)).astype(np.float32)
@@ -359,12 +529,14 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     lines=(q['occ']>=.30)|(INK.down(fold.astype(float),ss)>=.20)|((q['crease']>=.34)&(cov('cloth','grey','white')>.5)&~H)
     dk=(B|(cov('black')>.4)); lines&=~(cov('glow')>.34)
     img[lines&~dk]=0; img[lines&dk&(cov('black')<.4)]=1
+    Cr=cov('crop')>.5; img[Cr&(y%2==0)&((x+y)%4==0)]=0; img[Cr&(y%2==0)&((x+y)%4==0)&(t<.2)]=1
+    Sb=cov('stub')>.5; img[Sb&((x+2*y)%5==0)]=0
     F=cov('fur')>.5
     if F.any(): img=np.where(F,strands(d,T/.24,div,ss,a,e),img)
     if F.any():                                                # a line where a beard meets the skin
-        sk1=cv2.dilate((cov('skin')>.5).astype(np.uint8),np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8))>0; img[F&sk1]=0
+        sk1=cv2.dilate((cov('skin','stub')>.5).astype(np.uint8),np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8))>0; img[F&sk1]=0
     if not grey:                                               # a clear rim round eyes and mouth, or the hatching swallows them
-        ft=cv2.dilate((cov('black')>.36).astype(np.uint8),np.ones((3,3),np.uint8))>0; img[ft&(cov('skin')>.5)&~lines]=1
+        ft=cv2.dilate((cov('black')>.36).astype(np.uint8),np.ones((3,3),np.uint8))>0; img[ft&(cov('skin','stub')>.5)&~lines]=1
     img[cov('glow')>.42]=1; img[cov('white')>.6]=1; img[cov('black')>.36]=0
     img[(cov('beard')>.40)&~B]=0
     g=cv2.dilate(m.astype(np.uint8),np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8))>0

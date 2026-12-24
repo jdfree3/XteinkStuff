@@ -231,6 +231,9 @@ end
 -- a whole portrait in a size x size box with its top left at x, y
 local NECK = { 62, 98, 78, 98, 80, 110, 70, 112, 60, 110 }
 function A.portrait(gg, x, y, size, L)
+  -- the fallback knows the first six of everything
+  local function six(v) return v and v > 6 and (v - 1) % 6 + 1 or v end
+  L = { face = L.face, hair = six(L.hair), beard = six(L.beard), coat = six(L.coat), prop = six(L.prop), eyes = L.eyes, mouth = L.mouth }
   local s = size / 140
   local T = mk(x, y, s)
   local lw = size >= 100 and 2 or 1

@@ -9,11 +9,11 @@ def look(o,*v):
     for k,x in zip(K7,v): o.look[k]=x
 def start(sd):
     api.PG._reset(); api.build(sd); S.hired=L.table(1,2); S.starter=1; S.mods=None; R.start(S); S.started=True
-    look(S.cap,5,5,6,4,1,2,1); 
+    look(S.cap,5,15,11,7,7,2,1); 
     ms=[m for m in S.crew.values()] if S.crew is not None else []
     return ms
-api.build(7); look(S.cap,2,4,4,6,1,1,1); S.screen='creator'; shot('creator')
-CR=[(3,6,6,6,1,1,1),(1,2,1,4,3,2,1),(6,4,4,5,5,1,2),(2,5,5,1,4,3,3),(4,3,2,3,2,1,1),(5,1,3,2,6,2,1)]
+api.build(7); look(S.cap,5,15,11,7,7,2,1); S.screen='creator'; shot('creator')
+CR=[(3,8,1,8,7,1,1),(4,5,10,7,10,2,1),(6,11,1,10,11,1,2),(2,3,9,9,12,3,1),(5,10,1,4,13,1,1),(1,16,7,11,15,2,3)]
 for q,(sd,a,b,c) in enumerate(((7,2,3,4),(33,3,4,2))):
     start(sd)
     for i,m in enumerate(S.cands.values()): look(m,*CR[(i+q)%6])

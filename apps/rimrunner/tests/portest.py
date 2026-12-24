@@ -16,9 +16,9 @@ def pic(lk,size,flip=False):
 top={}
 for size in (140,88,76,72,54,42):
     for n in range(40):
-        lk=dict(face=random.randint(1,6),hair=random.randint(1,6),beard=random.randint(1,6),coat=random.randint(1,6),prop=random.randint(1,6),eyes=random.randint(1,3),mouth=random.randint(1,3))
+        lk=dict(face=random.randint(1,6),hair=random.randint(1,16),beard=random.randint(1,11),coat=random.randint(1,11),prop=random.randint(1,16),eyes=random.randint(1,3),mouth=random.randint(1,3))
         for fl in (False,True):
-            ok,got,st=pic(lk,size,fl); top[size]=max(top.get(size,0),st); exp=T.rgb[T.stack(size,flip=fl,**lk)].copy(); exp[0,-1 if fl else 0]=got[0,-1 if fl else 0]
+            ok,got,st=pic(lk,size,fl); top[size]=max(top.get(size,0),st); exp=T.rgb[T.stack(size,step=6,flip=fl,**lk)].copy(); exp[0,-1 if fl else 0]=got[0,-1 if fl else 0]
             if not ok or (got!=exp).any(): bad+=1; print('MISMATCH',size,lk,fl,int((got!=exp).sum()))
 print('compose mismatches',bad,'| most steps to build one',top)
 for mode in (None,'bmp8','all'):

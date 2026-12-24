@@ -161,8 +161,9 @@ local function new_seed()
   return (t * 7 + 12345) % 16777213 + 1
 end
 
-local function build(seed)
+local function build(seed, looks)
   S.seed = seed
+  G.looks = looks or G.LOOKS
   S.rolls = 0
   S.cap = G.captain(seed, 0)
   S.cands = G.candidates(seed)
@@ -191,7 +192,7 @@ local function save()
   for g = 1, #D.GOODS do if (S.cargo[g] or 0) > 0 then cg[#cg + 1] = g .. ':' .. S.cargo[g] end end
   for i = 1, #S.map.sys do if S.map.known[i] then kn[#kn + 1] = i end end
   local lines = {
-    'seed=' .. S.seed, 'screen=' .. sc, 'rolls=' .. S.rolls, 'name=' .. c.first .. '|' .. c.last, 'bg=' .. c.bg,
+    'seed=' .. S.seed, 'looks=' .. G.looks, 'screen=' .. sc, 'rolls=' .. S.rolls, 'name=' .. c.first .. '|' .. c.last, 'bg=' .. c.bg,
     string.format('look=%d,%d,%d,%d,%d,%d,%d', l.face, l.hair, l.beard, l.coat, l.prop, l.eyes, l.mouth),
     'extra=' .. table.concat(c.extra, ','), 'hired=' .. table.concat(S.hired, ','), 'starter=' .. S.starter, 'hullc=' .. (S.shipi or 0), 'sel=' .. S.sel,
   }
@@ -282,7 +283,7 @@ local function load()
   local kv = kit.kv(s)
   local seed = tonumber(kv.seed)
   if not seed then return false end
-  build(seed)
+  build(seed, tonumber(kv.looks) or 1)
   S.rolls = tonumber(kv.rolls) or 0
   local f, l = (kv.name or ''):match('^(.-)|(.*)$')
   if f and f ~= '' then S.cap.first, S.cap.last = f, l end
@@ -470,12 +471,14 @@ end
 -- the look settings, each cycled with arrows. Names follow the artwork layers.
 local OPT = {
   { 'Face', 'face', { 'Oval', 'Round', 'Square', 'Long', 'Broad', 'Heart' } },
-  { 'Hair', 'hair', { 'Bald', 'Swept', 'Mohawk', 'Curls', 'Shaggy', 'Topknot' } },
+  { 'Hair', 'hair', { 'Bald', 'Swept', 'Mohawk', 'Curls', 'Shaggy', 'Topknot', 'Buzz cut', 'Long', 'Ponytail', 'Braids', 'Afro', 'Dreads',
+    'Pompadour', 'Bob', 'Side part', 'Spikes' } },
   { 'Eyes', 'eyes', { 'Plain', 'Sharp', 'Heavy' } },
   { 'Mouth', 'mouth', { 'Level', 'Curved', 'Smirk' } },
-  { 'Beard', 'beard', { 'None', 'Mustache', 'Goatee', 'Short beard', 'Mutton chops', 'Full beard' } },
-  { 'Coat', 'coat', { 'Uniform', 'Doctor coat', 'Tank top', 'Leather', 'Flight suit', 'Work vest' } },
-  { 'Extra', 'prop', { 'None', 'Shades', 'Bandana', 'Pipe', 'Bandolier', 'Eyepatch' } },
+  { 'Beard', 'beard', { 'None', 'Mustache', 'Goatee', 'Short beard', 'Mutton chops', 'Full beard', 'Stubble', 'Handlebar', 'Walrus', 'Braided', 'Forked' } },
+  { 'Coat', 'coat', { 'Uniform', 'Doctor coat', 'Tank top', 'Leather', 'Flight suit', 'Work vest', 'Duster', 'Poncho', 'Bomber', 'Space suit', 'Dress suit' } },
+  { 'Extra', 'prop', { 'None', 'Shades', 'Bandana', 'Pipe', 'Bandolier', 'Eyepatch', 'Western hat', 'Officer cap', 'Knit cap', 'Goggles', 'Glasses',
+    'Cigar', 'Headset', 'Scarf', 'Scar', 'Optic' } },
 }
 local CARD = { 12, 58, 456, 192 }
 local ROW0, ROWH, CELL_W, CELL_H, ARW = 258, 50, 222, 44, 40

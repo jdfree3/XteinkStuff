@@ -6,14 +6,18 @@ def lay(k):
     return L[k]
 def names(face=1,hair=1,beard=1,coat=1,prop=1,eyes=1,mouth=1):
     """back to front; the one place that says what lies over what"""
-    n=['coat_%d'%coat]+(['prop_5'] if prop==5 else [])+['face_%d'%face]
-    p=prop if prop in(2,3,4,6) else 0
-    over=p==4 or (hair in(1,2,3))                       # straps and frames go under long hair, over short hair
+    if prop in(7,8,9): hair=UNDER.get(hair,hair)
+    n=['coat_%d'%coat]+(['prop_%d'%prop] if prop in(5,14) else [])+['face_%d'%face]
+    p=prop if prop>1 and prop not in(5,14) else 0
+    over=p in OVER or hair in SHORT                     # straps and frames go under long hair, over short hair
     n+=['sh_hair_%d'%hair]*(hair>1)+['sh_beard_%d'%beard]*(beard>1)+['sh_prop_%d'%p]*(p>0)
-    n+=['eyes_%d'%eyes]+['mouth_%d'%mouth]*(p!=3)+['beard_%d'%beard]*(beard>1)
+    n+=['eyes_%d'%eyes]+['prop_15']*(p==15)+['mouth_%d'%mouth]*(p!=3)+['beard_%d'%beard]*(beard>1)
+    if p==15: p=0
     a=['prop_%d'%p]*(p>0); b=['hair_%d'%hair]*(hair>1); return n+(b+a if over else a+b)
+UNDER={2:15,3:1,6:15,11:4,13:15,16:7}      # tall hair is worn flatter under a hat
+OVER=(4,7,8,9,10,12,13); SHORT=(1,2,3,7,9,13,15,16)
 def stack(size,step=None,flip=False,**lk):
-    y,x=np.mgrid[:size,:size]; step=6 if step is None else step
+    y,x=np.mgrid[:size,:size]; step=0 if step is None else step
     cv=np.full((size,size),3,np.uint8)
     for n in names(**lk):
         a=lay(0)[size].get(n); a=lay(lk.get('face',1))[size].get(n) if a is None else a

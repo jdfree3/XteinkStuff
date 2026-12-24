@@ -39,19 +39,25 @@ local function room()
 end
 
 -- the layers a look uses, back to front (art3d/ptstack.py does the same)
+local UNDER = { [2] = 15, [3] = 1, [6] = 15, [11] = 4, [13] = 15, [16] = 7 }      -- tall hair is worn flatter under a hat
+local OVER = { [4] = true, [7] = true, [8] = true, [9] = true, [10] = true, [12] = true, [13] = true }
+local SHORT = { [1] = true, [2] = true, [3] = true, [7] = true, [9] = true, [13] = true, [15] = true, [16] = true }
 local function layer_names(look)
   local hair, beard, prop = look.hair or 1, look.beard or 1, look.prop or 1
   local n = { 'coat_' .. look.coat }
   local function add(s) n[#n + 1] = s end
-  if prop == 5 then add('prop_5'); prop = 1 end      -- the bandolier lies on the coat
+  if prop >= 7 and prop <= 9 then hair = UNDER[hair] or hair end
+  if prop == 5 or prop == 14 then add('prop_' .. prop); prop = 1 end      -- the bandolier and the scarf lie on the coat
   add('face')
   if hair > 1 then add('sh_hair_' .. hair) end       -- shadows first, so they never cover a part
   if beard > 1 then add('sh_beard_' .. beard) end
   if prop > 1 then add('sh_prop_' .. prop) end
   add('eyes_' .. look.eyes)
+  if prop == 15 then add('prop_15') end              -- a beard grows over the scar
   if prop ~= 3 then add('mouth_' .. look.mouth) end  -- the bandana hides the mouth
   if beard > 1 then add('beard_' .. beard) end
-  local over = prop == 4 or hair < 4                 -- straps go under long hair and over short hair
+  if prop == 15 then prop = 1 end
+  local over = OVER[prop] or SHORT[hair]             -- straps go under long hair and over short hair
   if prop > 1 and not over then add('prop_' .. prop) end
   if hair > 1 then add('hair_' .. hair) end
   if prop > 1 and over then add('prop_' .. prop) end

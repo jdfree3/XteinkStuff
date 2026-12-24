@@ -5,8 +5,8 @@ import sys,os,glob,numpy as np; H=os.path.dirname(os.path.abspath(__file__)); sy
 import ptstack as T
 SIZES=(140,88,76,72,54,42); PAY,PER=240,120
 ALPHA=''.join(chr(c) for c in range(35,127) if chr(c) not in "'\\")
-NAMES=['face']+['eyes_%d'%i for i in(1,2,3)]+['mouth_%d'%i for i in(1,2,3)]+['%s_%d'%(n,i) for n in('hair','beard') for i in range(2,7)]+['prop_%d'%i for i in(2,3,4,6)]
-NAMES+=['sh_'+n for n in NAMES[7:]]; COATS=['coat_%d'%i for i in range(1,7)]+['prop_5']
+NAMES=['face']+['eyes_%d'%i for i in(1,2,3)]+['mouth_%d'%i for i in(1,2,3)]+['hair_%d'%i for i in range(2,17)]+['beard_%d'%i for i in range(2,12)]+['prop_%d'%i for i in range(2,17) if i not in(5,14)]
+NAMES+=['sh_'+n for n in NAMES[7:]]; COATS=['coat_%d'%i for i in range(1,12)]+['prop_5','prop_14']
 def rle(a):
     f=a.flatten(); e=np.flatnonzero(np.diff(f))+1; b=np.concatenate([[0],e]); n=np.diff(np.concatenate([b,[len(f)]])); o=[]
     for v,m in zip(f[b],n):
