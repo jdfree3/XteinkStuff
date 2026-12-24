@@ -12,9 +12,9 @@ local K = require('combat')
 local PG = require('portrait')
 
 -- portraits come from the rendered layers where the host can show them, else the vector drawing.
--- They look to the right; flip turns one to the left.
+-- They look to the right; flip turns one to the left. No backdrop and no frame anywhere.
 local function portrait(gg, x, y, size, look, flip)
-  if PG.draw(gg, x, y, size, look, false, flip) then return end
+  if PG.draw(gg, x, y, size, look, true, flip) then return end
   A.portrait(gg, x, y, size, look)
 end
 
@@ -127,7 +127,6 @@ local function draw_story(gg)
   for _k, b in ipairs(pages[st.page]) do
     if b.look then
       portrait(gg, b.fx, b.y + 2, b.face, b.look, b.flip)
-      gg:rect(b.fx - 2, b.y, b.face + 4, b.face + 4, { line_width = 2 })
     end
     for i, l in ipairs(b.ls) do txt(gg, b.x, b.y + b.dy + (i - 1) * ST_LH, l, 'small') end
   end
@@ -642,7 +641,6 @@ local function draw_pick(gg)
     gg:rect(x, y, 224, CH, { line_width = (i == S.sel) and 4 or 2 })
     A.bolts(gg, x, y, 224, CH, 4, 2)
     portrait(gg, x + 8, y + 8, 76, cd.look)
-    gg:rect(x + 7, y + 7, 78, 78, { line_width = 1 })
     txt(gg, x + 92, y + 4, kit.short(cd.first, 10), 'medium')
     txt(gg, x + 92, y + 27, D.ROLES[cd.role].name, 'small')
     local a, b = best_stats(cd.stats)
@@ -1896,7 +1894,6 @@ local function draw_crew(gg)
       A.bolt(gg, W - 20, y + 8, 2); A.bolt(gg, W - 20, y + rh - 8, 2)
       local ps = rh - 12
       portrait(gg, 20, y + 6, ps, member_look(m))
-      gg:rect(19, y + 5, ps + 2, ps + 2, { line_width = 1 })
       txt(gg, 30 + ps, y + 2, m.name, 'medium')
       local cw = R.cond_word(S, m.id)
       if cw then
@@ -1995,7 +1992,6 @@ local function draw_cantina(gg)
     local y = 96 + (slot - 1) * 194
     gg:rect(12, y, W - 24, 188, { line_width = slot == S.csel and 4 or 1 })
     portrait(gg, 22, y + 8, 88, cd.look)
-    gg:rect(21, y + 7, 90, 90, { line_width = 1 })
     txt(gg, 124, y + 4, cd.first .. ' ' .. kit.short(cd.last, 10), 'medium')
     txt(gg, 124, y + 32, D.ROLES[cd.role].name .. ', ' .. R.wage(cd) .. ' a week, fee ' .. R.hire_fee(cd), 'small')
     local sl, s2 = {}, {}

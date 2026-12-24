@@ -12,13 +12,16 @@ def start(sd):
     look(S.cap,5,5,6,4,1,2,1); 
     ms=[m for m in S.crew.values()] if S.crew is not None else []
     return ms
-api.build(7); look(S.cap,5,1,6,2,1,2,1); S.screen='creator'; shot('creator1')
-look(S.cap,2,4,4,6,1,1,1); shot('creator2')
+api.build(7); look(S.cap,2,4,4,6,1,1,1); S.screen='creator'; shot('creator')
 CR=[(3,6,6,6,1,1,1),(1,2,1,4,3,2,1),(6,4,4,5,5,1,2),(2,5,5,1,4,3,3),(4,3,2,3,2,1,1),(5,1,3,2,6,2,1)]
 for q,(sd,a,b,c) in enumerate(((7,2,3,4),(33,3,4,2))):
     start(sd)
     for i,m in enumerate(S.cands.values()): look(m,*CR[(i+q)%6])
     S.fl=L.eval("{from=1,to=2,dep=1,jumps=2,pos=50,risk=3,cost=5,lane='plain'}"); S.story=L.table(kind='vignette',a=a,b=b,c=c,jumps=2,lane='plain',page=1,ret='port'); S.screen='story'; shot('story%d'%sd)
+api.build(7)
+for i,m in enumerate(S.cands.values()): look(m,*CR[i%6])
+S.hired=L.table(1); S.screen='pick'; shot('pick'); start(33)
+for i,m in enumerate(S.cands.values()): look(m,*CR[(i+1)%6])
 S.story=None; S.fl=None; S.screen='crew'; shot('crew'); S.screen='cantina'; shot('cantina')
 im=Image.new('L',(3*500+20,2*820+20),150)
 for i,f in enumerate(F): im.paste(Image.open(f).convert('L'),(20+i%3*500,20+i//3*820))

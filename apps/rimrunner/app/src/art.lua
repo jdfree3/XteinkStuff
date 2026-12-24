@@ -235,7 +235,6 @@ function A.portrait(gg, x, y, size, L)
   local T = mk(x, y, s)
   local lw = size >= 100 and 2 or 1
   local shade = size >= 60
-  A.dither(gg, x, y, size, size >= 100 and 4 or 5)
   draw_coat(gg, T, L.coat, lw, shade and math.max(7, math.floor(7 * 112 / size + 0.5)) or nil)
   shape(gg, T, NECK, lw)
   if shade then hatch_poly(gg, T, NECK, 2, 4) end
