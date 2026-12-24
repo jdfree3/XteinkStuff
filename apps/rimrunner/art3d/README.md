@@ -8,7 +8,7 @@ steps share working files). About 25 minutes on two cores:
 for h in 1 2 3; do python3 layers.py $h; done   # hull and module layers, lay/hull*.pkl
 python3 farm.py enemy; python3 farm.py mod       # enemies and module close ups, out/
 python3 locales.py                               # places (or name some: python3 locales.py town cantina)
-python3 pack.py                                  # writes app/data/art.txt and app/src/artidx.lua
+python3 pack.py                                  # writes app/data/artNN.txt and app/src/artidx.lua
 python3 blend.py                                 # optional: every model in Rim Runner models.blend
 ```
 

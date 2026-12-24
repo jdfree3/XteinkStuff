@@ -102,7 +102,11 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   and handed over as a 1 bit BMP. The C library calls keep a 456x164 scene with a 12 layer ship at about
   50,000 Lua steps. `table.move` from ready made strips made portraits about five times cheaper.
   Each record starts with its own number, so a reader that does not seek is noticed at once.
-  To confirm on the device: seeking in a 1.2 MB file, speed, and memory.
+  **0.18.0 showed no rendered art on the device (Dec 24, 2026)**, only the vector fallback. Cause not proven: the
+  likely one is `open_text` on a single 1.2 MB file without `max_bytes` (Chess passes `max_bytes = 2000000`; files
+  known to open are under 45 KB). 0.18.1 cuts the art into 41 files of 30 KB, passes `max_bytes`, falls back from
+  seeking to scanning to `read_text`, and prints the reason on the title screen when all fail. To confirm.
+* When a feature has a silent fallback, show why it was used somewhere on screen, or a photo cannot tell.
 * Do not keep big text in memory: Rim Runner now reads only the episode text it needs (about 80 KB saved).
 
 ## Storage and data

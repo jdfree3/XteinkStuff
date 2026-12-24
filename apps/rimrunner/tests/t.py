@@ -57,15 +57,24 @@ class _Reader:
         e=self.t.index('\n',self.p); l=self.t[self.p:e]; self.p=e+1; return l
     def close(self, *a): pass
 _DATA={}
+REFUSE=set()   # 'opts', 'open', 'seek', 'text', 'image'
 def _open_text(self, name, opts=None):
+    if 'open' in REFUSE: return None
+    if 'opts' in REFUSE and opts is not None: raise ValueError('invalid_argument')
     p=os.path.join(BUILD,'data',name)
     if not os.path.exists(p): return None
+    big=os.path.getsize(p); lim=(opts['max_bytes'] if opts is not None and opts['max_bytes'] else 65536)
+    if big>lim: return None
     if name not in _DATA: _DATA[name]=open(p,'rb').read().decode('latin-1')
     r=_Reader(_DATA[name]); t=L.table()
-    t['read_line']=lambda self,*a: r.read_line(); t['seek']=lambda self,n: r.seek(n); t['close']=lambda self: None
+    t['read_line']=lambda self,*a: r.read_line(); t['seek']=(lambda self,n: None) if 'seek' in REFUSE else (lambda self,n: r.seek(n)); t['close']=lambda self: None
     return t
 L.execute("ctx.package={}")
 L.eval("ctx").package.open_text=_open_text
+def _read_text(self, name):
+    if 'text' in REFUSE: return None
+    return open(os.path.join(BUILD,'data',name),'rb').read().decode('latin-1')
+L.eval("ctx").package.read_text=_read_text
 G.on_load(G.ctx)
 api=L.eval('__TEST.api')
 def draw():

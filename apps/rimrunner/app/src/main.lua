@@ -447,6 +447,14 @@ local function draw_home(gg)
   local vw = kit.width(kit.font('small'), v)
   gg:rect(W - 26 - vw, 772, vw + 6, 20, { fill = true, color = 0 })
   txt(gg, W - 23 - vw, 771, v, 'small')
+  -- if the rendered art could not be shown, say why, so a photo of this screen tells the story
+  if A.SP.why then
+    local ls = kit.wrap('Art problem, ' .. A.SP.why, 'small', W - 60)
+    local n = math.min(4, #ls)
+    gg:rect(16, 766 - n * 22 - 8, W - 32, n * 22 + 8, { fill = true, color = 0 })
+    gg:rect(16, 766 - n * 22 - 8, W - 32, n * 22 + 8, { line_width = 2 })
+    for i = 1, n do txt(gg, 26, 766 - n * 22 - 4 + (i - 1) * 22, ls[i], 'small') end
+  end
 end
 
 local function tap_home(x, y)

@@ -1,5 +1,5 @@
-"""Inked renders -> app/data/art.txt and app/src/artidx.lua. Run after layers.py, farm.py and locales.py.
-Every line of art.txt is 5 hex digits (its own number, a check that seeking works) and REC digits of data.
+"""Inked renders -> app/data/artNN.txt and app/src/artidx.lua. Run after layers.py, farm.py and locales.py.
+Every line is 5 hex digits (its own number, a check that seeking works) and REC digits of data.
 Pixels are 24 bit groups: plain pictures hold bits (1 white), masked ones hold mask and bits in turn."""
 import pickle,numpy as np,ink,random,os
 from locsheet import scene
@@ -19,6 +19,10 @@ def add(name,I,M=None):
         for k in range(0,len(s),REC): data.append('%05x'%len(data)+s[k:k+REC].ljust(REC,'0'))
         n=len(data)-r; seen[s]=(r,n)
     idx.append("%s=%d,%d,%d,%d,%d,%d,%d"%((name,r,n)+tuple(int(v) for v in e)))
+PER=120    # records a file: about 30 KB, a size the reader is known to open
+def write(data):
+    d=HERE+'/../app/data'; os.makedirs(d,exist_ok=True)
+    for f in range(0,len(data),PER): open(d+'/art%02d.txt'%(f//PER),'w').write('\n'.join(data[f:f+PER])+'\n')
 ext=[]
 for H in(1,2,3):
     o=pickle.load(open(HERE+'/lay/hull%d.pkl'%H,'rb')); b=o['bbox']
@@ -37,6 +41,6 @@ for s in range(1,7):
         for m in(1,2,3): im,_=ink.engrave(ink.prep(ink.load(HERE+'/out/mod%d%d%d'%(s,v,m)))); add('M%d%d%d'%(s,v,m),im>0)
 im,_=ink.engrave(ink.prep(ink.load(HERE+'/out/mod000'))); add('M000',im>0)
 for n in 'hub_1 hub_2 hub_3 town_1 town_2 town_3 rock_1 rock_2 rock_3 gate settlement cache wreck storm cantina'.split(): add('P_'+n,scene(n)[0]>0)
-open(HERE+'/../app/data/art.txt','w').write('\n'.join(data)+'\n') if os.path.isdir(HERE+'/../app/data') or not os.makedirs(HERE+'/../app/data') else 0
-open(HERE+'/../app/src/artidx.lua','w').write("-- made by art3d/pack.py. idx: name=first record,records,group x,y,groups wide,rows,masked; one string, to save memory\n-- ext: the pixels a hull with any modules can cover in its small picture: x0, x1, y0, y1\nreturn {\nstride = %d, ext = { %s },\nidx = ';"%(REC+6,', '.join('{ %d, %d, %d, %d }'%e for e in ext))+';'.join(idx)+";',\n}\n")
+write(data)
+open(HERE+'/../app/src/artidx.lua','w').write("-- made by art3d/pack.py. idx: name=first record,records,group x,y,groups wide,rows,masked; one string, to save memory\n-- ext: the pixels a hull with any modules can cover in its small picture: x0, x1, y0, y1\nreturn {\nstride = %d, per = 120, ext = { %s },\nidx = ';"%(REC+6,', '.join('{ %d, %d, %d, %d }'%e for e in ext))+';'.join(idx)+";',\n}\n")
 print('records',len(data),'bytes',len(data)*(REC+6),'sprites',len(idx),'ext',ext)

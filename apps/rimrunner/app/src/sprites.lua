@@ -1,10 +1,9 @@
 -- Rendered art. Ships are stacked from one bit layers (hull, then modules), places are whole scenes,
--- and the player's ship is stamped onto them. Everything is in data/art.txt as hex records, read by
--- seeking and drawn straight into the picture being built: nothing is kept but the finished pictures,
--- because the game already fills most of the Lua heap. If the host will not play along, SP.off is set
--- and art.lua draws its old vector art.
+-- and the player's ship is stamped onto them. Everything is in data/artNN.txt as hex records, drawn straight into the picture being built: nothing is kept but the finished pictures,
+-- because the game already fills most of the Lua heap. If the host will not play along, art.lua
+-- draws its old vector art, SP.why holds the reason and the title screen shows it.
 local IDX = require('artidx')
-local SP = { off = false, made = 0 }
+local SP = { off = false, made = 0, fails = 0 }
 SP.ext = IDX.ext
 local function entry(name)
   local a, b, c, d, e, f, g = IDX.idx:match(';' .. name .. '=(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+);')
@@ -18,25 +17,92 @@ local function fmt(n) if not FMT[n] then FMT[n] = '>' .. string.rep('I3', n) end
 
 ------------------------------------------------------------------ reading
 
-local rd
-local function open()
-  HEX = {}
-  for i = 0, 255 do HEX[string.format('%02x', i)] = string.char(i) end
-  rd = ctx.package:open_text('art.txt', { max_line_bytes = 512 })
-  if not rd then error('art.txt would not open') end
+-- The records are cut into files of IDX.per records (art00.txt, art01.txt, ...), about 30 KB each: the
+-- reader showed no art when they were one file of 1.2 MB (0.18.0). Records are fetched by seeking, or by
+-- reading from the top of the file, or from the whole file as one string, whichever works first.
+local rd, rfile
+SP.stage = 'start'
+local function close() if rd then local r = rd; pcall(function() r:close() end) end; rd, rfile = nil, nil end
+local function start() HEX = {}; for i = 0, 255 do HEX[string.format('%02x', i)] = string.char(i) end end
+local function finish() close(); HEX = nil end
+
+local OPTS = { { max_bytes = 2000000, max_line_bytes = 512 }, { max_line_bytes = 512 }, false }
+local optn = 1
+local function reader(name)
+  if rd and rfile == name then return rd end
+  close()
+  local err
+  for k = 0, #OPTS - 1 do
+    local n = (optn - 1 + k) % #OPTS + 1
+    local ok, r, e = pcall(function()
+      if OPTS[n] then return ctx.package:open_text(name, OPTS[n]) end
+      return ctx.package:open_text(name)
+    end)
+    if ok and r and type(r) ~= 'string' then rd, rfile, optn = r, name, n; return r end
+    err = err or tostring(ok and e or r)
+  end
+  error('open ' .. name .. ': ' .. tostring(err))
 end
-local function close() if rd then pcall(function() rd:close() end) end; rd, HEX = nil, nil end
+
+local function good(l, rec) return type(l) == 'string' and tonumber(l:sub(1, 5), 16) == rec end
+local WAYS = {
+  { 'seek', function(name, at, rec, n, out)
+    local r = reader(name)
+    r:seek(at * IDX.stride)
+    for k = 0, n - 1 do
+      local l = r:read_line()
+      if not good(l, rec + k) then error('got ' .. tostring(l):sub(1, 12)) end
+      out[#out + 1] = l:sub(6, IDX.stride - 1)
+    end
+  end },
+  { 'scan', function(name, at, rec, n, out)
+    close()
+    local r = reader(name)
+    for _k = 1, at do r:read_line() end
+    for k = 0, n - 1 do
+      local l = r:read_line()
+      if not good(l, rec + k) then error('got ' .. tostring(l):sub(1, 12)) end
+      out[#out + 1] = l:sub(6, IDX.stride - 1)
+    end
+    close()
+  end },
+  { 'text', function(name, at, rec, n, out)
+    close()
+    local t, e = ctx.package:read_text(name)
+    if type(t) ~= 'string' then error('read ' .. tostring(e)) end
+    for k = 0, n - 1 do
+      local a = (at + k) * IDX.stride
+      local l = t:sub(a + 1, a + IDX.stride - 1)
+      if not good(l, rec + k) then error('got ' .. l:sub(1, 12)) end
+      out[#out + 1] = l:sub(6)
+    end
+  end },
+}
+local way = 1
+local function fetch(name, at, rec, n, out)
+  local have, errs = #out, {}
+  for k = 0, #WAYS - 1 do
+    local w = (way - 1 + k) % #WAYS + 1
+    local ok, e = pcall(WAYS[w][2], name, at, rec, n, out)
+    if ok then way = w; SP.way = WAYS[w][1]; return end
+    for q = #out, have + 1, -1 do out[q] = nil end
+    close()
+    errs[#errs + 1] = WAYS[w][1] .. ' ' .. tostring(e):gsub('^.-:%d+: ', '')
+  end
+  error(table.concat(errs, '; '))
+end
 
 -- the bytes of a sprite, from its record from (0 based) for n records
 local function bytes(e, from, n)
-  local first = e[1] + from
-  rd:seek(first * IDX.stride)
-  local out = {}
-  for k = 1, n do
-    local l = rd:read_line()
-    if not l or tonumber(l:sub(1, 5), 16) ~= first + k - 1 then error('art.txt out of step') end
-    out[k] = l:sub(6, IDX.stride - 1)
+  local rec, out = e[1] + from, {}
+  SP.stage = 'files'
+  while n > 0 do
+    local f, at = rec // IDX.per, rec % IDX.per
+    local k = math.min(n, IDX.per - at)
+    fetch(string.format('art%02d.txt', f), at, rec, k, out)
+    rec, n = rec + k, n - k
   end
+  SP.stage = 'unpack'
   return (table.concat(out):gsub('%x%x', HEX))
 end
 
@@ -131,9 +197,9 @@ local function decode(cv, w)
     rows[n] = pad and (s .. pad) or (have > rowlen and s:sub(1, rowlen) or s)
   end
   local pix = table.concat(rows)
-  local img = ctx.image:decode('BM' .. le32(62 + #pix) .. le32(0) .. le32(62) .. le32(40) .. le32(w) .. le32(cv.h) .. le16(1) .. le16(1)
+  local img, e = ctx.image:decode('BM' .. le32(62 + #pix) .. le32(0) .. le32(62) .. le32(40) .. le32(w) .. le32(cv.h) .. le16(1) .. le16(1)
     .. le32(0) .. le32(#pix) .. le32(2835) .. le32(2835) .. le32(2) .. le32(0) .. string.char(0, 0, 0, 0, 255, 255, 255, 0) .. pix)
-  if not img then error('the host would not take the picture') end
+  if type(img) ~= 'table' and type(img) ~= 'userdata' then error('not taken ' .. tostring(img) .. ' ' .. tostring(e)) end
   return img
 end
 
@@ -153,10 +219,23 @@ local function show(gg, slot, key, x, y, w, build, opt)
   local p = pics[slot]
   if not p or p.key ~= key then
     pcall(function() ctx.budget:extend() end)
-    local ok, img = pcall(function() open(); return decode(build(), w) end)
-    close()
-    if not ok then SP.off = true; SP.why = tostring(img); return false end
+    -- the old picture was drawn in an earlier frame, so its memory can go before the new one is built
     drop(slot)
+    local ok, img = pcall(function()
+      start(); SP.stage = 'build'
+      local cv = build()
+      SP.stage = 'picture'
+      return decode(cv, w)
+    end)
+    finish()
+    if not ok then
+      -- one failure may be a full heap: use the old art for this picture and try again next time
+      SP.fails = SP.fails + 1
+      SP.why = SP.stage .. ': ' .. tostring(img):gsub('^.-:%d+: ', '')
+      if SP.fails >= 3 then SP.off = true end
+      return false
+    end
+    SP.fails = 0
     p = { key = key, img = img }
     pics[slot] = p
     SP.made = SP.made + 1
@@ -237,5 +316,5 @@ function SP.meeting(gg, x, y, h, kind, en, hull, have, seed)
   end)
 end
 
-function SP._reset() for slot in pairs(pics) do pcall(function() pics[slot].img:release() end) end; pics = {}; SP.off, SP.why = false, nil end
+function SP._reset() for slot in pairs(pics) do pcall(function() pics[slot].img:release() end) end; pics = {}; SP.off, SP.why, SP.fails = false, nil, 0 end
 return SP

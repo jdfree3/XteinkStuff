@@ -933,7 +933,8 @@ local function etext(n)
   if ETXT[n] then return ETXT[n] end
   local got
   local P = ctx and ctx.package
-  local ok, r = pcall(function() return P:open_text('eptext.txt', { max_line_bytes = 512 }) end)
+  local ok, r = pcall(function() return P:open_text('eptext.txt', { max_bytes = 2000000, max_line_bytes = 512 }) end)
+  if not (ok and r) then ok, r = pcall(function() return P:open_text('eptext.txt', { max_line_bytes = 512 }) end) end
   if ok and r and type(r) ~= 'string' then
     local want = n .. ' '
     while true do
