@@ -17,6 +17,7 @@ python3 blend.py                                 # optional: every model in Rim 
 | `lib.py` | shapes and materials (white, mid, dark, black, glow) |
 | `models.py` | hulls, the 12 modules at 3 marks, close ups, enemies |
 | `locales.py` | ports and scenes; `SH_U, SH_V, SH_Z` is where the player's ship stands |
+| `people.py`, `pt.py`, `ptfarm.py` | mockup only, not in the game: every portrait component as a 3D bust, with its own inking (hatched or three tones) |
 | `shoot.py` | the camera: orthographic, 32 degrees round, 20 up |
 | `ink.py` | render to ink: tone picks white, light hatch, heavy hatch or black, the face angle picks the hatch direction |
 | `layers.py` | one slot at a time: a shadow layer and a body layer against the bare hull |

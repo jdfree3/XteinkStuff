@@ -105,7 +105,8 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   **0.18.0 showed no rendered art on the device (Dec 24, 2026)**, only the vector fallback. Cause not proven: the
   likely one is `open_text` on a single 1.2 MB file without `max_bytes` (Chess passes `max_bytes = 2000000`; files
   known to open are under 45 KB). 0.18.1 cuts the art into 41 files of 30 KB, passes `max_bytes`, falls back from
-  seeking to scanning to `read_text`, and prints the reason on the title screen when all fail. To confirm.
+  seeking to scanning to `read_text`, and prints the reason on the title screen when all fail. **0.18.1 shows the art on the device (Dec 24, 2026)**, so
+  keep data files small (30 KB works) and pass `max_bytes`.
 * When a feature has a silent fallback, show why it was used somewhere on screen, or a photo cannot tell.
 * Do not keep big text in memory: Rim Runner now reads only the episode text it needs (about 80 KB saved).
 
