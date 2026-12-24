@@ -1,4 +1,4 @@
--- Portraits. The parts are 3D models rendered in three tones (art3d/people.py) and cut into layers, each
+-- Portraits. The parts are 3D models inked in black and white with angled hatching (art3d/people.py) and cut into layers, each
 -- hair, beard, eye, mouth and extra fitted to each of the six faces (data/porNN.txt, portidx.lua). They
 -- are stacked in Lua on a hatched backdrop into one small picture per look and size, handed to the host
 -- as an 8 bit grey BMP (black, grey, white), or as a 1 bit BMP if the host will not take that. A mirrored
@@ -252,7 +252,7 @@ end
 
 function P.label()
   if P.mode == 'none' then return 'Portraits: drawn, host would not show pictures'
-  elseif P.ok == 'bmp8' then return 'Portraits: models, 3 tone'
+  elseif P.ok == 'bmp8' then return 'Portraits: models'
   elseif P.ok == 'bmp1' then return 'Portraits: models, 1 bit fallback'
   else return 'Portraits: models, not shown yet' end
 end

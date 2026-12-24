@@ -196,7 +196,7 @@ def beard(G_,g,hd,k,v):
         for i in range(9):      # short curls breaking the outline at the sides
             sd=(-1,1)[i%2]; u=i/8; x=sd*(jw+.17-.10*u); z0=cz+.42-.95*u; f=smin(f,chain(g,[(x*.95,-.20,z0),(x*1.10,-.22,z0-.13),(x*1.13+sd*.03,-.22,z0-.27)],(.09,.07,.012)),.015)
         f=smax(f,-ell(g,(0,-1.02,z-.02),(.15,.34,.052)),.015); f=smin(f,stache(.42,.26,.085),.02)
-    mesh(G_,g,f,'beard','beard')
+    mesh(G_,g,f,'beard' if v>3 else 'leather','beard')      # small beards stay solid black, no strands
 # ------------------------------------------------------------------ coats: Uniform, Doctor coat, Tank top, Leather, Flight suit, Work vest
 def patch(g,b,o,P,th=.05): return np.maximum(np.maximum(np.abs(b-o)-th,poly(g.X,g.Z,P)),g.Y-.45)
 def ring(g,c,R_,r,ry=1,tilt=0): 
@@ -331,8 +331,10 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     H=(cov('hair')>.5); th=T/.24
     hr=tone(th,.92,.45,.26); hr=np.where((div<-.16)&(th<1.25),0,hr); hr=np.where((div<-.34),0,hr); img=np.where(H,hr,img)
     B=(cov('beard','leather')>.5); img=np.where(B,((div>.50)&(T/.06>.45)&inner).astype(np.uint8),img)
-    if grey:      # a sheen on the strands of a beard, on the shadow side too
-        hp=div-cv2.GaussianBlur(div,(0,0),3.0*(w/140)**.5); img[B&(cov('beard')>.5)&(img==0)&(((hp>.14)&(T/.05>.80))|(hp>.30))&inner]=2
+    hp=div-cv2.GaussianBlur(div,(0,0),3.0*(w/140)**.5); bd=B&(cov('beard')>.5)&(img==0)&inner
+    if grey: img[bd&(((hp>.14)&(T/.05>.80))|(hp>.30))]=2      # a sheen on the strands of a beard, on the shadow side too
+    else:                                                      # white strands, thinner in the shadow
+        st_=(bd&(((hp>.20)&(T/.05>.80))|(hp>.27))).astype(np.uint8); k,lab,st,_=cv2.connectedComponentsWithStats(st_,connectivity=8); img[(st_>0)&(st[lab,4]>=3)]=1
     N=(cov('band')>.5); tb=T/.30; img=np.where(N,np.where((tb>1.08)&(div>-.10),1,np.where((tb>.30)&(div>-.30),2 if grey else ph>1,0)),img) if N.any() else img
     g2=(cov('grey')>.5)&(div<-.40)&inner; img[g2]=0
     # lines: one thing in front of another, and folds of skin such as the side of the nose
@@ -344,6 +346,8 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     lines=(q['occ']>=.30)|(INK.down(fold.astype(float),ss)>=.20)|((q['crease']>=.34)&(cov('cloth','grey','white')>.5)&~H)
     dk=(B|(cov('black')>.4)); lines&=~(cov('glow')>.34)
     img[lines&~dk]=0; img[lines&dk&(cov('black')<.4)]=1
+    if not grey:                                               # a clear rim round eyes and mouth, or the hatching swallows them
+        ft=cv2.dilate((cov('black')>.36).astype(np.uint8),np.ones((3,3),np.uint8))>0; img[ft&(cov('skin')>.5)&~lines]=1
     img[cov('glow')>.42]=1; img[cov('white')>.6]=1; img[cov('black')>.36]=0
     img[(cov('beard')>.40)&~B]=0
     g=cv2.dilate(m.astype(np.uint8),np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8))>0

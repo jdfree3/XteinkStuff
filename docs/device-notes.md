@@ -118,7 +118,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   seeking to scanning to `read_text`, and prints the reason on the title screen when all fail. **0.18.1 shows the art on the device (Dec 24, 2026)**, so
   keep data files small (30 KB works) and pass `max_bytes`.
 * **Portraits in the same files** (Rim Runner 0.19.0, Dec 24, 2026, PC only so far): run length text in 246 byte records, three tones,
-  1,308 records for 6 sizes and 6 faces. Reading bytes 64 at a time (`s:byte(i, i + 63)`) and looking runs up in tables took a
+  1,308 records for 6 sizes and 6 faces (1,253 in the hatched black and white of 0.19.1, which costs about a tenth more steps). Reading bytes 64 at a time (`s:byte(i, i + 63)`) and looking runs up in tables took a
   140 px portrait from 144,000 to 82,000 steps. To mirror a picture, reverse the row strings (`s:reverse()`): it costs nothing.
 * When a feature has a silent fallback, show why it was used somewhere on screen, or a photo cannot tell.
 * Do not keep big text in memory: Rim Runner now reads only the episode text it needs (about 80 KB saved).

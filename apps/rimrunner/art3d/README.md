@@ -17,8 +17,8 @@ python3 blend.py                                 # optional: every model in Rim 
 | `lib.py` | shapes and materials (white, mid, dark, black, glow) |
 | `models.py` | hulls, the 12 modules at 3 marks, close ups, enemies |
 | `locales.py` | ports and scenes; `SH_U, SH_V, SH_Z` is where the player's ship stands |
-| `people.py` | every portrait part as a 3D bust, with its own inking. The game uses three tones (`grey=True`); hatched is `grey=False` |
-| `ptlayers.py` | renders each part on each of the six faces at six sizes and cuts it into a layer and its shadow (`out/pt_*.pkl`) |
+| `people.py` | every portrait part as a 3D bust, with its own inking. The game uses the hatched ink (`grey=False`); three tones is `grey=True` |
+| `ptlayers.py` | renders each part on each of the six faces at six sizes and cuts it into a layer and its shadow (`out/pt_*.pkl` hatched, `out/ptg_*.pkl` three tones) |
 | `ptstack.py` | stacks layers like `app/src/portrait.lua`; says what lies over what; `tests/portest.py` compares the two |
 | `ptpack.py` | writes `app/data/porNN.txt` and `app/src/portidx.lua` |
 | `pttest.py` | quick sheet of a few whole busts while changing a model |
