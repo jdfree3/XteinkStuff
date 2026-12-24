@@ -102,6 +102,8 @@ heavier per tap without any test failing, and it was only noticed on the device 
 3. **Reduce the work.**
    * Redraw only when something visible changed: no `ctx:invalidate()` for ignored taps, key releases
      or finger moves, and one per action.
+   * Never act on a tap while a redraw is still owed, or the player presses a button on a screen he has not seen:
+     use `refresh` and `too_early` from `apps/rimrunner/app/src/main.lua`.
    * Prefer native commands (`rect`, `line`, `polyline`, `text`) over pictures painted in Lua.
    * If a screen must be painted in Lua, use `apps/gridsudoku/app/src/canvas.lua`: it repaints only the
      bands that changed. Put what rarely changes in its background layer (`cv.base(true)`).

@@ -43,7 +43,7 @@ def mesh(G_,g,f,mat,name):
     for p in me.polygons: p.use_smooth=True
     me.materials.append(M[mat]); ob=bpy.data.objects.new(name,me); bpy.context.scene.collection.objects.link(ob); G_.o.append(ob)
 def mats():
-    for n,a in(('skin',.80),('hair',.24),('beard',.05),('cloth',.80),('grey',.27),('leather',.07)):
+    for n,a in(('skin',.80),('hair',.24),('beard',.05),('cloth',.80),('grey',.27),('leather',.07),('band',.30)):
         m=bpy.data.materials.new(n); m.use_nodes=True; nt=m.node_tree; nt.nodes.clear(); o=nt.nodes.new('ShaderNodeOutputMaterial'); s=nt.nodes.new('ShaderNodeBsdfDiffuse'); s.inputs[0].default_value=(a,a,a,1); nt.links.new(s.outputs[0],o.inputs[0]); M[n]=m
 # ------------------------------------------------------------------ heads: Oval, Round, Square, Long, Broad, Heart
 #        skull w, h   cheek w  jaw w  jaw z   chin w  chin z  square
@@ -96,10 +96,13 @@ def eyes(G_,g,k,v):
         mesh(G_,g,chain(g,P,(.044,.056,.024)),'beard','brow')
         if v==3: b=np.maximum(np.abs(ball(g,(s*.31,-.68,-.0),.20))-.014,np.abs(g.Z+.115+.25*(g.X-s*.31)**2*-6)-.016); mesh(G_,g,np.maximum(b,g.Y+.72),'black','bag')
 def mouth(G_,g,hd,k,v):
-    z=mouthz(k); w=.21
-    dz={1:(0,0,0),2:(.055,-.02,.055),3:(-.015,-.01,.085)}[v]
-    q=np.interp(g.X[:,0,0],[-w,0,w],[z+dz[0],z+dz[1],z+dz[2]])[:,None,None]
-    line=np.maximum(np.maximum(np.abs(g.Z-q)-.022,np.abs(g.X)-w),np.abs(hd)-.03); mesh(G_,g,np.maximum(line,g.Y+.4),'black','mouth')
+    """1 level, 2 curved (a broad closed smile), 3 smirk (open at the viewer's right, teeth showing)"""
+    z=mouthz(k); w={1:.20,2:.29,3:.25}[v]; X=g.X[:,0,0]
+    q={1:np.interp(X,[-w,0,w],[z,z+.005,z]),2:z-.05+.13*np.clip(np.abs(X)/w,0,1.2)**2,3:z-.035+.17*np.clip((X+.12)/(w+.12),0,1.2)**1.5}[v][:,None,None]
+    t={1:np.full(X.shape,.024),2:.030-.010*np.clip(np.abs(X)/w,0,1),3:.024+.030*np.clip((X+.10)/(w+.10),0,1)}[v][:,None,None]
+    line=np.maximum(np.maximum(np.abs(g.Z-q)-t,np.abs(g.X)-w),np.abs(hd)-.03); mesh(G_,g,np.maximum(line,g.Y+.4),'black','mouth')
+    c=[cap(g,(s*w,-.80,z+(.08 if v==2 else .13)-.03),(s*(w+.02),-.78,z+(.08 if v==2 else .13)+.05),.020) for s in((-1,1) if v==2 else (1,) if v==3 else ())]
+    for f in c: mesh(G_,g,np.maximum(np.maximum(f-.012,np.abs(hd)-.025),g.Y+.3),'black','corner')
 def lips(g,f,k):
     z=mouthz(k); f=smin(f,ell(g,(0,-.845,z-.065),(.15,.06,.045)),.05); return smin(f,ell(g,(0,-.845,z+.05),(.17,.05,.035)),.05)
 # ------------------------------------------------------------------ hair
@@ -152,33 +155,47 @@ def hair(G_,g,k,v):
     mesh(G_,g,f,'hair','hair')
 # ------------------------------------------------------------------ beards
 def beard(G_,g,hd,k,v):
+    """2 mustache, 3 goatee, 4 short beard, 5 mutton chops, 6 full beard"""
     if v==1: return
-    r=random.Random(3+v); z=mouthz(k); cz=FACE[k][6]; jw=FACE[k][3]; f=None
-    hole=ell(g,(0,-.95,z-.02),(.17,.5,.062))
-    ym=-.86
-    def stache(w=.34,droop=.10,t=.062):
+    r=random.Random(3+v); z=mouthz(k); cz=FACE[k][6]; jw=FACE[k][3]; f=None; ax_=np.abs(g.X)
+    hole=ell(g,(0,-.95,z-.01),(.17,.5,.060) if v!=3 else (.15,.5,.036)); ym=-.86
+    def stache(w=.34,droop=.10,t=.075,up=0):
         o=None
         for s in(-1,1):
-            for j in range(3): c=chain(g,[(s*.02,ym-.05,z+.115-j*.02),(s*w*.5,ym-.035,z+.10-j*.035),(s*w,ym+.08,z-droop*(.4+.5*j))],(t,t,.014)); o=c if o is None else smin(o,c,.015)
+            for j in range(3): c=chain(g,[(s*.02,ym-.06,z+.125-j*.02),(s*w*.5,ym-.055,z+.105-j*.035),(s*w,ym+.05,z-droop*(.4+.5*j)+up)],(t,t,.018)); o=c if o is None else smin(o,c,.015)
         return o
-    if v==2: f=stache(.36,.02,.06); f=np.minimum(f,np.minimum(cap(g,(.34,ym+.06,z+.02),(.42,ym+.08,z+.11),.02),cap(g,(-.34,ym+.06,z+.02),(-.42,ym+.08,z+.11),.02)))
+    if v==2:
+        f=stache(.40,.10,.092)
+        for s in(-1,1): f=smin(f,chain(g,[(s*.36,ym+.02,z-.03),(s*.46,ym+.07,z-.03),(s*.50,ym+.09,z+.06)],(.050,.040,.018)),.02)
     if v==3:
-        reg=poly(g.X,g.Z,[(-.27,z+.16),(.27,z+.16),(.27,z-.14),(.17,cz-.10),(-.17,cz-.10),(-.27,z-.14)]); f=smax(smax(hd-.055,np.maximum(reg,g.Y+.35),.03),-hole,.02); f=smin(f,ell(g,(0,-.74,cz+.02),(.14,.12,.17)),.05); f=smin(f,stache(.24,.12,.045),.02)
-    if v in(4,5,6):
-        side=np.abs(g.X)
-        line=np.interp(np.abs(g.X[:,0,0]),[0,.2,.45,.62,.8],[z+.17,z+.15,z+.02,-.06,.12])[:,None,None]
-        if v==5: line=np.interp(np.abs(g.X[:,0,0]),[0,.30,.42,.60,.8],[-9,-9,cz+.20,cz+.62,.14])[:,None,None]
-        reg=np.maximum(g.Z-line,g.Y-.12); d={4:.075,5:.040,6:.10}[v]
-        f=smax(hd-d,reg,.04)
-        if v!=5: f=smax(f,-hole,.02)
-        n={4:46,5:34,6:46}[v]
-        for i in range(n):    # locks, following the jaw down
-            t=(i+.5)/n*2-1; a=t*78
-            if v==5 and abs(a)<34: continue
-            row=i%2; x=math.sin(math.radians(a)); y=-math.cos(math.radians(a))
-            j=jw+.05; p0=(x*j*.98,-.16+y*.60,(cz+.42-.34*(1-abs(t)))+.16*row+abs(t)*.32); L={4:.14,5:.18,6:.52}[v]*(1-.45*abs(t)); p1=(p0[0]*.90,p0[1]+.04,p0[2]-L*.6); p2=(p0[0]*.72,p0[1]+.10,p0[2]-L-.10-.08*r.random())
-            f=smin(f,chain(g,[p0,p1,p2],(.085,.095,.014) if v!=5 else (.05,.06,.012)),.02)
-        if v!=5: f=smin(f,stache(.33,.20,.06),.025)
+        o=ell(g,(0,-.70,(z+cz)/2-.05),(.30,.60,(z-cz)/2+.20)); f=smax(smax(hd-.07,np.maximum(o,g.Y+.35),.04),-hole,.02); f=smin(f,stache(.27,.22,.058),.02)
+        for x in(-.12,-.04,.05,.13): f=smin(f,chain(g,[(x,-.78,cz+.10),(x*.8,-.76,cz-.06),(x*.3,-.70,cz-.20)],(.09,.08,.016)),.02)
+    if v in(4,6):
+        line=np.interp(ax_[:,0,0],[0,.2,.45,.62,.8],[z+.17,z+.15,z+.02,-.06,.12])[:,None,None]
+        reg=np.maximum(g.Z-line,g.Y-.12); d={4:.075,6:.13}[v]; f=smax(smax(hd-d,reg,.04),-hole,.02)
+    if v==4:
+        for i in range(46):    # locks, following the jaw down
+            t=(i+.5)/46*2-1; a=t*78; x=math.sin(math.radians(a)); y=-math.cos(math.radians(a)); j=jw+.05
+            p0=(x*j*.98,-.16+y*.60,(cz+.42-.34*(1-abs(t)))+.16*(i%2)+abs(t)*.32); L=.14*(1-.45*abs(t)); p1=(p0[0]*.90,p0[1]+.04,p0[2]-L*.6); p2=(p0[0]*.72,p0[1]+.10,p0[2]-L-.10-.08*r.random())
+            f=smin(f,chain(g,[p0,p1,p2],(.085,.095,.014)),.02)
+        f=smin(f,stache(.33,.20,.06),.025)
+    if v==5:   # broad whiskers from the ear to the jaw, clean chin
+        P=lambda s:[(s*.98,.14),(s*(jw*.80),.04),(s*(jw*.74),-.22),(s*(jw*.42),z+.06),(s*(jw*.40),z-.14),(s*(jw*.66),cz+.06),(s*1.02,cz+.20)]
+        reg=np.minimum(poly(g.X,g.Z,P(1)),poly(g.X,g.Z,P(-1))); f=smax(hd-.085,np.maximum(reg,g.Y-.10),.05)
+        for s in(-1,1):
+            for i in range(24):
+                u=i/23; a=math.radians(82-46*u+4*(i%2)); x=s*math.sin(a)*(jw+.07); y=-.12-math.cos(a)*.62; z0=.14-(.36+abs(z)*.55)*u-.13*(i%4)
+                f=smin(f,chain(g,[(x,y,z0),(x*1.04,y-.02,z0-.17),(x*1.00,y+.02,z0-.34)],(.05,.075,.015)),.008)
+    if v==6:   # a great bush: a broad mass under the jaw and three layers of waving locks down to the chest
+        f=smin(f,ell(g,(0,-.34,cz-.06),(jw+.13,.46,.60)),.16); f=smin(f,ell(g,(0,-.40,cz-.44),(jw*.88,.38,.56)),.16); f=smax(f,-hole,.02)
+        for i in range(27):     # long strands from the cheek and jaw, all waving the same way, spreading then drawn in
+            t=(i+.5)/27*2-1; a=t*88; x,y=math.sin(math.radians(a)),-math.cos(math.radians(a)); R=jw+.09+.05*(i%2); q=abs(t)
+            zt=(cz+.42)+q*(.10-cz-.42)*q; zb=(cz-1.02)+q*q*.95+.16*r.random()-.05*(i%3); w=lambda u: .050*math.sin(u*7.5+.5)
+            P=[(x*R*(1+.16*math.sin(math.pi*min(1,u*1.15))-.42*u*u)+w(u)*u**.5,-.20+y*(.60+.06*math.sin(math.pi*u)-.10*u),zt+(zb-zt)*u) for u in(0,.17,.34,.5,.66,.82,1)]
+            f=smin(f,chain(g,P,(.055,.085,.095,.10,.095,.075,.012)),.006)
+        for i in range(9):      # short curls breaking the outline at the sides
+            sd=(-1,1)[i%2]; u=i/8; x=sd*(jw+.17-.10*u); z0=cz+.42-.95*u; f=smin(f,chain(g,[(x*.95,-.20,z0),(x*1.10,-.22,z0-.13),(x*1.13+sd*.03,-.22,z0-.27)],(.09,.07,.012)),.015)
+        f=smax(f,-ell(g,(0,-1.02,z-.02),(.15,.34,.052)),.015); f=smin(f,stache(.42,.26,.085),.02)
     mesh(G_,g,f,'beard','beard')
 # ------------------------------------------------------------------ coats: Uniform, Doctor coat, Tank top, Leather, Flight suit, Work vest
 def patch(g,b,o,P,th=.05): return np.maximum(np.maximum(np.abs(b-o)-th,poly(g.X,g.Z,P)),g.Y-.45)
@@ -236,11 +253,20 @@ def extra(G_,g,gb,hd,k,v):
             mesh(G_,g,np.maximum(poly(g.X,g.Z,P),np.abs(g.Y-y)-.028),'black','frame'); Q=[(s*.13,.15),(s*.52,.165),(s*.53,.02),(s*.47,-.10),(s*.20,-.10),(s*.13,.0)]; mesh(G_,g,np.maximum(poly(g.X,g.Z,Q),np.abs(g.Y-y+.02)-.026),'black','lens'); mesh(G_,g,np.maximum(np.maximum(poly(g.X,g.Z,Q),np.abs(g.Y-y+.055)-.02),np.abs((g.X-s*.33)-(g.Z-.03)*.9-.02)-.035),'glow','glint')
             mesh(G_,g,chain(g,[(s*.56,-.80,.15),(s*(sw+.03),-.30,.14),(s*(sw+.05),.10,.12)],(.032,.032,.03)),'black','arm')
         mesh(G_,g,cap(g,(-.1,-.96,.12),(.1,-.96,.12),.032),'black','bridge')
-    if v==3:
-        r=random.Random(8); f=smax(hd-.07,np.maximum(g.Z-np.interp(np.abs(g.X[:,0,0]),[0,.12,.3,.6,.8],[-.27,-.25,-.12,-.05,.02])[:,None,None],g.Y+.05),.04)
-        for i in range(33):
-            t=(i+.5)/33*2-1; a=t*70; x,y=math.sin(math.radians(a)),-math.cos(math.radians(a)); p=(x*(FACE[k][3]+.10),-.20+y*.66,-.30-.55*(i%3)/2*(1-.4*abs(t))+.10*abs(t)); L=.95*(1-.55*abs(t)); q=(p[0]*.72+.04*r.uniform(-1,1),p[1]+.02,p[2]-L*.6); e=(p[0]*.35+.05*r.uniform(-1,1),p[1]+.12,p[2]-L-.12*r.random()); f=smin(f,chain(g,[p,q,e],(.105,.12,.02)),.008)
-        mesh(G_,g,f,'grey','greybeard')
+    if v==3:   # a bandana over the nose, tied behind, hanging to a ragged point
+        X=np.abs(g.X[:,0,0]); top=np.interp(X,[0,.10,.30,.60,.95],[.05,.03,-.15,-.10,-.02])[:,None,None]
+        th=np.arctan2(g.X,-(g.Y+.12)); tip=cz-.86
+        low=np.clip((-.30-g.Z)/(-.30-tip),0,1)                                   # 0 at the cheeks, 1 at the tip
+        rx=(FACE[k][2]+.17)*(1-.52*low**1.5); ry=.80-.22*low
+        rip=.045*low*(np.cos(9*th+.6)+.6*np.cos(15*th+1.7))+.012*np.cos(7*th)
+        cone=(np.sqrt((g.X/rx)**2+((g.Y+.12)/ry)**2)-1)*.62-rip
+        cone=np.maximum(cone,g.Z+.22)
+        f=smin(hd-.075,cone,.10); f=smin(f,ell(g,(0,-.93,-.20),(.17,.20,.24)),.08)
+        hem=np.interp(g.X[:,0,0],[-.80,-.58,-.47,-.36,-.26,-.17,-.04,.08,.19,.27,.40,.50,.62,.80],[cz+.55,cz+.18,cz+.06,cz-.24,cz-.16,cz-.52,tip+.02,tip-.02,cz-.50,cz-.34,cz-.22,cz+.08,cz+.14,cz+.55])[:,None,None]
+        f=smax(f,np.maximum(np.maximum(g.Z-top,hem-g.Z),g.Y-.02),.03); mesh(G_,g,f,'band','bandana')
+        strip=np.maximum(np.maximum(np.abs(np.minimum(hd,skull(g,k,0))-.045)-.035,np.abs(g.Z+.20+.10*g.Y)-.12),-g.Y-.05); mesh(G_,g,strip,'band','tie')
+        kx=-.34; mesh(G_,g,ell(g,(kx,1.02,-.34),(.17,.14,.13)),'band','knot')
+        for q in((-.80,1.10,-.70),(-.62,1.14,-.98)): mesh(G_,g,chain(g,[(kx,1.02,-.34),((kx+q[0])/2-.06,1.08,(q[2]-.34)/2+.05),q],(.05,.09,.06)),'band','tail')
     if v==4:
         P=[(.13,-.88,z),(.34,-1.12,z-.05),(.50,-1.26,z-.16)]; mesh(G_,g,chain(g,P,(.030,.032,.036)),'black','stem')
         b=cap(g,(.53,-1.29,z-.20),(.55,-1.30,z+.05),.085,.105); b=np.maximum(b,g.Z-(z+.08)); mesh(G_,g,smax(b,-cap(g,(.55,-1.30,z+.02),(.55,-1.30,z+.3),.07),.01),'leather','bowl'); mesh(G_,g,ball(g,(.55,-1.30,z+.03),.06),'glow','ember')
@@ -266,7 +292,8 @@ def bust(lk,hh=.026,bh=.029):
     f=hd
     for s in(-1,1): f=smin(f,ear(HG,k,s),.03)
     mesh(g,HG,f,'skin','head'); eyes(g,HG,k,lk['eyes']); hair(g,HG,k,lk['hair'])
-    if lk['prop']!=3: mouth(g,HG,hd,k,lk['mouth']); beard(g,HG,hd,k,lk['beard'])
+    if lk['prop']!=3: mouth(g,HG,hd,k,lk['mouth'])
+    if 1: beard(g,HG,hd,k,lk['beard'])
     n=len(g.o); coat(g,BG,lk['coat']); low=g.o[n:]; n=len(g.o); extra(g,HG,BG,hd,k,lk['prop'])
     if lk['prop']==5: low+=g.o[n:]
     for o in low: o.location.z+=LIFT
@@ -281,7 +308,7 @@ def render(lk,name,size=140):
 
 # ------------------------------------------------------------------ ink for faces
 import ink as INK, cv2
-def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False):
+def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False,raw=False):
     """1 bit portrait. All hatching runs one way, against the backdrop. Skin gets shade, outlines and the
     edge of the nose, no creases. Hair is black in its grooves and shadows with paper white lights."""
     q=INK.prep(d); T=cv2.GaussianBlur(q['tone'].astype(np.float32),(0,0),.55); m=q['mask']; h,w=m.shape
@@ -304,6 +331,9 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False):
     H=(cov('hair')>.5); th=T/.24
     hr=tone(th,.92,.45,.26); hr=np.where((div<-.16)&(th<1.25),0,hr); hr=np.where((div<-.34),0,hr); img=np.where(H,hr,img)
     B=(cov('beard','leather')>.5); img=np.where(B,((div>.50)&(T/.06>.45)&inner).astype(np.uint8),img)
+    if grey:      # a sheen on the strands of a beard, on the shadow side too
+        hp=div-cv2.GaussianBlur(div,(0,0),3.0*(w/140)**.5); img[B&(cov('beard')>.5)&(img==0)&(((hp>.14)&(T/.05>.80))|(hp>.30))&inner]=2
+    N=(cov('band')>.5); tb=T/.30; img=np.where(N,np.where((tb>1.08)&(div>-.10),1,np.where((tb>.30)&(div>-.30),2 if grey else ph>1,0)),img) if N.any() else img
     g2=(cov('grey')>.5)&(div<-.40)&inner; img[g2]=0
     # lines: one thing in front of another, and folds of skin such as the side of the nose
     z=np.where(hid>0,d['z'],1e3); fold=np.zeros(z.shape,bool); sk=np.isin(hm,[names.index('skin')+1])
@@ -317,6 +347,7 @@ def ink_face(d,step=6,az=AZ,el=EL,ss=3,backdrop=True,grey=False):
     img[cov('glow')>.42]=1; img[cov('white')>.6]=1; img[cov('black')>.36]=0
     img[(cov('beard')>.40)&~B]=0
     g=cv2.dilate(m.astype(np.uint8),np.array([[0,1,0],[1,1,1],[0,1,0]],np.uint8))>0
+    if raw: return np.where(m,img,0).astype(np.uint8),m,g,hid,z
     bg=((x+y)%step!=0).astype(np.uint8) if backdrop else np.ones((h,w),np.uint8)
     o=np.where(m,img,np.where(g,0,bg)); return np.where(o==2,124,o*255).astype(np.uint8)
 

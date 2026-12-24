@@ -359,7 +359,7 @@ The seven mockup screens are the target UI, plus two setup screens at the start 
 
 **Fonts.** The system supplies three sizes (20, 24 and 30 pixel). Display type from the mockups (a Western slab face) cannot be loaded as a font, so titles are pre rendered as images where needed and body text uses the system font.
 
-**Faces in the stories (0.18.0).** In crew scenes, departures, goodbyes and hirings, whoever speaks has their portrait beside the words: the one who starts on the left, the one who answers on the right.
+**Faces in the stories (0.18.0).** In crew scenes, departures, goodbyes and hirings, whoever speaks has their portrait beside the words: the one who starts on the left, the one who answers on the right. Since 0.19.0 the one on the right is mirrored, so they face each other.
 
 ## UI and UX design philosophy
 
@@ -410,6 +410,8 @@ The game ships as one XTAPP (Lua 5.5, API 2.x) built with the same pack tool as 
 **Saves.** One save slot written after every action. It stores the seed, the generated candidates not yet hired, the full crew and ship state, systems added during play, day, credits, fuel, cargo, reputation, flags, seen episodes and the second random stream. The map can be rebuilt from the seed plus the list of added systems, so the save stays small.
 
 **Rendered art (0.18.0, Dec 2026).** Ships, modules, enemies and places are modeled in 3D in Blender (`art3d/`), rendered from one fixed camera and inked to pure black and white with angled hatching (option A, chosen by Josh over three tones and dithering). A ship is a stack of one bit layers: the hull, then for each slot a shadow layer and a body layer, so any loadout is drawn from 39 pieces a hull. Nine port scenes (hub, town and rock, each in an Ariati, Settler League and Free Trader style), the old gate, the hidden settlement, the cache, the cantina, a wreck and a ring storm are whole pictures 456 by 180, and the player's ship, with its real modules, is stamped onto the pad. Everything sits in `app/data/artNN.txt`, 30 KB each, as hex records. If the host refuses the files or the pictures, the vector art below is drawn instead and the title screen says why.
+
+**Rendered portraits (0.19.0, Dec 2026).** Every face, hair, beard, coat and extra is a 3D model based on Josh's drawings, inked in three tones (black, grey, white) and fitted to each of the six faces. The full beard is long and bushy. The extra once labeled Grey beard is the bandana Josh drew: it covers nose and mouth, is tied behind the head, and a beard shows below it.
 
 **Art pipeline, before 0.18.0 and as the fallback.** Portraits, ships and the map are drawn natively from generated parameters with polygons, polylines and circles, so any generated character or hull has art and no image files are decoded. Device notes show PNG decode closed the app in early probes, and layered transparency is unproven, so the original layered image plan was dropped.
 

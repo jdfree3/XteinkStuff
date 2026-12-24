@@ -8,12 +8,13 @@ def cost(f):
 mem=L.eval('function() timers={} collectgarbage() collectgarbage() return collectgarbage("count") end')
 def V(*ms):
     for i,(v,m) in enumerate(ms,1): S.mods[i]=L.table(v,m)
+api.build(7); S.screen='creator'; draw(); CR=cost(lambda:G.on_input(G.ctx,L.table(type='pointer',phase='up',gesture='tap',x=200,y=330)))
 api.build(7); S.hired=L.table(1,2); S.starter=1; S.mods=None; R.start(S); S.started=True
 for i in range(1,7): R.mod(S,i)
 V(*[(2,3),(2,2),(2,3),(2,3),(2,2),(2,3)])
 draw(); print('memory after load',round(mem()))
 def go(sc): S.screen=sc; S.note=None; S.pop=None
-out={}
+out={'change a look':CR}
 out['open port']=cost(lambda:go('port')); out['port again']=cost(lambda:None)
 out['open ship']=cost(lambda:go('status')); out['pick a slot']=cost(lambda:G.on_input(G.ctx,L.table(type='pointer',phase='up',gesture='tap',x=200,y=360)))
 out['open cantina']=cost(lambda:go('cantina')); out['pick a drifter']=cost(lambda:G.on_input(G.ctx,L.table(type='pointer',phase='up',gesture='tap',x=200,y=360)))

@@ -1,6 +1,6 @@
 import sys, os, OpenEXR
 from lib import *
-def shoot(path,az,el,ppu=None,fit=None,pad=6,ss=3,spp=48,light=(-.35,-.75,1.0),hide=(),bbox=None):
+def shoot(path,az,el,ppu=None,fit=None,pad=6,ss=3,spp=48,light=(-.35,-.75,1.0),hide=(),bbox=None,save=True):
     """orthographic render. az: degrees the camera swings toward +x from square on starboard. Returns dict of arrays."""
     sc=bpy.context.scene
     for o in [o for o in sc.objects if o.type in('CAMERA','LIGHT')]: bpy.data.objects.remove(o)
@@ -39,4 +39,6 @@ def shoot(path,az,el,ppu=None,fit=None,pad=6,ss=3,spp=48,light=(-.35,-.75,1.0),h
     d={'rgb':g('Combined.R')[0],'a':g('Combined.A')[0],'n':np.stack([g('Normal.'+c)[0] for c in 'XYZ'],-1),'z':g('Depth.Z')[0] if g('Depth.Z') else g('Depth.V')[0],
        'id':(g('Object Index.X') or g('Object Index.V') or g('IndexOB.X'))[0],'mat':(g('Material Index.X') or g('Material Index.V') or g('IndexMA.X'))[0]}
     os.remove(path+'.exr')
-    d['ppu']=ppu; np.savez_compressed(path,**d); return d
+    d['ppu']=ppu
+    if save: np.savez_compressed(path,**d)
+    return d

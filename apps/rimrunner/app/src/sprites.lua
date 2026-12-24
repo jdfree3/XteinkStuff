@@ -44,7 +44,7 @@ local function reader(name)
   error('open ' .. name .. ': ' .. tostring(err))
 end
 
-local function good(l, rec) return type(l) == 'string' and tonumber(l:sub(1, 5), 16) == rec end
+local function good(l, rec) return type(l) == 'string' and #l >= IDX.stride - 1 and tonumber(l:sub(1, 5), 16) == rec end
 local WAYS = {
   { 'seek', function(name, at, rec, n, out)
     local r = reader(name)
@@ -105,6 +105,19 @@ local function bytes(e, from, n)
   SP.stage = 'unpack'
   return (table.concat(out):gsub('%x%x', HEX))
 end
+
+-- the text of n records from rec in another set of files with the same layout (portraits use this)
+function SP.text(set, rec, n)
+  local out = {}
+  while n > 0 do
+    local f, at = rec // IDX.per, rec % IDX.per
+    local k = math.min(n, IDX.per - at)
+    fetch(string.format('%s%02d.txt', set, f), at, rec, k, out)
+    rec, n = rec + k, n - k
+  end
+  return table.concat(out)
+end
+SP.close = close
 
 ------------------------------------------------------------------ a canvas: rows of 24 bit groups, 1 is white
 

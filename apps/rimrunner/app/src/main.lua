@@ -11,9 +11,10 @@ local C = require('cockpit')
 local K = require('combat')
 local PG = require('portrait')
 
--- portraits come from the artwork layers where the host can show them, else the vector drawing
-local function portrait(gg, x, y, size, look)
-  if PG.draw(gg, x, y, size, look) then return end
+-- portraits come from the rendered layers where the host can show them, else the vector drawing.
+-- They look to the right; flip turns one to the left.
+local function portrait(gg, x, y, size, look, flip)
+  if PG.draw(gg, x, y, size, look, false, flip) then return end
   A.portrait(gg, x, y, size, look)
 end
 
@@ -75,7 +76,7 @@ local function lay_story(sc, FACE, gap)
       local h = math.max(FACE + 4, #ls * ST_LH)
       if y + h > ST_Y1 then turn() end
       local right = f.side == 2
-      cur[#cur + 1] = { y = y, x = right and 32 or 32 + FACE + 14, ls = ls, look = look, fx = right and W - 34 - FACE or 34,
+      cur[#cur + 1] = { y = y, x = right and 32 or 32 + FACE + 14, ls = ls, look = look, fx = right and W - 34 - FACE or 34, flip = right,
                         face = FACE, dy = math.max(0, (FACE + 4 - #ls * ST_LH) // 2) }
       y = y + h + gap - 2
     else
@@ -125,7 +126,7 @@ local function draw_story(gg)
   C.story_frame(gg, title, st.page, #pages)
   for _k, b in ipairs(pages[st.page]) do
     if b.look then
-      portrait(gg, b.fx, b.y + 2, b.face, b.look)
+      portrait(gg, b.fx, b.y + 2, b.face, b.look, b.flip)
       gg:rect(b.fx - 2, b.y, b.face + 4, b.face + 4, { line_width = 2 })
     end
     for i, l in ipairs(b.ls) do txt(gg, b.x, b.y + b.dy + (i - 1) * ST_LH, l, 'small') end
@@ -475,7 +476,7 @@ local OPT = {
   { 'Mouth', 'mouth', { 'Level', 'Curved', 'Smirk' } },
   { 'Beard', 'beard', { 'None', 'Mustache', 'Goatee', 'Short beard', 'Mutton chops', 'Full beard' } },
   { 'Coat', 'coat', { 'Uniform', 'Doctor coat', 'Tank top', 'Leather', 'Flight suit', 'Work vest' } },
-  { 'Extra', 'prop', { 'None', 'Shades', 'Grey beard', 'Pipe', 'Bandolier', 'Eyepatch' } },
+  { 'Extra', 'prop', { 'None', 'Shades', 'Bandana', 'Pipe', 'Bandolier', 'Eyepatch' } },
 }
 local CARD = { 12, 58, 456, 192 }
 local ROW0, ROWH, CELL_W, CELL_H, ARW = 258, 50, 222, 44, 40

@@ -32,6 +32,11 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   Josh saw it again in Chess 0.4.0 (Dec 22, 2026), which asked once per tap and wrote storage inside it. Chess 0.5.0
   repeats the request from a timer until one was asked for after a finished frame (`refresh` in `apps/gridchess/app/src/main.lua`),
   writes storage from a timer, and lets the computer think only after the move was drawn. Not yet confirmed on the device.
+  Josh saw it in Rim Runner 0.18.1 (Dec 24, 2026), where the next tap then pressed a button on the screen he had not seen.
+  That version asked once per event, also for finger down and moves, and saved the game inside `on_input`. Rim Runner 0.18.2
+  uses the Chess pattern plus a guard (`refresh`, `too_early` in `apps/rimrunner/app/src/main.lua`): a tap is ignored while a
+  frame is still owed, and for 400 ms after a new screen was drawn. `tests/refreshtest.py` imitates a reader that loses
+  redraw requests while busy and counts taps on unseen screens (0). Not yet confirmed on the device. **Use this version in new apps.**
 * Input events:
   * pointer: `{type = 'pointer', phase = 'down' | 'move' | 'up' | 'hold', x, y, gesture}`; the
     gesture (`tap`, `double_tap`, `long`, `swipe_*`) comes on the `up` event. Act on `up`.
@@ -112,6 +117,9 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   known to open are under 45 KB). 0.18.1 cuts the art into 41 files of 30 KB, passes `max_bytes`, falls back from
   seeking to scanning to `read_text`, and prints the reason on the title screen when all fail. **0.18.1 shows the art on the device (Dec 24, 2026)**, so
   keep data files small (30 KB works) and pass `max_bytes`.
+* **Portraits in the same files** (Rim Runner 0.19.0, Dec 24, 2026, PC only so far): run length text in 246 byte records, three tones,
+  1,308 records for 6 sizes and 6 faces. Reading bytes 64 at a time (`s:byte(i, i + 63)`) and looking runs up in tables took a
+  140 px portrait from 144,000 to 82,000 steps. To mirror a picture, reverse the row strings (`s:reverse()`): it costs nothing.
 * When a feature has a silent fallback, show why it was used somewhere on screen, or a photo cannot tell.
 * Do not keep big text in memory: Rim Runner now reads only the episode text it needs (about 80 KB saved).
 

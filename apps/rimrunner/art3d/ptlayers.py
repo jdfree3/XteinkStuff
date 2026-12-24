@@ -1,0 +1,63 @@
+"""Cuts the 3D busts into the layers the game stacks. Hair, eyes, mouths, beards and extras are rendered on
+each of the six faces, coats once. Usage: python3 ptlayers.py [face ...]   (writes out/pt_<face>.pkl, coats in out/pt_0.pkl)
+A layer is an array of 0 nothing, 1 black, 2 grey, 3 white. sh_* is the shadow a part throws on the face."""
+import sys,pickle,time,cv2,numpy as np,people as P
+from lib import *
+SIZES=(140,88,76,72,54,42)
+def show(on):
+    for n,l in PARTS.items():
+        for o in l: o.hide_render=n not in on
+PARTS={}
+def part(name,fn):
+    g=G('g'); fn(g); PARTS[name]=g.o; return g.o
+def ink(size):
+    d=P.view('pl',size,save=False,**({} if size>=100 else dict(box=P.TIGHT))); i,m,g,hid,z=P.ink_face(d,grey=True,raw=True)
+    v=np.where(g,np.where(m,np.where(i==0,1,np.where(i==2,2,3)),1),0).astype(np.uint8); return v,m,hid
+def cover(hid,objs,ss=3):
+    import ink as INK
+    return INK.down(np.isin(hid,[o.pass_index for o in objs]).astype(float),ss)
+D3=np.ones((3,3),np.uint8)
+def cut(base,comp,objs,rim=1):
+    """what a part adds over the bare head: its own pixels with the outline round it, and its shadow"""
+    v0,m0,_=base; v,m,hid=comp; c=cover(hid,objs); own=c>.45; near=cv2.dilate((c>.02).astype(np.uint8),D3)>0
+    lay=np.where(own|(near&(v!=v0)&(v>0)),v,0).astype(np.uint8); ring=(v>0)&~m&near
+    if rim==3: lay[ring&(v0==0)]=3
+    r=lambda q:np.where(q==1,0,np.where(q==2,1,2)); sh=np.where((lay==0)&m0&(r(v)<r(v0)),v,0).astype(np.uint8)
+    k,lab,st,_=cv2.connectedComponentsWithStats((sh>0).astype(np.uint8),connectivity=8); sh[st[lab,4]<6]=0
+    return lay,sh
+def face(k):
+    P.reset(); P.mats(); PARTS.clear(); P.bust.__globals__['HG']=P.HG or P.Grid(-1.35,1.35,-1.5,1.35,-2.05,2.15,.026); g=P.HG=P.bust.__globals__['HG']
+    P.BG=P.BG or P.Grid(-2.05,2.05,-.75,1.4,-3.75,-.80,.029); hd=P.lips(g,P.head(g,k),k); f=hd
+    for s in(-1,1): f=P.smin(f,P.ear(g,k,s),.03)
+    part('head',lambda G_:P.mesh(G_,g,f,'skin','head'))
+    for v in(1,2,3): part('eyes_%d'%v,lambda G_:P.eyes(G_,g,k,v)); part('mouth_%d'%v,lambda G_:P.mouth(G_,g,hd,k,v))
+    for v in range(2,7): part('hair_%d'%v,lambda G_:P.hair(G_,g,k,v)); part('beard_%d'%v,lambda G_:P.beard(G_,g,hd,k,v))
+    for v in(2,3,4,6): part('prop_%d'%v,lambda G_:P.extra(G_,g,P.BG,hd,k,v))
+    out={}
+    for s in SIZES:
+        show({'head'}); b=ink(s); out[s]={'face_%d'%k:b[0]}
+        for n in PARTS:
+            if n=='head': continue
+            show({'head',n}); a,sh=cut(b,ink(s),PARTS[n],3 if n[:5]=='beard' else 1); out[s][n]=a
+            if n[:4] in('hair','bear','prop') and sh.any(): out[s]['sh_'+n]=sh
+    pickle.dump(out,open('out/pt_%d.pkl'%k,'wb'))
+def coats():
+    P.reset(); P.mats(); PARTS.clear(); g=P.HG=P.Grid(-1.35,1.35,-1.5,1.35,-2.05,2.15,.026); P.BG=P.Grid(-2.05,2.05,-.75,1.4,-3.75,-.80,.029)
+    hd=P.head(g,1); part('head',lambda G_:P.mesh(G_,g,hd,'skin','head'))
+    for o in PARTS['head']: o.visible_camera=False
+    for v in range(1,7): part('coat_%d'%v,lambda G_:P.coat(G_,P.BG,v))
+    part('prop_5',lambda G_:P.extra(G_,g,P.BG,hd,1,5))
+    for n,l in PARTS.items():
+        if n!='head':
+            for o in l: o.location.z+=P.LIFT
+    out={}
+    for s in SIZES:
+        out[s]={}
+        for v in range(1,7):
+            show({'head','coat_%d'%v}); b=ink(s); out[s]['coat_%d'%v]=b[0]
+            if v==2: b2=b
+        show({'head','coat_2','prop_5'}); out[s]['prop_5'],_=cut(b2,ink(s),PARTS['prop_5'])
+    pickle.dump(out,open('out/pt_0.pkl','wb'))
+if __name__=='__main__':
+    for k in [int(a) for a in sys.argv[1:]] or range(7):
+        t=time.time(); face(k) if k else coats(); print('part',k,round(time.time()-t),'s',flush=True)
