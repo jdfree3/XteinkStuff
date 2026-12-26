@@ -9,13 +9,15 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 
 * Screen **480 x 800** portrait, e-ink. Primitives are black on white; there is no grey ink for
   lines, fills or text.
-* Touch screen plus side buttons. Lua heap about 1 MB.
+* Touch screen plus side buttons. **Lua memory is at least 3 MB**, not the 1 MB these notes used to say: Given Lab 0.6.0 had
+  1.1 MB in use and took 2 MB more in 4 KB strings without trouble (Dec 26, 2026). The test stopped there.
 * The sleep screen (Settings) accepts a **480 x 800 PNG**.
 
 ## The app model
 
-* One Lua file runs: `index.lua` (made by `build_app.py` from `src/`). There is no `require` for
-  package files, so the bundler adds its own.
+* One Lua file runs: `index.lua` (made by `build_app.py` from `src/`). The host's own `require('name')` does find a second
+  file of code, `name.lua`, put beside `index.lua` in the build folder (Given Lab 0.6.0, Dec 26, 2026). The bundler still adds
+  its own for `src/`. 512 KB of code in all, 32 files. `load`, `dofile`, `string.dump` into `load`, `print`, `io`, `os` and `debug` are missing.
 * Entry points (globals): `on_load(ctx)`, `on_draw(ctx, gg)`, `on_input(ctx, ev)` returning true
   when handled, `on_leave()`, and for lock screens `on_tick()`.
 * `ctx` is also a global. **Every `ctx.*` function is a method: call it with a colon**
@@ -52,7 +54,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   compiles every build with real Lua 5.5 (lupa) to catch it.
 * **Integers are probably 32 bit.** Keep integer arithmetic under 2^31 (hashes modulo 2^24, seeds
   under 16777216). `string.format('%08x', ...)` of a value near 2^32 failed on the device.
-* `collectgarbage` is missing (use `ctx.gc`). `"•"` and other symbols are several UTF-8 bytes.
+* `collectgarbage` is missing. `ctx.gc` has `collect()` and `count()`; `ctx.gc.count(ctx.gc)` gave the bytes in use (1126594). `"•"` and other symbols are several UTF-8 bytes.
 
 ## Drawing
 
@@ -130,6 +132,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   fine. Quota 128 MB and 512 files. gamekit: `kit.read`, `kit.write`, `kit.kv` for `k=v` lines.
 * The sandbox is the SD card folder `XTApps/<app_id>/files/`. Installing a new version over the app
   keeps it; **uninstalling deletes it**. Files copied there over USB are readable by the app.
+* **128 data files at most in one package** (the packer refuses more, from the firmware). Make them larger, and `seek`.
 * **Package data section:** files in `app/data/*.txt|tsv|csv` are packed separately from code and
   read with `ctx.package` / `ctx.data` (`open_text`, `read_text`, `size`, `exists`). A file where
   nearly every line has the same length is packed as fixed length records (seek to record N at
