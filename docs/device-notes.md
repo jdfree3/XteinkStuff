@@ -149,7 +149,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   moves its long story strings (about 62 KB) into `data/eptext.txt`, cut into lines of at most
   400 bytes, and the game reads them back once with `ctx.package:open_text` (0.17.1: code
   452,563 bytes). Not yet confirmed on the device.
-* The installer refused a 34 MB package.
+* The installer refused a 34 MB package. One of 9.9 MB (Given Lab 0.6.1, 92 data files, 459 KB of code) installs and runs (Dec 26, 2026).
 
 ## Network
 
