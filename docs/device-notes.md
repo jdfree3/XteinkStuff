@@ -137,7 +137,9 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   read with `ctx.package` / `ctx.data` (`open_text`, `read_text`, `size`, `exists`). A file where
   nearly every line has the same length is packed as fixed length records (seek to record N at
   N * stride); other lines of a different length are dropped from such a file, so keep record
-  files strictly uniform. Use this for big text banks instead of Lua strings.
+  files strictly uniform. Use this for big text banks instead of Lua strings. **This closed an app on the device (Dec 26, 2026,
+  Given Lab 0.6.1):** a heading line over 48 lines of equal length was dropped, and the PC tests read the unpacked file. Give a
+  heading a file of its own, let the tests read files as the packer leaves them, and look for `dropped` in what the packer prints.
 * `ctx.zlib:decompress(s)`, `ctx.base64`, `ctx.hex`, `ctx.json:decode/encode`, `ctx.hash`,
   `ctx.url`, `ctx.random:uuid()` exist. `ctx.json` handling of arrays inside objects is not
   trusted; the Gazette parses its JSON with its own small decoder.
@@ -150,6 +152,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   400 bytes, and the game reads them back once with `ctx.package:open_text` (0.17.1: code
   452,563 bytes). Not yet confirmed on the device.
 * The installer refused a 34 MB package. One of 9.9 MB (Given Lab 0.6.1, 92 data files, 459 KB of code) installs and runs (Dec 26, 2026).
+* **An error inside a `ctx:after` callback closes the app** ("App error, closed", with file, line and message; Dec 26, 2026). Wrap every callback in `pcall` and draw the message instead.
 
 ## Network
 

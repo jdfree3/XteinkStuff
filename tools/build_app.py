@@ -120,6 +120,9 @@ def main():
     print((r.stdout + r.stderr).strip())
     if r.returncode != 0 or not os.path.exists(out):
         raise SystemExit('xtpack failed')
+    lost = [l.strip() for l in r.stdout.splitlines() if ': dropped ' in l]
+    if lost:                                             # docs/device-notes.md, Package data section
+        print('WARNING: lines of data were left out of the package:\n  ' + '\n  '.join(lost))
     print('built %s, version %s' % (out, mf.get('version')))
 
 
