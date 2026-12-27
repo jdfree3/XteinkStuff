@@ -9,12 +9,12 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 
 * Screen **480 x 800** portrait, e-ink. Primitives are black on white; there is no grey ink for
   lines, fills or text.
-* Touch screen plus side buttons. **Lua memory stops near 4 MB**, not at the 1 MB these notes used to say: Given Lab 0.6.0 held
-  3.1 MB without trouble, and 0.6.4 was refused at 3,996 KB, "not enough memory" (Dec 26, 2026). Most of that was garbage: Lua
-  lets it grow to twice what is wanted, and `table.concat`, `string.rep`, `gsub` and `string.pack` ask for their buffer without
-  clearing up first, so they fail while half the heap is waste. Call `ctx.gc:collect()` from a timer once a page is out, when
-  `ctx.gc:count()` is 500 KB over what the last collection left, and collect and try once more when a picture fails
-  (`H.tidy` in `engine/host.lua` of TheGivenName).
+* Touch screen plus side buttons. **Lua memory stops near 5.2 MB** (5,194 KB, found by filling it, Given Lab 0.6.5, Dec 26,
+  2026), not at the 1 MB these notes used to say. A picture was refused in a fight with 3,996 KB in use after the page was out,
+  "not enough memory". Most of that was garbage: Lua lets it grow to twice what is wanted, and `table.concat`, `string.rep`,
+  `gsub` and `string.pack` ask for their buffer without clearing up first, so they fail while half the heap is waste. Call
+  `ctx.gc:collect()` from a timer once a page is out, when `ctx.gc:count()` is 500 KB over what the last collection left (it
+  took 131 ms at most), and collect and try once more when a picture fails (`H.tidy` in `engine/host.lua` of TheGivenName).
 * The sleep screen (Settings) accepts a **480 x 800 PNG**.
 
 ## The app model
@@ -156,6 +156,11 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   400 bytes, and the game reads them back once with `ctx.package:open_text` (0.17.1: code
   452,563 bytes). Not yet confirmed on the device.
 * The installer refused a 34 MB package. One of 9.9 MB (Given Lab 0.6.1, 92 data files, 459 KB of code) installs and runs (Dec 26, 2026). So does one of 10.3 MB (0.6.4).
+* **Opening a data file is what costs, not reading it** (Given Lab 0.6.5, Dec 26, 2026): `open_text` and `close` on 118 KB took
+  77 ms, and with 98 lines read 81. A 24 KB file took 25 ms. So about 12 ms, and 0.55 ms for every KB in the file.
+  `ctx.package:read(name)` gives all of a file as one string in the same time (115 KB in 72 ms); an offset or a length is
+  ignored, and `read_text` gave nothing for a file of that size. Keep the last few files whole in memory, put what is wanted together into one file,
+  and fetch the next page's file from a timer while this page is read. A reader knows `close read_line seek tell`.
 * **Reading times** (Given Lab 0.6.4, Dec 26, 2026): 24 KB of a data file in lines of 245 letters, unpacked and drawn, about 200 ms. 179 KB more code by `require`, 661 ms and 650 KB of memory. `ctx.storage` 11 KB: 69 ms to write, 24 ms to read.
 * **An error inside a `ctx:after` callback closes the app** ("App error, closed", with file, line and message; Dec 26, 2026). Wrap every callback in `pcall` and draw the message instead.
 
