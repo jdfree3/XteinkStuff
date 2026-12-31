@@ -82,7 +82,7 @@ function run_one(seed, saveload)
   local hk = BOT_HERO or D.HERO_ORDER[seed % 5 + 1]
   local others = {}
   for _, ink in ipairs(D.INKS) do if ink ~= D.HEROES[hk].ink then others[#others + 1] = ink end end
-  local X = Run.new(seed, hk, others[(seed // 5) % 4 + 1])
+  local X = Run.new(seed, hk, BOT_SECOND or others[(seed // 5) % 4 + 1], BOT_OPTS)
   local recs = {}
   local steps = 0
   while X.phase ~= 'dead' and X.phase ~= 'won' and steps < 1500 do
@@ -121,6 +121,7 @@ function run_one(seed, saveload)
         local bi, br = nil, 0
         for i, k in ipairs(rw.cards) do if RANK[D.CARDS[k].rar] > br then bi, br = i, RANK[D.CARDS[k].rar] end end
         if BOT_PICK == 'first' then bi = 1 end
+        if BOT_PICK == 'random' then bi = (seed * 7 + steps * 13) % #rw.cards + 1 end
         if bi then Run.take_card(X, bi) end
       end
       Run.finish_reward(X)

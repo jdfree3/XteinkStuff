@@ -1,9 +1,9 @@
 {
   "app_id": "marginalia",
   "display_name": "Marginalia",
-  "version": "0.5.0",
+  "version": "0.9.0",
   "author": "Josh",
-  "description": "A roguelike deckbuilder set in the margins of an unfinished book. Combat and boss practice fights.",
+  "description": "A roguelike deckbuilder set in the margins of an unfinished book. Five heroes, 180 cards, three Volumes.",
   "entry": "index.lua",
   "api": "2.26",
   "permissions": []

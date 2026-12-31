@@ -12,7 +12,7 @@ def shot(h,n):
     if e!='nil' or f or c>1000: bad.append((n,c,e,f))
     global N; N+=1
 def new(hero='thistle',ink='lamp',seed=7):
-    h=Harness(B); h.draw(); h.L.execute("""A=__TEST.api; S=A.S; D=A.D; Run=A.Run; D.AMBUSH=0; S.pick_hero,S.pick_ink='%s','%s'; S.screen='run'; A.RU.new_run('%s','%s',%d)
+    h=Harness(B); h.draw(); h.L.execute("""A=__TEST.api; S=A.S; D=A.D; Run=A.Run; D.AMBUSH=0; S.pick_hero,S.pick_ink='%s','%s'; S.screen='run'; A.RU.new_run('%s','%s',%d); S.run.phase='map'
     function deck(...) local X=S.run; X.deck={} for i,k in ipairs({...}) do local up=k:sub(-1)=='+'; if up then k=k:sub(1,-2) end X.deck[i]={key=k,up=up} end end
     function go(t,floor) local X=S.run; if floor then for _,id in ipairs(X.map.order) do if X.map.nodes[id].f==floor then X.at=id end end X.floor=floor end
       local ids={} for id in pairs(Run.reachable(X)) do ids[#ids+1]=id end table.sort(ids,function(a,b) return tostring(a)<tostring(b) end)

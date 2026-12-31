@@ -6,12 +6,14 @@ from harness import Harness
 def run(build):
     R = {}; h = Harness(build); E = h.L.execute
     def settle():
-        for _ in range(8): h.draw(); h.run_timers(1)
+        for _ in range(3): h.draw(); h.run_timers(1)
+        for _ in range(12): h.run_timers(1)
     def c(n, act): R[n] = h.cost(act); settle()
     c('open the menu, first time', None)
     c('Begin a Run', lambda: h.tap(240, 445))
     c('pick a hero, first time', lambda: h.tap(150, 100)); c('pick a hero again', lambda: h.tap(50, 100))
     E("""A=__TEST.api; S=A.S; D=A.D; Run=A.Run; D.AMBUSH=0; S.pick_hero,S.pick_ink='thistle','lamp'; S.screen='run'; A.RU.new_run('thistle','lamp',7)""")
+    if h.L.eval('S.run.phase') == 'chapter': c('open a chapter heading', None); E("S.run.phase='map'")
     c('open the map', None)
     xy = h.L.eval("""(function() local X=S.run; for id in pairs(Run.reachable(X)) do local x,y=A.RU.node_screen(id); return math.floor(x)..','..math.floor(y) end end)()""")
     x, y = map(int, xy.split(',')); c('mark a page on the map', lambda: h.tap(x, y))
@@ -27,6 +29,14 @@ def run(build):
     i = h.L.eval("(function() for i,c in ipairs(S.run.fight.hand) do if c.key=='hart' then return i end end end)()"); cx, cy = 4 + (i - 1) % 4 * 120 + 50, 510 + (i - 1) // 4 * 148 + 60
     h.tap(cx, cy); settle(); c('place an ally', lambda: h.tap(240, 290))
     c('End Turn', lambda: h.tap(400, 432)); c('next step', lambda: h.tap(400, 432)); c('next step again', lambda: h.tap(400, 432))
+    if h.L.eval('A.LB') is None: return R
+    E("S.run=nil; S.fight=nil; S.view=nil; S.screen='library'; S.lib=nil; M=A.M; local t=M.get(); for k in pairs(D.CARDS) do t.cards[k]=true end for k in pairs(D.FOES) do t.foes[k]=true end for k in pairs(D.RELICS) do t.relics[k]=true end for k in pairs(M.CHD) do t.ch[k]=true end")
+    c('open the Library', None); c('open its cards', lambda: h.tap(240, 340)); c('next page of cards', lambda: h.tap(395, 757)); c('back a page', lambda: h.tap(80, 757))
+    E("S.lib={page='foes',n=1}"); c('open the Bestiary', None); c('read a foe', lambda: h.tap(60, 130)); c('close the foe', lambda: h.tap(240, 757))
+    E("S.lib={page='heroes',n=1}"); c('open a hero page', None); E("S.lib={page='relics',n=1}"); c('open the relics', None)
+    E("S.screen='challenges'"); c('open the challenges', None); c('switch one on', lambda: h.tap(240, 120)); c('switch another on', lambda: h.tap(240, 180))
+    E("S.screen='run'; A.RU.new_run('thistle','lamp',7); S.run.phase='event'; S.run.event={key='court',stage='choose'}"); c('open a Marginal Note', None); c('take a choice', lambda: h.tap(240, 380))
+    E("S.run.phase='won'; S.endpage='score'"); c('open the results', None)
     return R
 a = run(os.path.join(H_, '..', 'build')); b = run(sys.argv[1]) if len(sys.argv) > 1 else {}
 for k in a: print('%-28s %8d%s' % (k, a[k], '   before %8d' % b[k] if b else ''))

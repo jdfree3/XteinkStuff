@@ -32,11 +32,13 @@ def ev(s): return h.L.eval(s)
 
 
 lua('X = nil; function RX() return __TEST.api.S.run end')
+lua('__TEST.api.M.open_all()')                    # nothing new opens here (tests/meta.py covers that)
 lua('__TEST.api.D.AMBUSH = 0')                    # events stay events here; ambushes are tested below
 shot('title')
 h.tap(256, 445); shot('heroes')                    # Begin a Run: choose a hero
 h.tap(240, 668); shot('inks')                      # Choose a second ink
 h.tap(240, 150); shot('ink_chosen'); h.tap(240, 668)   # the first ink, then Begin the run
+shot('chapter1'); h.tap(240, 757)                    # the chapter heading
 shot('map')
 assert ev('__TEST.api.S.screen') == 'run'
 
@@ -139,7 +141,7 @@ shot('cleared')
 if ev('RX().phase') != 'cleared': bad.append('not cleared')
 if ev('store.run') is None: bad.append('no save between Volumes')
 # milestone 3: Volume II and III, the Blot and its second phase, the win
-h.tap(240, 668); shot('vol2_map')                   # Turn to Volume II
+h.tap(240, 668); shot('chapter2'); h.tap(240, 757); shot('vol2_map')                   # Turn to Volume II
 if ev('RX().volume') != 2: bad.append('not Volume II')
 go_type('S'); shot('vol2_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
 go_type('E'); shot('vol2_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
@@ -151,7 +153,7 @@ for boss in ('bestiarist', 'leviathan', 'wyvern_twins'):
         lua('local X = RX(); X.fight = nil; X.phase = "map"; __TEST.api.S.fight = nil')
 win(); h.draw(); h.tap(400, 200); h.draw(); h.tap(95, 757); h.draw()
 shot('cleared2')
-h.tap(240, 668); shot('vol3_map')
+h.tap(240, 668); shot('chapter3'); h.tap(240, 757); shot('vol3_map')
 if ev('RX().volume') != 3: bad.append('not Volume III')
 go_type('S'); shot('vol3_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
 go_type('E'); shot('vol3_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
@@ -164,7 +166,9 @@ win(); h.draw(); shot('won')
 if ev('RX().phase') != 'won': bad.append('not won')
 if ev('store.run') is not None: bad.append('save not removed at the end')
 # a death
-h.tap(240, 668); shot('new_run_map')
+h.tap(240, 757); shot('results'); h.tap(240, 690); shot('heroes_again')
+if ev('__TEST.api.S.screen') != 'heroes': bad.append('no new run after the results')
+h.tap(240, 668); h.draw(); h.tap(240, 150); h.draw(); h.tap(240, 668); h.draw(); h.tap(240, 757); shot('new_run_map')
 go_type('S'); lua('local F = RX().fight; F.hero.hp = 0; F.over = "lose"'); shot('dead')
 print('FAILED: ' + ', '.join(bad) if bad else 'all ok')
 sys.exit(1 if bad else 0)

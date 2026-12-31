@@ -16,11 +16,15 @@ import glyphs as Y, heroes as H, rune as Q
 from foes2 import F, TALL, B96
 from allies2 import A2
 from spells import S2
+from spells3 import S3
+from allies3 import A3
+from notes_ink import NOTES, SEALS, LIB
 
 FIRST = 'badger great_stag raven rat_clerk reliquary_guard ash_wyrm cathedral lectern bonfire long_night inkpot regret'.split()
-CARDS = FIRST + list(Y.CARD) + A2 + S2
-ALLIES = A2 + 'badger great_stag raven rat_clerk reliquary_guard ash_wyrm hedgehog wasp squire red_imp copyist hart old_oak kit drake'.split()
-FOES = sorted(set(list(Y.FOE) + list(F)))
+CARDS = FIRST + list(Y.CARD) + A2 + S2 + A3 + S3
+ALLIES = A2 + A3 + 'badger great_stag raven rat_clerk reliquary_guard ash_wyrm hedgehog wasp squire red_imp copyist hart old_oak kit drake'.split()
+FOES = sorted(set(list(Y.FOE) + list(F) + ['editor']))
+TALL = set(TALL) | {'editor'}
 
 def base(name):
     """a piece of line work of the first versions (art/gen/spritedata.lua), gone over with the pen here"""
@@ -58,6 +62,29 @@ def cover():
     a[367:374, 124:392] = 255; a[642:667, 104:408] = 255                                               # room for the words
     return drips(a, ((372, 480, 11, 1.6), (133, 608, 17, 1.7), (352, 672, 24, 1.8), (361, 672, 11, 1.4)))
 
+def sealed(k):
+    """a hero not yet open: the outline of the picture, filled with angled hatching"""
+    a = wet('F_' + k, 196, 274, 83, .72, cy=133, runs=0); Z = 4
+    b = cv2.resize(255 - a, None, fx=Z, fy=Z, interpolation=cv2.INTER_CUBIC); b = (b > 127).astype(np.uint8) * 255
+    b = cv2.morphologyEx(b, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (57, 57)))
+    P = cv2.copyMakeBorder(b, 40, 40, 40, 40, cv2.BORDER_CONSTANT); c, _ = cv2.findContours(P, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    c = [q for q in c if cv2.contourArea(q) > 40000]
+    M = np.zeros_like(P); cv2.drawContours(M, c, -1, 255, -1); H = np.zeros_like(P); h, w = P.shape
+    for x in range(-h, w, 9 * Z): cv2.line(H, (x, h), (x + int(h * .8), 0), 255, int(1.5 * Z), cv2.LINE_AA)
+    H = np.minimum(H, M); cv2.drawContours(H, c, -1, 255, 3 * Z, cv2.LINE_AA); H = H[40:-40, 40:-40]
+    return np.where(cv2.resize(H, (196, 274), interpolation=cv2.INTER_AREA) > 120, 0, 255).astype(np.uint8)
+def sealed_head():
+    a = np.full((72, 72), 255, np.uint8); P = np.zeros((72 * S, 72 * S), np.uint8); M = P.copy()
+    cv2.ellipse(M, (36 * S, 26 * S), (17 * S, 20 * S), 0, 0, 360, 255, -1); cv2.ellipse(M, (36 * S, 72 * S), (30 * S, 25 * S), 0, 180, 360, 255, -1); H = P.copy()
+    for x in range(-72 * S, 72 * S, 8 * S): cv2.line(H, (x, 72 * S), (x + 58 * S, 0), 255, int(1.5 * S))
+    H = np.minimum(H, M); c, _ = cv2.findContours(M, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); cv2.drawContours(H, c, -1, 255, 3 * S)
+    return np.where(cv2.resize(H, (72, 72), interpolation=cv2.INTER_AREA) > 120, 0, 255).astype(np.uint8)
+def seal(k):
+    """a wax seal: a black disc with the challenge's mark cut into it"""
+    a = wet('seal_w', 64, 64, 31, 1.0, runs=0, seed=k); g = wet('seal_m_' + k, 64, 64, 27, 1.05, runs=0); y, x = np.mgrid[0:64, 0:64]
+    a[(x - 31.5) ** 2 + (y - 31.5) ** 2 < 29 ** 2] = 0; r = np.hypot(x - 31.5, y - 31.5); a[(r > 25.2) & (r < 26.6)] = 255
+    a[(g < 128) & (r < 23)] = 255; return a
+
 def jobs():
     J = {}
     for k in CARDS:
@@ -74,6 +101,11 @@ def jobs():
     for k in Y.INK:
         for z in (18, 24, 26, 36, 48, 96): J['icon%d_%s' % (z, k)] = lambda k=k, z=z: wet('i_' + k, z, z, z * .43, 1.05, runs=0)
     for k in ('candle_lit', 'candle_out'): J['scene_' + k] = lambda k=k: wet('s_' + k, 150, 180, 60, .85, cy=96, runs=2)
+    for k in NOTES: J['ev_' + k] = lambda k=k: wet('ev_' + k, 250, 138, 52, .90, cy=69)
+    for k in SEALS: J['seal_' + k] = lambda k=k: seal(k)
+    for k in LIB: J['lib_' + k] = lambda k=k: wet('lib_' + k, 56, 56, 25, 1.0, runs=0)
+    for k in ('cinnabar', 'gloss', 'scraper'): J['sealed_' + k] = lambda k=k: sealed(k)
+    J['sealed_head72'] = sealed_head
     J['fallen_foe'] = lambda: wet('fallen_foe', 84, 84, 36, .92, runs=0)
     J['ally_fallen'] = lambda: wet('ally_fallen', 62, 58, 24, 1, runs=0)
     J['page_art'] = lambda: wet('pg_art', 226, 304, 91, .80, cy=168, runs=2)

@@ -12,17 +12,17 @@ D.HEROES = {
   escargot = { key = 'escargot', name = 'Sir Escargot', title = 'The Snail Knight', ink = 'gilt', hp = 80,
     power = { name = 'Shell Up', cost = 1, target = 'none', text = 'Gain 5 Ward.' },
     trait = { name = 'Slow and Steady', text = 'At the start of your turn, keep half of your Ward.' } },
-  thistle = { key = 'thistle', name = 'Thistle', title = 'The Hare Militant', ink = 'verd', hp = 74,
+  thistle = { key = 'thistle', name = 'Thistle', title = 'The Hare Militant', ink = 'verd', hp = 72,
     power = { name = 'Warren Call', cost = 1, target = 'empty', text = 'Summon a 1/1 Kit in an empty lane.' },
     trait = { name = "Thistle's Muster", text = 'Your Kits are Swift: they strike the turn they arrive.' } },
   cinnabar = { key = 'cinnabar', name = 'Mother Cinnabar', title = 'The Rubricator', ink = 'verm', hp = 78,
     power = { name = 'Red Letter', cost = 1, target = 'foe', text = 'Deal 5 to a foe. Lose 1 health.' },
     trait = { name = 'Burning Hand', text = 'Fervor works at 60 percent health instead of half. Each foe blotted out heals you 3.' } },
   gloss = { key = 'gloss', name = 'Brother Gloss', title = 'The Annotator', ink = 'gall', hp = 74,
-    power = { name = 'Annotate', cost = 0, target = 'none', text = 'Proofread 2, then draw 1.' },
+    power = { name = 'Annotate', cost = 0, target = 'none', text = 'Proofread 2, then draw 1. Gain 4 Ward.' },
     trait = { name = 'Marginal Notes', text = 'Cards you Retain cost 1 less on your next turn.' } },
-  scraper = { key = 'scraper', name = 'The Scraper', title = 'A Palimpsest Ghost', ink = 'lamp', hp = 76,
-    power = { name = 'Scrape', cost = 1, target = 'foe', text = 'Apply 3 Blot to a foe.' },
+  scraper = { key = 'scraper', name = 'The Scraper', title = 'A Palimpsest Ghost', ink = 'lamp', hp = 84,
+    power = { name = 'Scrape', cost = 1, target = 'foe', text = 'Apply 4 Blot to a foe. It is Faded 1.' },
     trait = { name = 'Spreading Stain', text = 'When a foe with Blot falls, its Blot moves to the nearest foe.' } },
 }
 D.HERO_ORDER = { 'escargot', 'thistle', 'cinnabar', 'gloss', 'scraper' }
@@ -50,8 +50,8 @@ D.CARDS = {
   parry = { name = 'Parry', ink = 'neu', type = 'spell', cost = 1, rar = 's', target = 'none', pic = 'parry', n = 5,
     text = '*Ward* 5.', key = { { i = 'ward', t = 'Ward 5' } }, fx = 'ward',
     up = { n = 8, text = '*Ward* 8.', key = { { i = 'ward', t = 'Ward 8' } } } },
-  candle = { name = 'Candle', ink = 'neu', type = 'spell', cost = 0, rar = 'c', target = 'none', pic = 'candle', erase = true, n = 3,
-    text = '*Proofread* 3. Draw 1. *Erase.*', key = { { t = 'Read 3' } }, fx = 'candle',
+  candle = { name = 'Candle', ink = 'neu', type = 'spell', cost = 0, rar = 'c', target = 'none', pic = 'candle', erase = true, n = 2,
+    text = '*Proofread* 2. Draw 1. *Erase.*', key = { { t = 'Read 2' } }, fx = 'candle',
     up = { n = 4, text = '*Proofread* 4. Draw 1. *Erase.*', key = { { t = 'Read 4' } } } },
   bookworm = { name = 'Bookworm', ink = 'neu', type = 'ally', cost = 2, rar = 'c', target = 'lane', pic = 'bookworm', atk = 2, hp = 3,
     kw = { lastword = 1 }, text = '*Last Word:* draw a card.', key = { { t = 'Last Word' } },
@@ -125,7 +125,7 @@ D.CARDS = {
   sapling = { name = 'Sapling', ink = 'verd', type = 'ally', cost = 0, rar = 'c', target = 'lane', pic = 'greening', atk = 3, hp = 3, token = true,
     kw = {}, text = 'A 3/3 ally grown from a Green Vial.', key = { { t = 'Sapling' } } },
 }
-for k, v in pairs(require('cards3')) do D.CARDS[k] = v end
+for _, m in ipairs({ (require('cards3')), (require('cards4')) }) do for k, v in pairs(m) do D.CARDS[k] = v end end
 for k, v in pairs(D.CARDS) do v.pic = v.pic or k end
 -- the card's rules as played: its Revised version when the card is revised
 local UPC = {}
@@ -179,11 +179,11 @@ D.FOES = {
   inkling = { name = 'Inkling', hp = 12,
     pattern = { { k = 'hex', stain = 1 }, { k = 'attack', dmg = 7 } } },
   -- elites
-  hedge_knight = { name = 'Hedge Knight', hp = 42, elite = true, first = 1,
-    pattern = { { k = 'attack', dmg = 9 }, { k = 'defend', n = 8 }, { k = 'attack', dmg = 14, pierce = true, lance = true } } },
+  hedge_knight = { name = 'Hedge Knight', hp = 46, elite = true, first = 1,
+    pattern = { { k = 'attack', dmg = 10 }, { k = 'defend', n = 8 }, { k = 'attack', dmg = 15, pierce = true, lance = true } } },
   snail_squire = { name = 'Snail Squire', hp = 18, guard = true, first = 1,
     pattern = { { k = 'defend', n = 6 }, { k = 'attack', dmg = 5 } } },
-  green_man = { name = 'The Green Man', hp = 46, elite = true, first = 1,
+  green_man = { name = 'The Green Man', hp = 50, elite = true, first = 1,
     pattern = { { k = 'summon', foe = 'creeping_vine', hp = 9 }, { k = 'attack', dmg = 8, volley = true }, { k = 'attack', dmg = 12 } } },
   -- bosses
   gryphon = { name = 'Gryphon of the Gutter', short = 'Gryphon', hp = 110, boss = true, first = 1, gild_half = 2,
@@ -207,12 +207,12 @@ D.FOES = {
     pattern = { { k = 'attack', dmg = 4, hits = 3 }, { k = 'defend', n = 6 }, { k = 'attack', dmg = 4, hits = 3 } } },
   cloister_shade = { name = 'Cloister Shade', hp = 22,
     pattern = { { k = 'hex', stain = 2, into = 'draw' }, { k = 'attack', dmg = 8 }, { k = 'attack', dmg = 8 } } },
-  mad_abbot = { name = 'The Mad Abbot', short = 'Mad Abbot', hp = 74, elite = true, first = 1,
+  mad_abbot = { name = 'The Mad Abbot', short = 'Mad Abbot', hp = 82, elite = true, first = 1,
     pattern = { { k = 'tax', n = 1, dmg = 8 }, { k = 'attack', dmg = 15 }, { k = 'attack', dmg = 7, hits = 2 }, { k = 'defend', n = 10 } } },
-  leucrota = { name = 'Leucrota', hp = 80, elite = true, first = 2,
+  leucrota = { name = 'Leucrota', hp = 88, elite = true, first = 2,
     pattern = { { k = 'mimic' }, { k = 'attack', dmg = 16 }, { k = 'defend', n = 12 } } },
-  bestiarist = { name = 'The Bestiarist', short = 'Bestiarist', hp = 130, boss = true, first = 1,
-    pattern = { { k = 'summon', foe = 'vol2', one = true }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 8, volley = true }, { k = 'defend', n = 16 } } },
+  bestiarist = { name = 'The Bestiarist', short = 'Bestiarist', hp = 140, boss = true, first = 1,
+    pattern = { { k = 'summon', foe = 'vol2', one = true }, { k = 'attack', dmg = 15 }, { k = 'attack', dmg = 9, volley = true }, { k = 'defend', n = 16 } } },
   leviathan = { name = 'Leviathan Initial', short = 'Leviathan', hp = 145, boss = true, span = 2, first = 2,
     pattern = { { k = 'attack', dmg = 14, volley = true, tidal = true }, { k = 'attack', dmg = 20 }, { k = 'defend', n = 18 }, { k = 'attack', dmg = 9, hits = 2 } } },
   wyvern_left = { name = 'Wyvern, left head', short = 'Left Head', hp = 72, boss = true, twin = true, first = 1,
@@ -222,28 +222,31 @@ D.FOES = {
 
   -- Volume III: The Blotted Chapters
   -- split: splits into two small Drips when hit for 8 or more; noblot: Blot does not stick
-  drip = { name = 'Drip', hp = 18, split = true,
+  drip = { name = 'Drip', hp = 20, split = true,
     pattern = { { k = 'attack', dmg = 7, blot = 1 }, { k = 'attack', dmg = 9 } } },
   drip_small = { name = 'Small Drip', hp = 8, art = 'drip',
     pattern = { { k = 'attack', dmg = 5, blot = 1 }, { k = 'attack', dmg = 6 } } },
-  strikethrough = { name = 'Strikethrough', hp = 34,
-    pattern = { { k = 'defend', n = 10, cancel = true }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 13 } } },
-  erratum = { name = 'Erratum', hp = 30,
-    pattern = { { k = 'errata', n = 1 }, { k = 'attack', dmg = 11 }, { k = 'attack', dmg = 11 } } },
+  strikethrough = { name = 'Strikethrough', hp = 36,
+    pattern = { { k = 'defend', n = 10, cancel = true }, { k = 'attack', dmg = 14 }, { k = 'attack', dmg = 14 } } },
+  erratum = { name = 'Erratum', hp = 32,
+    pattern = { { k = 'errata', n = 1 }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 13 } } },
   ink_hound = { name = 'Ink Hound', hp = 34,
     pattern = { { k = 'attack', dmg = 11, fullpierce = true }, { k = 'attack', dmg = 6, hits = 2 } } },
   the_unwritten = { name = 'The Unwritten', short = 'Unwritten', hp = 32,
     pattern = { { k = 'attack', dmg = 11, unward = true }, { k = 'attack', dmg = 13 } } },
   the_smear = { name = 'The Smear', short = 'Smear', hp = 48, noblot = true,
-    pattern = { { k = 'defend', n = 12 }, { k = 'attack', dmg = 10 } } },
-  corrector = { name = 'The Corrector', short = 'Corrector', hp = 88, elite = true, first = 1,
-    pattern = { { k = 'erase' }, { k = 'attack', dmg = 15 }, { k = 'defend', n = 12 } } },
-  index = { name = 'The Index', short = 'Index', hp = 76, elite = true, first = 1,
-    pattern = { { k = 'summon', foe = 'slain', one = true }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 8, volley = true } } },
-  blot = { name = 'The Blot', short = 'Blot', hp = 120, boss = true, phase2 = 'unwriter', first = 1,
-    pattern = { { k = 'summon', foe = 'drip_small' }, { k = 'attack', dmg = 11, volley = true }, { k = 'attack', dmg = 17 }, { k = 'defend', n = 15 } } },
-  unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 90, boss = true, rage = 1, first = 1,
-    pattern = { { k = 'errata', n = 1, dmg = 9 }, { k = 'attack', dmg = 14 }, { k = 'attack', dmg = 9, volley = true } } },
+    pattern = { { k = 'defend', n = 12 }, { k = 'attack', dmg = 14 } } },
+  corrector = { name = 'The Corrector', short = 'Corrector', hp = 112, elite = true, first = 1,
+    pattern = { { k = 'erase' }, { k = 'attack', dmg = 20 }, { k = 'attack', dmg = 9, hits = 2 }, { k = 'defend', n = 14 } } },
+  index = { name = 'The Index', short = 'Index', hp = 100, elite = true, first = 1,
+    pattern = { { k = 'summon', foe = 'slain', one = true }, { k = 'attack', dmg = 17 }, { k = 'attack', dmg = 11, volley = true } } },
+  blot = { name = 'The Blot', short = 'Blot', hp = 130, boss = true, phase2 = 'unwriter', first = 1,
+    pattern = { { k = 'summon', foe = 'drip_small' }, { k = 'attack', dmg = 14, volley = true }, { k = 'attack', dmg = 23 }, { k = 'defend', n = 15 } } },
+  unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 100, boss = true, rage = 1, first = 1,
+    pattern = { { k = 'errata', n = 1, dmg = 13 }, { k = 'attack', dmg = 20 }, { k = 'attack', dmg = 13, volley = true } } },
+  -- the third phase, only with the Second Author challenge
+  editor = { name = 'The Editor', short = 'Editor', hp = 140, boss = true, first = 1,
+    pattern = { { k = 'erase' }, { k = 'attack', dmg = 18, volley = true }, { k = 'attack', dmg = 28 }, { k = 'defend', n = 15, cancel = true } } },
 }
 
 -- each card knows its own key (the art for a card is found by its key first, then by its picture)
@@ -321,25 +324,15 @@ D.ROMAN = { 'I', 'II', 'III' }
 D.VOL2_COMMONS = { 'blemmye', 'basilisk_chick', 'bonnacon', 'sciapod', 'manticore_cub', 'cloister_shade' }
 
 ------------------------------------------------------------------ relics and Vials
-D.RELICS = {
-  pressed_flower = { name = 'Pressed Flower', rar = 'c', text = 'Heal 5 after each fight.' },
-  bookweight = { name = 'Bookweight', rar = 'c', text = 'Start each fight with 6 *Ward*.' },
-  silver_stylus = { name = 'Silver Stylus', rar = 'c', text = 'The first card you play each fight costs 0.' },
-  ribbon_bookmark = { name = 'Ribbon Bookmark', rar = 'u', text = 'Each turn, the card you have selected when you end your turn stays in your hand.' },
-  brass_clasp = { name = 'Brass Clasp', rar = 'u', text = 'Allies enter with +0/+2.' },
-  pumice_stone = { name = 'Pumice Stone', rar = 'u', text = 'Once each fight, *Erase* a card from your hand and draw 1: select the card, then tap Erase.' },
-  wax_seal = { name = 'Wax Seal', rar = 'r', text = 'The first time each fight you would drop below 1 health, stay at 1.' },
-  reading_lamp = { name = 'Reading Lamp', rar = 'u', text = 'Its light reaches into the margins: a Marginal Note is never an ambush.' },
-  -- boss relics
-  iron_gall_inkhorn = { name = 'Iron Gall Inkhorn', rar = 'b', text = '+1 ink each turn. Card rewards show 2 cards instead of 3.' },
-  black_candle = { name = 'Black Candle', rar = 'b', text = '+1 ink each turn. Candles can no longer heal.' },
-  cracked_lens = { name = 'Cracked Lens', rar = 'b', text = '+1 ink each turn. Foe intents show the action but not the number.' },
-  chained_tome = { name = 'Chained Tome', rar = 'b', text = 'Draw 6 cards each turn instead of 5. Start each fight with a Stain in hand.' },
-}
-D.RELIC_POOL = { 'pressed_flower', 'bookweight', 'silver_stylus', 'ribbon_bookmark', 'brass_clasp', 'pumice_stone', 'wax_seal', 'reading_lamp' }
+D.RELICS = require('relics')
+D.RELIC_POOL, D.BOSS_RELICS, D.INK_RELICS = {}, {}, {}
+for k, r in pairs(D.RELICS) do
+  if r.rar == 'b' then D.BOSS_RELICS[#D.BOSS_RELICS + 1] = k else D.RELIC_POOL[#D.RELIC_POOL + 1] = k end
+  if r.ink then D.INK_RELICS[#D.INK_RELICS + 1] = k end
+end
+table.sort(D.RELIC_POOL); table.sort(D.BOSS_RELICS); table.sort(D.INK_RELICS)
 -- the chance (percent) that a Marginal Note is an ambush: a skirmish instead of an event
 D.AMBUSH = 25
-D.BOSS_RELICS = { 'iron_gall_inkhorn', 'black_candle', 'cracked_lens', 'chained_tome' }
 D.RELIC_PRICE = { c = 150, u = 200, r = 300 }
 
 D.VIALS = {
@@ -390,7 +383,10 @@ D.EVENTS = {
     choices = { { 'Read the note', 'A page of lore. Heal 10.', 'margin_read' },
                 { 'Add a line', 'Remove a card from your deck. Lose 5 maximum health.', 'margin_add' } } },
 }
-D.EVENT_POOL = { 'monk', 'duel', 'misprint', 'spring', 'cage', 'margin' }
+for k, e in pairs((require('events'))) do D.EVENTS[k] = e end
+D.EVENT_POOL = {}
+for k, e in pairs(D.EVENTS) do D.EVENT_POOL[#D.EVENT_POOL + 1] = k; e.pic = 'ev_' .. k end
+table.sort(D.EVENT_POOL)
 D.LORE = 'Every book has two stories: the one in the middle of the page, and the one in its margins. '
   .. 'When the Author set down the quill, the margins kept writing. Somewhere past the third Volume, '
   .. 'the ink has begun to spread backwards.'
@@ -441,7 +437,7 @@ D.CARD_GLOSS = {
 local AUTO = { Guard = 'guard', Ward = 'ward', Barbed = 'barbed', Flourish = 'flourish', Illumine = 'illumine',
   ['Last Word'] = 'lastword', ['First Word'] = 'firstword', Proofread = 'proofread', Retain = 'retain', Erase = 'erase',
   Erased = 'erase', Blot = 'blot', Faded = 'faded', Pack = 'pack', Fervor = 'fervor', Burn = 'burn', Gloss = 'gloss',
-  Swift = 'swift', Palimpsest = 'palimpsest' }
+  Swift = 'swift', Palimpsest = 'palimpsest', Torn = 'torn', Charm = 'charm' }
 for k, v in pairs(D.CARDS) do
   if not D.CARD_GLOSS[k] then
     local g, seen = {}, {}

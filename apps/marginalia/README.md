@@ -10,6 +10,46 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.9.0 (milestones 4, 5 and 6 in one: Pages and the Library, the full set, endings)
+
+* **Cards: 180** (32 for each ink, 20 neutral), 78 of them new, in `app/src/cards4.lua`. 4 new cards of each ink and
+  the 8 neutral ones are there from the start; the other 10 of each ink open with that ink's levels. No card of an
+  earlier version was locked. One of the two cards called Paladin is now Errant, as no two cards share a name.
+* **Relics: 60**, 48 new (`app/src/relics.lua`, rules in `combat.lua` and `run.lua`); 25 open with the ink levels.
+* **Marginal Notes: 30**, 24 new (`app/src/events.lua`). A choice is a list of small steps (`OP` in `run.lua`), so a new
+  Note is only text and data. Every Note has a picture, 250 x 138.
+* **Pages and levels** (`app/src/meta.lua`, storage key `meta`): a run earns 1 Page a floor, 5 a boss and 10 for a win,
+  for both of its inks. Levels at 20, 50, 90, 140 and 200 Pages open 2 cards and 1 relic each. What opened is told on a
+  page of its own, never in a fight.
+* **Heroes:** Sir Escargot and Thistle are open. Mother Cinnabar opens when a Volume I boss falls, Brother Gloss after 4
+  spells in one turn, the Scraper on reaching Volume III. A run saved by an older version counts for these when it is
+  first found. Settings, Open everything, opens all of it at once.
+* **Ten challenges** before a run (the inks page), each opened by a feat; a win stamps a seal on the hero's page and
+  adds a line to that hero's Colophon. The Second Author adds a third phase to the Blot, the Editor. The same page takes
+  a seed: a seed gives the same maps and offers for the same hero and inks.
+* **The Library** (`app/src/library.lua`, on the title): heroes, inks, every card met with its Revised form, the Bestiary
+  with a line of lore and each foe's moves, relics, and the last 20 runs, any of which can be played again by its seed.
+* **Words** (`app/src/lore.lua`): 15 chapter headings, 20 endings (hero and second ink), 30 Colophon lines, 36 foes.
+* **Results page:** the score line by line (10 a floor, 25 an elite, 100 a boss, 300 for the Blot, leaf, challenges),
+  Pages for both inks, new seals, relics and the seed. Abandoning a run now ends on this page and counts.
+* **Fixed:** the end pages named Sir Escargot for every hero; the back key in the Gallery closed the Gallery instead of
+  the open card; a full stop after a bold word stood apart from it.
+* **Balance** (`tests/balance.py` with the stronger bot in `tests/smart.lua`; it tries every play on a copy of the fight,
+  and takes reward cards at random): 2,500 runs, 69 percent won. Escargot 70, Thistle 68, Cinnabar 72, Gloss 70, Scraper
+  64; no ink pair more than 15 points from the middle. Changes: Annotate also gives 4 Ward; Scrape is 4 Blot and Faded 1;
+  health Thistle 72, Scraper 84; the Blot 130 and the Unwriter 100, both hitting harder; elites of all Volumes up; Candle
+  reads 2 (was 3); Great Stag costs 5; Briar Hedge 0/8; Raven 3/3; Copyist 1/3; Seep 5 Blot; Ink Rot 4. The design
+  target for health lost to elites (15 to 25) and bosses (25 to 40) is NOT met for this bot: it loses 4 to 9 to elites
+  and 7 to 14 to bosses. The simple bot of the earlier versions wins 28 percent.
+* **Speed** (Lua steps, 0.5.0 in brackets): select a card 38,100 (37,800), Strike 116,500 (114,800), place an ally 138,500
+  (131,900), End Turn 104,900 (104,300), a step 149,400 (148,400), open a fight 528,900 (528,200). The Library paints the
+  next page of cards while you read this one, so turning costs 156,400 instead of 601,400; the first page of an ink that
+  was not prepared costs about 600,000, as the Gallery does. Memory in the harness 1.7 MB (1.2 MB).
+* **Pictures:** 345 new ones (`art/ink/spells3.py`, `allies3.py`, `notes_ink.py`); `data/sprites.txt` 658 KB (432 KB).
+  Package 1.08 MB (712 KB). Code 416 KB of 512.
+* Tests: `tests/rules.py` checks 150 card, relic and challenge rules against their text and takes every choice of every
+  Note; `tests/meta.py` stages 202 pages; `tests/balance.py` as above.
+
 ## 0.5.0 (every picture redrawn in wet ink)
 
 * **Art:** all 320 rows of the asset list are drawn again as marks written with a broad nib in wet ink, pure black
@@ -326,7 +366,8 @@ firmware font. The sections below about versions before 0.5.0 describe grey pict
 | `app/src/runui.lua` | the run pages: map, reward, Reliquary, Candle, Pedlar, events, deck, menu, end; saving |
 | `app/src/run.lua`, `ser.lua` | run rules (map generation, rewards, shop, events) and the save format |
 | `app/src/combat.lua` | the rules engine (plain data state, deep copied for the end of turn preview) |
-| `app/src/data.lua` | hero, cards, foes, encounters, glossary |
+| `app/src/data.lua`, `cards3.lua`, `cards4.lua`, `relics.lua`, `events.lua` | heroes, cards, foes, encounters, relics, Marginal Notes, glossary |
+| `app/src/meta.lua`, `library.lua`, `lore.lua` | what carries over between runs; the Library, challenges and news pages; chapter headings, endings and lore |
 | `app/src/layer.lua`, `b64.lua` | the paper layer compositor |
 | `app/src/fontdata.lua`, `spriteindex.lua`, `app/data/sprites.txt`, `art/gen/spritedata.lua`, `art/ink/png/*.png` | generated: do not edit (own pictures: see `keep.txt` under 0.5.0) |
 | `tools/make_ink.py`, `art/ink/*.py` | every picture as pen strokes, drawn to `art/ink/png` |
@@ -365,8 +406,7 @@ fills (320 px wide); fallback is the square portrait across both lanes with plai
 
 ## Open points
 
-* Hand vignettes are still the 1 bit vector art; the 92 px card pictures (`art/prepped/card_*.png`)
-  are prepped but not packed.
-* Volume II and III foes, the other four bosses and five allies (Red Imp, Wasp, Grave Moth, Owl
-  Scribe, Copyist) are in the gallery only; they enter the game with their milestones.
-
+* 0.9.0 is tested on the PC only. To check on the device: the Library pages and how fast card pages turn, the records
+  (`meta`) after leaving and coming back, a run saved by 0.5.0, long pages of text, solid seals and ghosting.
+* 1.0 waits for a device play test, and for Josh's word on how hard Volumes II and III feel.
+* `Marginalia art asset list` files list the pictures of 0.5.0; the 345 of 0.9.0 are not in them yet.

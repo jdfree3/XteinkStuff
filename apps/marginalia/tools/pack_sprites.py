@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARK = '!$%&*,-:;<>?@[]^_`{}~'[:20]
 PAYLOAD = 397
 CAP = 960 * 1024          # the device read nothing from a 1.06 MB file; 972 KB worked (docs/device-notes.md)
-UNUSED = re.compile(r'(page_art|page_scene|title_frame|plate|slip_wide|gutter|wordmark|icon(24|48)_.*|i_(hex|lock|menu|up|discardx))$')
+UNUSED = re.compile(r'(page_art|page_scene|title_frame|plate|slip_wide|gutter|wordmark|icon(24|48)_.*|i_(hex|menu|up|discardx))$')
 
 
 def mark(n): return MARK[n // 400] + MARK[n // 20 % 20] + MARK[n % 20]

@@ -12,7 +12,7 @@ INV, WR = 0, 0
 ctx.invalidate = function() INV = INV + 1 end
 local w = ctx.storage.write
 ctx.storage.write = function(a, b, c) WR = WR + 1; return w(a, b, c) end
-__TEST.api.RU.new_run()
+__TEST.api.RU.new_run(); __TEST.api.S.run.phase = 'map'; __TEST.api.RU.save()
 ''')
 h.draw()
 bad = []

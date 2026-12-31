@@ -157,7 +157,13 @@ local function sprite(name)
 end
 function L.sprite_size(name) local d = SD[name]; if d then return d[1], d[2] end end
 function L.has_sprite(name) return SD[name] ~= nil end
-function L.forget_sprite(name) sprites[name] = nil end
+function L.forget_sprite(name)
+  local s = sprites[name]
+  if not s then return end
+  sprites[name] = nil
+  held = held - #s.bits
+  for i = #order, 1, -1 do if order[i] == name then table.remove(order, i) break end end
+end
 
 ------------------------------------------------------------------ the queue
 local Q, K, kn = {}, {}, 0
@@ -425,6 +431,8 @@ function L.stamp(name, x, y, w, h, fn)
   key('s' .. name .. ',' .. x .. ',' .. y)
   q({ x = x, y = y, h = h, bw = s.bw, bits = s.bits })
 end
+
+function L.stamped(name) return sprites[name] ~= nil end
 
 local function le32(v) return string.pack('<I4', v) end
 local HEADER = 'BM' .. le32(62 + SW * SH // 8) .. le32(0) .. le32(62) .. le32(40) .. le32(SW) .. le32(SH)

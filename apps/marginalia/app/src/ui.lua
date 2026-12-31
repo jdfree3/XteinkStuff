@@ -7,6 +7,7 @@ local C = require('combat')
 local D = require('data')
 local R = require('rng')
 local RU = require('runui')
+local LB = require('library')
 
 local U = {}
 local VERSION = (function() local ok, v = pcall(require, 'version'); return ok and v or '?' end)()
@@ -45,16 +46,25 @@ local function rich(x, y, s, size, maxw, align, lh, maxlines)
   size = size or 20
   lh = lh or L.lh(size)
   local words, bold = {}, false
+  -- a mark right after a bold word ("*Ward*.") is glued to it: no space, and never a line of its own
+  local open_end = false
   for part in (s .. '*'):gmatch('([^*]*)%*') do
-    for w in part:gmatch('[^ ]+') do words[#words + 1] = { w, bold } end
+    local first = true
+    for w in part:gmatch('[^ ]+') do
+      words[#words + 1] = { w, bold, nil, first and open_end and part:byte(1) ~= 32 }
+      first = false
+    end
+    if part ~= '' then open_end = part:byte(-1) ~= 32 end
     bold = not bold
   end
   local sp = L.width(' ', size)
   local lines, line, lw = {}, {}, 0
   for _, wd in ipairs(words) do
     local ww = L.width(wd[1], size, wd[2])
-    if #line > 0 and lw + sp + ww > maxw then lines[#lines + 1] = { line, lw }; line, lw = {}, 0 end
-    lw = lw + (#line > 0 and sp or 0) + ww
+    local glue = wd[4] and #line > 0
+    if not glue and #line > 0 and lw + sp + ww > maxw then lines[#lines + 1] = { line, lw }; line, lw = {}, 0 end
+    if glue then line[#line][4] = true end
+    lw = lw + ((#line > 0 and not glue) and sp or 0) + ww
     line[#line + 1] = { wd[1], wd[2], ww }
   end
   if #line > 0 then lines[#lines + 1] = { line, lw } end
@@ -64,7 +74,7 @@ local function rich(x, y, s, size, maxw, align, lh, maxlines)
     if align == 'center' then cx = x + (maxw - ln[2]) // 2 end
     for _, wd in ipairs(ln[1]) do
       L.text(cx, y + (i - 1) * lh, wd[1], size, { bold = wd[2] })
-      cx = cx + wd[3] + sp
+      cx = cx + wd[3] + (wd[4] and 0 or sp)
     end
   end
   return #lines * lh
@@ -134,7 +144,9 @@ end
 local function start_fight(enc)
   S.seed = (S.seed * 48271 + (U.clock() % 9973)) % 2147483647
   if S.seed <= 0 then S.seed = 17 end
-  D.set_hero(S.pick_hero or 'escargot', S.pick_ink)
+  local hk = S.pick_hero or 'escargot'
+  if not require('meta').hero_open(hk) then hk = 'escargot' end
+  D.set_hero(hk, S.pick_ink ~= D.HEROES[hk].ink and S.pick_ink or nil)
   S.deck = new_deck()
   local list = fight_list()
   if not enc then
@@ -268,12 +280,12 @@ local function draw_title()
     center(106, 300, 447, 'Choose a hero and two inks', 18)
     hit(106, 410, 300, 70, function() S.screen = 'heroes' end)
   end
-  center(106, 300, 496 + (50 - L.lh(25)) // 2, 'Practice Fight', 25)
-  hit(106, 496, 300, 50, function() S.screen = 'encounters' end)
-  center(106, 145, 558 + (50 - L.lh(20)) // 2, 'Settings', 20)
-  hit(106, 558, 145, 50, function() S.screen = 'settings'; S.from = 'title' end)
-  center(261, 145, 558 + (50 - L.lh(20)) // 2, 'Device Test', 20)
-  hit(261, 558, 145, 50, function() S.screen = 'test' end)
+  center(106, 300, 496 + (50 - L.lh(25)) // 2, 'The Library', 25)
+  hit(106, 496, 300, 50, function() S.screen = 'library'; S.lib = nil end)
+  center(106, 145, 558 + (50 - L.lh(20)) // 2, 'Practice', 20)
+  hit(106, 558, 145, 50, function() S.screen = 'encounters' end)
+  center(261, 145, 558 + (50 - L.lh(20)) // 2, 'Settings', 20)
+  hit(261, 558, 145, 50, function() S.screen = 'settings'; S.from = 'title' end)
   center(86, 340, 642, 'Five heroes, five inks', 18)
   local vs = 'Version ' .. VERSION
   text(410 - L.width(vs, 16), 728, vs, 16)
@@ -361,7 +373,10 @@ end
 local function hand_card(x, y, card, opts)
   local d = D.def(card)
   local v = (card.id or 1) % 2 + 1
-  L.stamp('card ' .. card.key .. (card.up and '+' or '') .. v, x - 6, y - 6, 128, 152, function() card_face(d, card, v) end)
+  L.stamp('card ' .. card.key .. (card.up and '+' or '') .. v, x - 6, y - 6, 128, 152, function()
+    card_face(d, card, v)
+    L.forget_sprite('handpic_' .. (d.ckey or d.pic))       -- it is in the finished card now: room for more cards
+  end)
   if d.type == 'ally' then
     vec(function(gg) V.atk(gg, x + 4, y + 114, 24); V.hp(gg, x + 84, y + 114, 24) end)
   end
@@ -370,6 +385,26 @@ local function hand_card(x, y, card, opts)
   end
 end
 U.hand_card = hand_card
+
+-- paint the cards of the page after this one while this one is being read, two at a time, so that turning
+-- the page has little left to do (1.0). The next frame cancels it.
+local PREP = nil
+function U.prepare(cards)
+  if U.no_timer then return end
+  local tok, i = {}, 1
+  PREP = tok
+  local function step()
+    if PREP ~= tok then return end
+    local n = 0
+    while i <= #cards and n < 2 do
+      local c = cards[i]
+      i = i + 1
+      if not L.stamped('card ' .. c.key .. (c.up and '+' or '') .. (c.id or 1) % 2 + 1) then hand_card(0, 0, c, nil); n = n + 1 end
+    end
+    if i <= #cards then ctx:after(60, function() pcall(step) end) end
+  end
+  pcall(function() ctx:after(250, function() pcall(step) end) end)
+end
 
 local function chip(x, y, parts, h)
   h = h or 24
@@ -596,8 +631,8 @@ local function draw_result(F)
   local win = F.over == 'win'
   center(0, W, 90, win and 'Victory' or 'Defeat', 32)
   L.sprite('rule300', 90, 132)
-  local lines = win and { 'The page is clear in ' .. F.turn .. ' turns.', 'Sir Escargot has ' .. F.hero.hp .. ' of ' .. F.hero.max .. ' health left.' }
-    or { 'Sir Escargot falls on turn ' .. F.turn .. '.', 'The Blot spreads a little further.' }
+  local lines = win and { 'The page is clear in ' .. F.turn .. ' turns.', D.HERO.name .. ' has ' .. F.hero.hp .. ' of ' .. F.hero.max .. ' health left.' }
+    or { D.HERO.name .. ' falls on turn ' .. F.turn .. '.', 'The Blot spreads a little further.' }
   for i, s in ipairs(lines) do center(0, W, 160 + (i - 1) * 26, s, 20) end
   button(90, 250, 300, 56, 'Fight again', function() start_fight(nil) end, true)
   button(90, 318, 300, 50, 'Choose Encounter', function() S.screen = 'encounters'; S.fight = nil end)
@@ -786,7 +821,7 @@ local function draw_combat()
         notes[1] = s
         local f = F.foes[v.lane]
         if f then
-          local _, _, desc = C.intent(f)
+          local _, _, desc = C.intent(f, F)
           notes[#notes + 1] = '*Facing:* ' .. f.name .. ', ' .. desc .. '.'
         end
         for _, n in ipairs(card_notes(a.key)) do notes[#notes + 1] = n end
@@ -851,13 +886,13 @@ local function draw_combat()
           ty = 100 + bh + 6
         end
         center(0, W, ty, f.hp .. ' of ' .. f.max .. ' health', 20)
-        local _, _, desc = C.intent(f)
+        local _, _, desc = C.intent(f, F)
         local y = ty + 44
         local lines = { '*Next:* ' .. desc .. '.' }
         -- every move it can make, since it picks them at random (0.3.4: the boss splash is this page)
         local seen, mv = {}, {}
         for _, e in ipairs(D.FOES[f.key].pattern) do
-          local _, _, d2 = C.intent(setmetatable({ intent = e }, { __index = f }))
+          local _, _, d2 = C.intent(setmetatable({ intent = e }, { __index = f }), F)
           local short = (d2 or ''):match('^([^:]+)') or d2
           if short and not seen[short] then seen[short] = true; mv[#mv + 1] = short end
         end
@@ -918,7 +953,7 @@ local function draw_combat()
     local f, x0 = F.foes[l], LANE_X[l]
     if f and f.span == 2 then x0 = x0 + 80 end          -- the Leviathan sits across two lanes
     if f then
-      local ic, t = C.intent(f)
+      local ic, t = C.intent(f, F)
       badge_row(x0, 41, ic, t, foe_chips(f))
       local n = lane_art(f.key)
       local pw, ph = L.sprite_size(n)
@@ -1183,7 +1218,7 @@ local function draw_test()
   end)
   if pi ~= '' then rich(16, y, 'Host: ' .. pi, 16, 448, nil, 18) end
   button(30, 742, 200, 48, 'Gallery', function() S.screen = 'gallery'; S.gpage = S.gpage or 1 end)
-  button(250, 742, 200, 48, 'Back', function() S.screen = 'title' end)
+  button(250, 742, 200, 48, 'Back', function() S.screen = 'settings' end)
 end
 
 ------------------------------------------------------------------ settings
@@ -1195,33 +1230,39 @@ local function choice(x, y, w, h, label, fn, on)
   hit(x, y, w, h, fn)
 end
 
+local function leave_settings()
+  S.sure = nil
+  S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title')
+end
 local function draw_settings()
-  center(0, W, 40, 'Settings', 32)
-  L.sprite('rule300', 90, 84)
-  text(30, 116, 'Combat steps', 25, { bold = true })
-  rich(30, 150, 'After End Turn, each character resolves on its own. Choose how the next one comes.', 18, 420, nil, 21)
+  center(0, W, 10, 'Settings', 32)
+  L.sprite('rule300', 90, 54)
+  text(30, 74, 'Combat steps', 25, { bold = true })
+  rich(30, 106, 'After End Turn, each character resolves on its own. Choose how the next one comes.', 18, 420, nil, 21)
   local auto = not U.cfg.manual
-  choice(30, 204, 200, 50, 'Automatic', function() U.cfg.manual = false; save_settings() end, auto)
-  choice(250, 204, 200, 50, 'Tap each step', function() U.cfg.manual = true; save_settings() end, not auto)
-  text(30, 278, 'Time on each step', 20, { bold = true })
-  text(30, 302, auto and 'How long a step stays before the next.' or 'Used when Automatic is chosen.', 18)
+  choice(30, 156, 200, 48, 'Automatic', function() U.cfg.manual = false; save_settings() end, auto)
+  choice(250, 156, 200, 48, 'Tap each step', function() U.cfg.manual = true; save_settings() end, not auto)
+  text(30, 218, auto and 'Time on each step' or 'Time on each step, when Automatic', 20, { bold = true })
   for i, ms in ipairs(U.DELAYS) do
     local c, r = (i - 1) % 3, (i - 1) // 3
     local v = ms
-    choice(30 + c * 145, 336 + r * 62, 130, 50, string.format('%g', ms / 1000) .. ' s',
+    choice(30 + c * 145, 250 + r * 58, 130, 48, string.format('%g', ms / 1000) .. ' s',
       function() U.cfg.delay = v; U.cfg.manual = false; save_settings() end, auto and U.cfg.delay == ms)
   end
-  local y = 476
-  y = y + rich(30, y, 'Now: ' .. (auto and ('each step stays ' .. secs(U.cfg.delay) .. ', then the next one comes.') or 'each step waits for a tap.'), 18, 420, nil, 21)
-  y = y + rich(30, y + 6, 'A tap always moves on at once. Choosing a time also turns Automatic on.', 18, 420, nil, 21)
-  if U.no_timer then rich(30, y + 18, 'This reader gave the game no timer, so steps wait for a tap.', 18, 420, nil, 21) end
-  text(30, 590, 'Frame time', 20, { bold = true })
-  text(30, 614, 'Shows how long each screen took to draw, bottom left.', 18)
-  choice(30, 644, 200, 50, 'Hidden', function() U.cfg.timing = false; save_settings() end, not U.cfg.timing)
-  choice(250, 644, 200, 50, 'Shown', function() U.cfg.timing = true; save_settings() end, U.cfg.timing)
-  button(90, 720, 300, 50, (S.from == 'combat' or S.from == 'run') and 'Back' or 'Back', function()
-    S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title')
-  end, true)
+  local y = 372
+  y = y + rich(30, y, (auto and ('Now each step stays ' .. secs(U.cfg.delay) .. ', then the next one comes.') or 'Now each step waits for a tap.') .. ' A tap always moves on at once.', 18, 420, nil, 21)
+  if U.no_timer then rich(30, y, 'This reader gave the game no timer, so steps wait for a tap.', 18, 420, nil, 21) end
+  text(30, 452, 'Frame time', 20, { bold = true })
+  text(30, 476, 'Shows how long each screen took to draw, bottom left.', 18)
+  choice(30, 504, 200, 48, 'Hidden', function() U.cfg.timing = false; save_settings() end, not U.cfg.timing)
+  choice(250, 504, 200, 48, 'Shown', function() U.cfg.timing = true; save_settings() end, U.cfg.timing)
+  text(30, 568, 'The Library', 20, { bold = true })
+  local M = require('meta')
+  local all = M.all_open()
+  rich(30, 592, all and 'Every hero, card, relic and challenge is open.' or 'Heroes, cards and challenges open as you play. You can also open all of them now; it cannot be undone.', 18, 420, nil, 21)
+  if not all then button(30, 646, 200, 48, S.sure and 'Tap again' or 'Open everything', function() if S.sure then S.sure = nil; M.open_all() else S.sure = true end end, S.sure, 20) end
+  button(250, 646, 200, 48, 'Device Test', function() S.sure = nil; S.screen = 'test' end, false, 20)
+  button(90, 726, 300, 54, 'Back', leave_settings, true)
 end
 
 ------------------------------------------------------------------ gallery: every picture at device size
@@ -1313,6 +1354,7 @@ U.perf = { last = 0, worst = 0, what = '', frames = 0, slow = 0 }
 function U.draw(gg)
   local t0 = clock_ms()
   HITS, VEC = {}, {}
+  PREP = nil
   local reads0, read_ms0, fail0 = L.reads, L.read_ms, L.read_fail
   L.built = false
   L.begin()
@@ -1324,6 +1366,9 @@ function U.draw(gg)
   elseif S.screen == 'settings' then draw_settings()
   elseif S.screen == 'heroes' then RU.draw_heroes()
   elseif S.screen == 'inks' then RU.draw_inks()
+  elseif S.screen == 'challenges' then LB.draw_challenges()
+  elseif S.screen == 'library' then LB.draw()
+  elseif S.screen == 'news' then LB.draw_news(function() S.screen = S.after or 'title' end)
   elseif S.screen == 'run' then if not RU.draw() then draw_combat() end
   else S.screen = 'title'; draw_title() end
   L.flush(gg)
@@ -1377,10 +1422,14 @@ end
 
 function U.back()
   if resolving() then advance() return true end
-  if S.screen == 'gallery' then S.screen = 'test' return true end
+  if S.screen == 'gallery' then if S.gcard then S.gcard = nil else S.screen = 'test' end return true end
+  if S.screen == 'test' then S.screen = 'settings' return true end
+  if S.screen == 'library' then return LB.back() end
+  if S.screen == 'challenges' then if S.pad then S.pad = nil else S.screen = 'inks' end return true end
+  if S.screen == 'news' then return true end
   if S.screen == 'heroes' then S.screen = 'title' return true end
   if S.screen == 'inks' then S.screen = 'heroes' return true end
-  if S.screen == 'settings' then S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title') return true end
+  if S.screen == 'settings' then leave_settings() return true end
   if S.screen == 'run' and not in_fight() then return RU.back() end
   if S.screen == 'run' then
     if S.view then S.view = nil return true end
@@ -1394,16 +1443,14 @@ function U.back()
     if S.fight and S.fight.pending then return true end
     S.view = { kind = 'menu' } return true
   end
-  if S.screen == 'gallery' then
-    if S.gcard then S.gcard = nil else S.screen = 'test' end
-    return true
-  end
   if S.screen ~= 'title' then S.screen = 'title' return true end
   return false
 end
 
 U.HITS = function() return HITS end
-RU.init({ U = U, S = S, L = L, V = V, text = text, center = center, rich = rich, button = button, hit = hit,
-  vec = vec, hand_card = hand_card, draw_card_view = draw_card_view, card_notes = card_notes, clock = U.clock })
+local KIT = { U = U, S = S, L = L, V = V, RU = RU, text = text, center = center, rich = rich, button = button, hit = hit, bar = hatch_bar,
+  vec = vec, hand_card = hand_card, draw_card_view = draw_card_view, card_notes = card_notes, clock = U.clock, lane_art = lane_art, big_art = big_art }
+RU.init(KIT)
+LB.init(KIT)
 U.RU = RU
 return U

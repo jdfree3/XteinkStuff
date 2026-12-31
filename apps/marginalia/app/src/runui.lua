@@ -5,6 +5,8 @@
 local D = require('data')
 local Run = require('run')
 local C = require('combat')
+local M = require('meta')
+local Lore = require('lore')
 local RU = {}
 local K, S, L, V, A
 local W = 480
@@ -30,8 +32,6 @@ local NODE = {
   T = { 'Reliquary', 'A free relic.' },
 }
 RU.NODE = NODE
-
--- Marginal Notes have no pictures yet (Josh: no stand in art); they are text and choices only
 
 ------------------------------------------------------------------ the bar on every run page
 -- the bar is 46 px high, 4 px down from the top edge (the panel clips the top rows): 25 px text and 22 px icons, laid out left to right from their widths
@@ -213,7 +213,7 @@ local function draw_map(X)
     end
   else
     K.text(10, 712, 'Choose your next page.', 20, { bold = true })
-    K.rich(10, 738, 'Tap a page with a dashed ring, then Go. Hold a page to read it.', 18, 460, nil, 21)
+    K.rich(10, 738, 'Tap a page with a dotted ring, then Go. Hold a page to read it.', 18, 460, nil, 21)
   end
 end
 
@@ -273,7 +273,8 @@ local function draw_reward(X)
     K.text(20, y + 4, #rw.cards > 1 and 'Choose a card' or 'A card', 20, { bold = true })
     y = y + 34
     local n = #rw.cards
-    local gap = 150
+    local gap = n >= 4 and 119 or 150
+    if rw.redraw then K.button(330, y - 36, 130, 34, 'Redraw once', function() S.rsel = nil; Run.redraw(X) end, false, 18) end
     local x0 = (W - (n - 1) * gap - 112) // 2
     for i, key in ipairs(rw.cards) do
       local x = x0 + (i - 1) * gap
@@ -287,7 +288,8 @@ local function draw_reward(X)
     y = y + 150
     local sel = S.rsel and rw.cards[S.rsel]
     if sel then K.rich(20, y, '*' .. D.CARDS[sel].name .. ':* ' .. D.CARDS[sel].text, 18, 440, nil, 21) end
-    K.button(20, 730, 150, 54, 'Skip', function() S.rsel = nil; Run.finish_reward(X) end)
+    local nest = Run.owned(X, 'magpie_nest')
+    K.button(20, 730, 150, 54, nest and 'Skip, 20 leaf' or 'Skip', function() S.rsel = nil; Run.finish_reward(X) end, false, nest and 20 or 25)
     if sel then
       K.button(184, 730, 276, 54, 'Take ' .. D.CARDS[sel].name, function()
         Run.take_card(X, S.rsel); S.rsel = nil
@@ -331,17 +333,19 @@ local function draw_candle(X)
     return
   end
   K.rich(30, 290, 'A candle burns low in the gutter of the page. Rest, or Revise one card.', 18, 420, 'center', 21)
-  local heal = math.min(X.max - X.hp, X.max * 3 // 10)
+  local heal = math.min(X.max - X.hp, Run.rest_amount(X))
+  local did = cd.did or {}
   if X.no_rest then row(346, 60, '*Rest:* the Black Candle will not let you heal.')
+  elseif did.rest then row(346, 60, '*Rest:* done. The second flame of the Twin Candle still burns.')
   else
-    row(346, 60, '*Rest:* heal ' .. heal .. ' (30 percent of your maximum health).', 'Rest', function()
+    row(346, 60, '*Rest:* heal ' .. heal .. (X.ch and X.ch.short_candles and ' (15 percent: Short Candles).' or ' (30 percent of your maximum health).'), 'Rest', function()
       local h = Run.rest(X)
-      cd.what = 'You rested and healed ' .. h .. '.'
+      cd.what = (cd.what and cd.what .. ' ' or '') .. 'You rested and healed ' .. h .. '.'
     end, true)
   end
   local n = #Run.revisable(X)
-  row(418, 60, '*Revise:* rewrite one card as its better version. ' .. n .. (n == 1 and ' card can' or ' cards can') .. ' be Revised.',
-    n > 0 and 'Revise' or nil, function() S.rv = { kind = 'deck', mode = 'revise', page = 1 } end, true)
+  row(418, 60, did.revise and '*Revise:* done. The second flame of the Twin Candle still burns.' or ('*Revise:* rewrite one card as its better version. ' .. n .. (n == 1 and ' card can' or ' cards can') .. ' be Revised.'),
+    n > 0 and not did.revise and 'Revise' or nil, function() S.rv = { kind = 'deck', mode = 'revise', page = 1 } end, true)
   K.button(90, 730, 300, 54, 'Leave', function() Run.leave(X) end)
 end
 
@@ -434,16 +438,18 @@ local function draw_event(X)
   K.center(0, W, 70, E.name, 25, true)
   local y = 116
   L.sprite('rule300', 90, 102)
-  y = y + 18
+  y = y + 6
+  if L.ready(E.pic) then L.sprite(E.pic, 115, y); y = y + 146 else y = y + 12 end
   if ev.stage == 'choose' then
     y = y + K.rich(24, y, E.text, 18, 432, nil, 21) + 8
     for _, ch in ipairs(E.choices) do
       local ok, why = Run.choice_ok(X, ch[3])
       local act = ch[3]
-      local h, yy = 56, y
+      local line = ok and ch[2] or (ch[2] .. ' ' .. why)
+      local h, yy = L.width(line, 16) > 412 and 74 or 56, y
       K.vec(function(gg) V.rect(gg, 20, yy, 440, h, 2) end)
       K.text(32, y + 6, ch[1], 20, { bold = true })
-      K.rich(32, y + 30, ok and ch[2] or (ch[2] .. ' ' .. why), 16, 416, nil, 19)
+      K.rich(32, y + 30, line, 16, 416, nil, 18, 2)
       if ok then K.hit(20, y, 440, h, function()
         Run.choose(X, act)
         if X.phase == 'combat' then S.fight = X.fight; S.sel, S.view, S.vsel = nil, nil, nil end
@@ -451,10 +457,21 @@ local function draw_event(X)
       y = y + h + 8
     end
   elseif ev.stage == 'pick' then
-    K.rich(24, y, 'Choose ' .. ev.pick.count .. (ev.pick.count == 1 and ' card' or ' cards') .. ' from your deck.', 20, 432, nil, 24)
+    K.rich(24, y + 6, 'Choose ' .. ev.pick.count .. (ev.pick.count == 1 and ' card' or ' cards') .. ' from your deck.', 20, 432, 'center', 24)
     K.button(90, 730, 300, 54, 'Choose', function() S.rv = { kind = 'deck', mode = 'event', page = 1 } end, true)
   else
-    K.rich(24, y, ev.result or '', 20, 432, nil, 24)
+    y = y + 6 + K.rich(24, y + 6, ev.result or '', 20, 432, nil, 26) + 16
+    -- the cards or relic that came of it
+    local n = ev.cards and #ev.cards or 0
+    for i, c in ipairs(ev.cards or {}) do
+      local x = 240 - n * 62 + (i - 1) * 124 + 6
+      local cc = { key = c.key, up = c.up, id = i }
+      K.hand_card(x, y, cc, {})
+      local function read() S.rv = { kind = 'card', card = cc } end
+      K.hit(x, y, 112, 140, read, read)
+    end
+    if n > 0 then y = y + 156 end
+    if ev.relic then row(y, 52, '*' .. D.RELICS[ev.relic].name .. ':* ' .. D.RELICS[ev.relic].text) end
     K.button(90, 730, 300, 54, 'Continue', function() Run.leave(X) end, true)
   end
 end
@@ -486,7 +503,7 @@ local function draw_deck(X, rv)
     local di = list[k]
     local c = X.deck[di]
     K.hand_card(x, y, c, { sel = rv.chosen[di] })
-    local dip = rv.mode == 'event' and X.event.pick.why == 'dip'
+    local dip = rv.mode == 'event' and (X.event.pick.why == 'dip' or X.event.pick.why == 'revise')
     K.hit(x, y, 112, 146, function()
       if rv.mode == 'view' then S.rv = { kind = 'card', card = c, back = rv }
       elseif rv.mode == 'revise' or dip then S.rv = { kind = 'compare', di = di, back = rv, dip = dip }
@@ -501,6 +518,11 @@ local function draw_deck(X, rv)
         end
       else rv.chosen = { [di] = true } end
     end, function() S.rv = { kind = 'card', card = c, back = rv } end)
+  end
+  if rv.page < pages then
+    local ahead = {}
+    for k = rv.page * PER + 1, math.min(#list, (rv.page + 1) * PER) do ahead[#ahead + 1] = X.deck[list[k]] end
+    K.U.prepare(ahead)
   end
   if #list == 0 then K.center(0, W, 300, 'No card fits.', 20) end
   -- what the choice does
@@ -537,7 +559,7 @@ local function draw_deck(X, rv)
     K.button(324, 730, 146, 54, label, function()
       if rv.mode == 'revise' then
         local name = D.CARDS[X.deck[sel].key].name
-        if Run.revise(X, sel) then X.candle.done = true; X.candle.what = name .. ' is Revised.' end
+        if Run.revise(X, sel) then Run.candle_used(X, 'revise'); X.candle.what = (X.candle.what and X.candle.what .. ' ' or '') .. name .. ' is Revised.' end
       elseif rv.mode == 'remove' then
         local name = D.card_name(X.deck[sel])
         local ok, why = Run.buy_removal(X, sel)
@@ -577,7 +599,7 @@ local function draw_compare(X, rv)
   local y = 244
   y = y + K.rich(20, y, '*Now:* ' .. card_line(D.CARDS[c.key]), 18, 440, nil, 21) + 12
   y = y + K.rich(20, y, '*Revised:* ' .. card_line(D.def(up)), 18, 440, nil, 21) + 12
-  K.rich(20, y, rv.dip and 'The Inkwell Spring costs 8 health for this.' or 'Tap a card to read it in full. Revising uses up this Candle.', 18, 440, nil, 21)
+  K.rich(20, y, rv.dip and (X.event.pick.why == 'dip' and 'The Inkwell Spring costs 8 health for this.' or 'Tap a card to read it in full.') or 'Tap a card to read it in full. Revising uses up this Candle.', 18, 440, nil, 21)
   K.button(20, 730, 200, 54, 'Back', function() S.rv = rv.back end, false, 20)
   K.button(236, 730, 224, 54, 'Revise', function()
     if rv.dip then
@@ -585,7 +607,7 @@ local function draw_compare(X, rv)
       Run.finish_pick(X)
     else
       local name = D.CARDS[c.key].name
-      if Run.revise(X, rv.di) then X.candle.done = true; X.candle.what = name .. ' is Revised: ' .. card_line(D.def(c)) end
+      if Run.revise(X, rv.di) then Run.candle_used(X, 'revise'); X.candle.what = (X.candle.what and X.candle.what .. ' ' or '') .. name .. ' is Revised: ' .. card_line(D.def(c)) end
     end
     S.rv = nil
   end, true)
@@ -620,7 +642,10 @@ local function draw_runmenu(X)
   K.button(90, 442, 300, 50, 'Save and leave', function() S.rv = nil; RU.save(); S.screen = 'title' end)
   local sure = S.abandon
   K.button(90, 540, 300, 50, sure and 'Tap again to abandon' or 'Abandon this run', function()
-    if S.abandon then S.abandon = nil; S.rv = nil; RU.forget(); S.run = nil; S.fight = nil; S.screen = 'title'
+    if S.abandon then
+      S.abandon, S.rv, S.fight, S.view = nil, nil, nil, nil
+      if X.phase == 'chapter' or (X.floor == 0 and (X.volume or 1) == 1) then RU.forget(); S.run = nil; S.screen = 'title'
+      else X.phase = 'dead'; X.fight = nil; X.quit = true; S.endpage = nil; M.finish(X); RU.forget() end
     else S.abandon = true end
   end, sure, 20)
   K.rich(40, 610, 'The run is saved after every page and every move in a fight. Leaving keeps it; Continue on the title picks it up.', 18, 400, 'center', 21)
@@ -638,25 +663,110 @@ local function draw_cleared(X)
   local miss = X.max - X.hp
   y = y + K.rich(40, y, 'Turning the page heals ' .. (miss * 3 // 4) .. ' (three quarters of the health you are missing).', 18, 400, 'center', 21)
   K.rich(40, y + 16, '*Volume ' .. D.ROMAN[v + 1] .. ': ' .. D.VOL_NAME[v + 1] .. '.*', 20, 400, 'center', 24)
-  K.button(90, 640, 300, 56, 'Turn to Volume ' .. D.ROMAN[v + 1], function() Run.next_volume(X); S.msel = nil end, true)
+  K.button(90, 640, 300, 56, 'Turn to Volume ' .. D.ROMAN[v + 1], function() Run.next_volume(X); X.phase = 'chapter'; S.msel = nil end, true)
   K.button(90, 710, 300, 50, 'Save and leave', function() RU.save(); S.screen = 'title' end)
 end
 
+-- running text with an illuminated initial: the first letter in a box two lines high
+local function drop_text(x, y, s, w)
+  local size, lh, box = 20, 27, 50
+  local words = {}
+  for wd in s:sub(2):gmatch('[^ ]+') do words[#words + 1] = wd end
+  if s:sub(2, 2) == ' ' then table.insert(words, 1, '') end
+  K.vec(function(gg) V.rect(gg, x, y + 2, box - 4, box - 4, 2); V.rect(gg, x + 4, y + 6, box - 12, box - 12, 1) end)
+  K.center(x, box - 4, y + 7, s:sub(1, 1), 32, true)
+  local sp = L.width(' ', size)
+  local line, lw, n = {}, 0, 0
+  local function flush()
+    K.text(n < 2 and x + box + 2 or x, y + n * lh, table.concat(line, ' '), size)
+    line, lw, n = {}, 0, n + 1
+  end
+  for _, wd in ipairs(words) do
+    local ww = L.width(wd, size)
+    if #line > 0 and lw + sp + ww > (n < 2 and w - box - 2 or w) then flush() end
+    lw = lw + (#line > 0 and sp or 0) + ww
+    line[#line + 1] = wd
+  end
+  if #line > 0 then flush() end
+  return n * lh
+end
+
+-- each Volume opens with a page written for the hero
+local function draw_chapter(X)
+  local v = X.volume or 1
+  K.center(0, W, 14, 'Volume ' .. D.ROMAN[v], 20)
+  K.center(0, W, 38, D.VOL_NAME[v], 32)
+  L.sprite('rule300', 90, 82)
+  L.sprite(X.hero .. '_196', 142, 98)
+  drop_text(40, 392, Lore.CHAPTER[X.hero][v], 400)
+  K.button(90, 730, 300, 54, 'Turn the page', function() X.phase = 'map' end, true)
+end
+
+-- a win: the ending written for this hero and second ink
+local function draw_ending(X)
+  K.center(0, W, 14, 'The Blot is unwritten', 32)
+  L.sprite('rule300', 90, 58)
+  L.sprite(X.hero .. '_196', 142, 74)
+  L.sprite('icon36_' .. D.INK_ICON[D.HEROES[X.hero].ink], 60, 180)
+  L.sprite('icon36_' .. (D.INK_ICON[X.second] or 'sun'), 384, 180)
+  local y = 364 + drop_text(36, 364, Lore.ENDING[X.hero][X.second] or '', 408) + 14
+  local r = X.result
+  if r and r.colophon then K.rich(50, y, r.colophon, 18, 380, 'center', 22) end
+  K.button(90, 730, 300, 54, 'Close the book', function() S.endpage = 'score' end, true)
+end
+
+-- the score, the Pages for both inks, new seals and the seed
 local function draw_end(X)
+  local r = M.finish(X)
   local won = X.phase == 'won'
-  K.center(0, W, 70, won and 'The Blot is unwritten' or 'Sir Escargot falls', 32)
-  L.sprite('rule300', 90, 116)
-  K.center(0, W, 140, won and 'The margins are clean, and the book can be finished.' or 'The Blot spreads a little further.', 18)
-  local y = 190
-  for _, s in ipairs(Run.summary(X)) do K.center(0, W, y, s, 20); y = y + 28 end
+  if won and S.endpage ~= 'score' then return draw_ending(X) end
+  local name = D.HEROES[X.hero].name
+  K.center(0, W, 14, won and 'The book is finished' or (X.quit and 'The run is over' or (name .. ' falls')), 32)
+  L.sprite('rule300', 90, 58)
+  local f = Lore.FALL[X.hero]
+  K.rich(40, 74, won and (name .. ' has written the last page.') or (X.quit and Lore.QUIT or f[X.seed % #f + 1]), 18, 400, 'center', 21)
+  K.center(0, W, 118, 'Volume ' .. D.ROMAN[X.volume or 1] .. ', floor ' .. math.min(X.floor, Run.floors(X) + 1) .. ' of ' .. (Run.floors(X) + 1)
+    .. '. ' .. X.stats.fights .. ' fights, ' .. X.stats.turns .. ' turns.', 18)
+  local y = 152
+  for _, q in ipairs(r.rows) do
+    K.text(60, y, q[1] .. (q[2] and (type(q[2]) == 'number' and (': ' .. q[2]) or (': ' .. q[2])) or ''), 20)
+    K.text(420 - L.width(tostring(q[3]), 20), y, tostring(q[3]), 20)
+    y = y + 26
+  end
+  local ty = y
+  K.vec(function(gg) V.line(gg, 60, ty + 2, 420, ty + 2, 1) end)
+  K.text(60, y + 8, r.best and 'Score, your best yet' or 'Score', 25, { bold = true })
+  K.text(420 - L.width(tostring(r.total), 25, true), y + 8, tostring(r.total), 25, { bold = true })
+  y = y + 52
+  -- Pages: how far each ink came
+  K.text(60, y, r.pages .. (r.pages == 1 and ' Page' or ' Pages') .. ' for each of your inks', 20, { bold = true }); y = y + 32
+  for _, k in ipairs(r.inks) do
+    local from, to = M.LEVELS[k.to] or 0, M.LEVELS[k.to + 1]
+    L.sprite('icon26_' .. D.INK_ICON[k.ink], 60, y)
+    K.text(94, y + 2, D.INK_NAME[k.ink], 18)
+    K.bar(200, y + 4, 150, 16, to and (k.now - from) / (to - from) or 1)
+    K.text(360, y + 2, k.to > k.from and ('Level ' .. k.to .. '!') or ('Level ' .. k.to), 18, { bold = k.to > k.from })
+    y = y + 34
+  end
+  y = y + 6
+  if #r.seals > 0 then
+    local names = {}
+    for i, k in ipairs(r.seals) do names[i] = M.CHD[k][2] end
+    y = y + K.rich(60, y, '*' .. (#r.seals == 1 and 'New seal: ' or 'New seals: ') .. '*' .. table.concat(names, ', ') .. '.', 18, 360, nil, 21) + 8
+  end
   if #X.relics > 0 then
     local names = {}
     for _, k in ipairs(X.relics) do names[#names + 1] = D.RELICS[k].name end
-    y = y + 10
-    y = y + K.rich(40, y, '*Relics:* ' .. table.concat(names, ', ') .. '.', 18, 400, 'center', 21)
+    y = y + K.rich(60, y, '*Relics:* ' .. table.concat(names, ', ') .. '.', 18, 360, nil, 21, 5) + 8
   end
-  K.button(90, 640, 300, 56, 'Begin a new run', function() RU.new_run() end, true)
-  K.button(90, 710, 300, 50, 'Title', function() S.run = nil; S.screen = 'title' end)
+  K.text(60, y, 'Seed ' .. X.seed, 18)
+  local function leave(to)
+    S.run, S.fight, S.endpage = nil, nil, nil
+    S.after = to
+    S.screen = #M.news > 0 and 'news' or to
+  end
+  K.button(90, 664, 300, 54, 'Begin a new run', function() leave('heroes') end, true)
+  K.button(90, 730, 300, 50, 'Title', function() leave('title') end)
 end
 
 ------------------------------------------------------------------ saving
@@ -664,7 +774,9 @@ function RU.save()
   local X = S.run
   if not X then return end
   if X.fight and X.fight.res then return end            -- never mid step; the turn's start is saved
-  if X.phase == 'dead' or X.phase == 'won' then RU.forget() return end
+  if X.phase == 'dead' or X.phase == 'won' then M.finish(X); if RU.peeked ~= false or RU.last_written then RU.forget() end return end
+  M.check(X)
+  if X.phase ~= 'combat' then M.save() end              -- the records wait for the end of a fight: one write a tap
   require('ser').freeze(X.map)
   local ok, s = pcall(function() return require('ser').encode(X) end)
   if not ok or not s then return end
@@ -693,12 +805,16 @@ function RU.saved()
   return nil
 end
 
-function RU.new_run(hero, second)
+function RU.new_run(hero, second, fixed)
   local seed = (S.seed * 48271 + (K.clock() % 9973)) % 2147483647
   if seed <= 0 then seed = 17 end
   S.seed = seed
-  S.run = Run.new(seed % 16777213 + 1, hero or S.pick_hero or 'escargot', second or S.pick_ink)
+  local ch = nil
+  for k, on in pairs(S.pick_ch or {}) do if on and M.ch_open(k) then ch = ch or {}; ch[k] = true end end
+  S.run = Run.new(fixed or S.pick_seed or (seed % 16777213 + 1), hero or S.pick_hero or 'escargot', second or S.pick_ink, { ch = ch, lv = M.levels() })
   S.run.path = {}
+  S.run.phase = 'chapter'                                -- the chapter heading first, then the map
+  S.pick_seed, S.lib, S.endpage = nil, nil, nil
   S.fight, S.view, S.rv, S.msel, S.rsel, S.psel, S.pmsg = nil, nil, nil, nil, nil, nil, nil
   S.screen = 'run'
   RU.save()
@@ -710,6 +826,7 @@ function RU.resume()
   S.run = X
   X.hero = X.hero or 'escargot'                       -- saves from before milestone 3: Sir Escargot, Verdigris
   X.second = X.second or 'verd'
+  X.lv = X.lv or M.levels()                             -- saves from before 1.0
   D.set_hero(X.hero, X.second)
   S.fight = X.phase == 'combat' and X.fight or nil
   S.view, S.rv, S.msel, S.rsel, S.psel, S.sel, S.vsel = nil, nil, nil, nil, nil, nil, nil
@@ -725,13 +842,22 @@ function RU.draw_heroes()
   S.pick_hero = S.pick_hero or 'escargot'
   for i, k in ipairs(D.HERO_ORDER) do
     local x = 8 + (i - 1) * 94
-    L.sprite(k .. '_head72', x + 11, 62)
+    if M.hero_open(k) then L.sprite(k .. '_head72', x + 11, 62) else L.sprite('sealed_head72', x + 11, 62) end
     if S.pick_hero == k then K.vec(function(gg) V.rect(gg, x + 5, 56, 84, 84, 3) end)
     else K.vec(function(gg) V.rect(gg, x + 8, 59, 78, 78, 1) end) end
     local kk = k
     K.hit(x, 50, 94, 96, function() S.pick_hero = kk end)
   end
   local h = D.HEROES[S.pick_hero]
+  if not M.hero_open(S.pick_hero) then
+    L.sprite('sealed_' .. h.key, 8, 160)
+    K.text(214, 166, 'A sealed page', 25, { bold = true })
+    local y = 206 + K.rich(214, 206, Lore.SEALED[h.key], 18, 250, nil, 22) + 18
+    K.rich(214, y, '*To break the seal:* ' .. M.HERO_FEAT[h.key], 18, 250, nil, 22)
+    K.rich(16, 460, 'Three heroes are sealed when the book is new. Each seal breaks for something you do in a run.', 18, 448, nil, 21)
+    K.button(90, 710, 300, 50, 'Back', function() S.screen = 'title' end)
+    return
+  end
   L.sprite(h.key .. '_196', 8, 160)
   local x, y = 214, 160
   K.text(x, y, h.name, 25, { bold = true }); y = y + 32
@@ -777,7 +903,10 @@ function RU.draw_inks()
   if S.pick_ink then
     K.button(90, 640, 300, 56, 'Begin the run', function() S.screen = 'run'; RU.new_run(S.pick_hero, S.pick_ink) end, true)
   else K.center(0, W, 656, 'Tap an ink to choose it.', 20) end
-  K.button(90, 710, 300, 50, 'Back', function() S.screen = 'heroes' end)
+  K.button(20, 710, 150, 50, 'Back', function() S.screen = 'heroes' end, false, 20)
+  local on = M.count(S.pick_ch)
+  K.button(186, 710, 274, 50, (on > 0 and (on == 1 and '1 challenge on' or (on .. ' challenges on')) or 'Challenges') .. (S.pick_seed and ', seed set' or ''),
+    function() S.screen = 'challenges' end, on > 0, 20)
 end
 
 ------------------------------------------------------------------ the router
@@ -789,7 +918,7 @@ function RU.draw()
     local F = X.fight
     if F and F.over and not F.res then
       Run.after_fight(X)
-      S.fight, S.view, S.sel, S.vsel = nil, nil, nil, nil
+      S.fight, S.view, S.sel, S.vsel, S.endpage = nil, nil, nil, nil, nil
       RU.save()
     else
       S.fight = F
@@ -810,7 +939,10 @@ function RU.draw()
   end
   if X.phase == 'combat' then return false end
   local ph = X.phase
+  -- something was opened: told on a page of its own, never in the middle of a fight
+  if #M.news > 0 and ph ~= 'dead' and ph ~= 'won' then require('library').draw_news(function() end) return true end
   if ph == 'map' then draw_map(X)
+  elseif ph == 'chapter' then draw_chapter(X)
   elseif ph == 'reward' then draw_reward(X)
   elseif ph == 'chest' then draw_chest(X)
   elseif ph == 'candle' then draw_candle(X)
@@ -824,6 +956,7 @@ end
 function RU.back()
   local X = S.run
   if S.rv then S.rv = (S.rv.back) or nil return true end
+  if X and (X.phase == 'dead' or X.phase == 'won') then return true end      -- the end pages have their own buttons
   if X and X.phase ~= 'combat' then S.rv = { kind = 'menu' } return true end
   return false
 end
