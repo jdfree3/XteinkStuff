@@ -1,0 +1,108 @@
+card_key,name,ink,type,rarity,token,has_hand_art,has_card_view_art,has_ally_face
+ash_wyrm,Ash Wyrm,verm,ally,r,,False,False,False
+badger,Badger,verd,ally,c,,False,False,False
+banner_bearer,Bannerman,gilt,ally,c,,False,False,False
+bastion,Bastion,gilt,spell,c,,False,False,
+blank_page,Blank Page,lamp,spell,u,,False,False,
+bloodlet,Bloodlet,verm,spell,c,,False,False,
+bloom,Bloom,verd,spell,u,,False,False,
+boar,Boar,verd,ally,u,,False,False,False
+bonfire,Bonfire,verm,spell,r,,False,False,
+bookbinder,Bookbinder,neu,ally,u,,False,False,False
+bookworm,Bookworm,neu,ally,c,,True,True,True
+bramble,Bramble,verd,spell,c,,True,True,
+briar_hedge,Briar Hedge,verd,ally,u,,False,False,False
+bulwark,Bulwark,gilt,charm,r,,False,False,
+burrow,Burrow,verd,spell,c,,False,False,
+candle,Candle,neu,spell,c,,True,True,
+cathedral,Cathedral,gilt,charm,r,,False,False,
+codex,Codex,gall,charm,u,,False,False,
+commentary,Commentary,gall,charm,r,,False,False,
+copyist,Copyist,gall,ally,s,,True,True,True
+crimson_vow,Crimson Vow,verm,charm,r,,False,False,
+cross_reference,See Also,gall,spell,c,,False,False,
+decay,Decay,lamp,spell,u,,False,False,
+double_entry,Ledger,gall,spell,c,,False,False,
+drake,Drake,neu,ally,r,,True,True,True
+ember_hound,Firedog,verm,ally,u,,False,False,False
+fire_line,Fire Line,verm,spell,u,,False,False,
+firebrand,Firebrand,verm,ally,u,,False,False,False
+folio,Folio,neu,charm,r,,False,False,
+footnote,Footnote,gall,spell,c,,False,False,
+fox_cub,Fox Cub,verd,ally,c,,False,False,False
+gargoyle,Gargoyle,neu,ally,u,,True,True,True
+gild,Gild,gilt,spell,c,,False,False,
+gilt_edge,Gilt Edge,gilt,spell,c,,False,False,
+gilt_lion,Gilt Lion,gilt,ally,r,,True,True,True
+gold_leaf,Gold Leaf,gilt,spell,u,,False,False,
+grave_moth,Grave Moth,lamp,ally,u,,True,True,True
+great_stag,Great Stag,verd,ally,r,,False,False,False
+greening,Greening,verd,charm,u,,False,False,
+halo,Halo,gilt,spell,c,,False,False,
+hart,Hart,verd,ally,u,,True,True,True
+hedgehog,Hedgehog,verd,ally,s,,True,True,True
+heraldry,Heraldry,gilt,charm,u,,False,False,
+hollow_monk,Pale Monk,lamp,ally,r,,False,False,False
+ink_rot,Ink Rot,lamp,spell,c,,False,False,
+inkpot,Inkpot,neu,spell,c,,False,False,
+kindle,Kindle,verm,spell,c,,False,False,
+kit,Kit,verd,ally,c,true,True,True,False
+knight_errant,Paladin,gilt,ally,u,,False,False,False
+lantern,Lantern,gilt,spell,c,,True,True,
+lectern,Lectern,gall,charm,r,,False,False,
+librarian,Librarian,gall,ally,r,,False,False,False
+long_night,Long Night,lamp,spell,r,,False,False,
+martyrs_ink,Martyr's Ink,verm,spell,u,,False,False,
+mite,Mite,lamp,ally,c,,False,False,False
+moss,Moss,verd,spell,c,,False,False,
+nettle,Nettle,verd,spell,c,,False,False,
+night_ink,Night Ink,lamp,charm,r,,False,False,
+oath,Oath,gilt,spell,u,,False,False,
+old_oak,Old Oak,verd,ally,r,,True,True,True
+owl_scribe,Owl Scribe,gall,ally,u,,True,True,True
+paladin,Paladin,gilt,ally,u,,True,True,True
+parry,Parry,neu,spell,s,,True,True,
+phoenix,Phoenix,verm,ally,r,,False,False,False
+pocket_edition,Pocketbook,gall,spell,c,,False,False,
+pumice,Pumice,lamp,spell,c,,False,False,
+quick_study,Quick Study,gall,spell,u,,False,False,
+quill_jab,Quill Jab,gall,spell,c,,False,False,
+rat_clerk,Rat Clerk,gall,ally,c,,False,False,False
+raven,Raven,lamp,ally,u,,False,False,False
+recopy,Recopy,gall,spell,u,,False,False,
+red_imp,Red Imp,verm,ally,s,,True,True,True
+red_ruling,Red Ruling,verm,spell,c,,False,False,
+red_wrath,Red Wrath,verm,charm,u,,False,False,
+redraft,Redraft,neu,spell,u,,False,False,
+regret,Regret,neu,curse,c,,False,False,
+reliquary_guard,Relic Guard,gilt,ally,u,,False,False,False
+rhetoric,Rhetoric,gall,spell,u,,False,False,
+riddle,Riddle,gall,spell,r,,False,False,
+root_bind,Root Bind,verd,spell,u,,False,False,
+rubric,Rubric,verm,spell,c,,False,False,
+salamander,Salamander,verm,ally,c,,False,False,False
+sapling,Sapling,verd,ally,c,true,False,False,False
+scholar,Scholar,gall,ally,u,,False,False,False
+scorch,Scorch,verm,spell,c,,False,False,
+scrape_clean,Scrape Clean,lamp,spell,c,,False,False,
+scratch,Scratch,lamp,spell,c,,False,False,
+scribes_knife,Penknife,neu,spell,c,,False,False,
+second_draft,Revision,neu,spell,u,,False,False,
+seep,Seep,lamp,spell,c,,False,False,
+shield_wall,Shield Wall,gilt,spell,c,,False,False,
+skim,Skim,gall,spell,c,,False,False,
+smear,Smear,lamp,spell,c,,False,False,
+smudge,Smudge,neu,curse,c,,False,False,
+spark,Spark,verm,spell,c,,False,False,
+spread,Spread,lamp,spell,u,,False,False,
+squire,Squire,gilt,ally,s,,True,True,True
+stain,Stain,neu,curse,c,,False,False,
+stampede,Stampede,verd,spell,r,,False,False,
+strike,Strike,neu,spell,s,,True,True,
+sun_disk,Sun Disk,gilt,spell,r,,False,False,
+underline,Underline,verm,spell,c,,False,False,
+unwrite,Unwrite,lamp,spell,r,,False,False,
+vellum,Vellum,lamp,charm,u,,False,False,
+warren,Warren,verd,spell,c,,True,True,
+wasp,Wasp,lamp,ally,s,,True,True,True
+wild_hunt,Wild Hunt,verd,charm,r,,False,False,

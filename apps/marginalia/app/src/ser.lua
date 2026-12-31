@@ -4,46 +4,55 @@
 -- written twice (the run state has none). Strings are quoted with \" \\ \n escapes.
 local M = {}
 
-local function enc(v, out)
+-- keys and strings come from a small set, so their written form is kept (0.5.0)
+local KEY, STR, held = {}, {}, 0
+local function quote(v)
+  local q = '"' .. v:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n') .. '"'
+  if held > 600 then STR, held = {}, 0 end
+  STR[v] = q; held = held + 1
+  return q
+end
+-- tables that never change once made (the map) are written once: M.freeze(t)
+local FROZEN = setmetatable({}, { __mode = 'k' })
+function M.freeze(t) if t and FROZEN[t] == nil then FROZEN[t] = true end end
+local out, n
+local function enc(v)
   local t = type(v)
   if t == 'table' then
-    out[#out + 1] = '{'
-    local n = #v
-    for i = 1, n do enc(v[i], out); out[#out + 1] = ',' end
-    for k, x in pairs(v) do
-      local kt = type(k)
-      if not (kt == 'number' and math.type(k) == 'integer' and k >= 1 and k <= n) then
-        if kt == 'string' then
-          if k:match('^[%a_][%w_]*$') then out[#out + 1] = k else enc(k, out) end
-        elseif kt == 'number' then
-          out[#out + 1] = '['; enc(k, out); out[#out + 1] = ']'
-        else
-          error('bad key type ' .. kt)
-        end
-        out[#out + 1] = '='
-        enc(x, out)
-        out[#out + 1] = ','
+    local fz = FROZEN[v]
+    if fz and fz ~= true then n = n + 1; out[n] = fz return end
+    local n0 = n
+    n = n + 1; out[n] = '{'
+    local len = #v
+    for i = 1, len do enc(v[i]); n = n + 1; out[n] = ',' end
+    for k, x in next, v do
+      if type(k) == 'string' then
+        local ks = KEY[k]
+        if not ks then ks = (k:match('^[%a_][%w_]*$') and k or quote(k)) .. '='; KEY[k] = ks end
+        n = n + 1; out[n] = ks
+        enc(x); n = n + 1; out[n] = ','
+      elseif not (math.type(k) == 'integer' and k >= 1 and k <= len) then
+        if type(k) ~= 'number' then error('bad key type ' .. type(k)) end
+        n = n + 1; out[n] = '['; enc(k); n = n + 1; out[n] = ']='
+        enc(x); n = n + 1; out[n] = ','
       end
     end
-    out[#out + 1] = '}'
-  elseif t == 'string' then
-    out[#out + 1] = '"' .. v:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n') .. '"'
-  elseif t == 'number' then
-    if math.type(v) == 'integer' then out[#out + 1] = string.format('%d', v)
-    else out[#out + 1] = string.format('%.17g', v) end
-  elseif t == 'boolean' then
-    out[#out + 1] = v and 'T' or 'F'
-  elseif t == 'nil' then
-    out[#out + 1] = 'N'
-  else
-    error('cannot save a ' .. t)
-  end
+    n = n + 1; out[n] = '}'
+    if fz then FROZEN[v] = table.concat(out, '', n0 + 1, n) end
+  elseif t == 'string' then n = n + 1; out[n] = STR[v] or quote(v)
+  elseif t == 'number' then n = n + 1; out[n] = math.type(v) == 'integer' and v or string.format('%.17g', v)
+  elseif t == 'boolean' then n = n + 1; out[n] = v and 'T' or 'F'
+  elseif t == 'nil' then n = n + 1; out[n] = 'N'
+  else error('cannot save a ' .. t) end
 end
 
 function M.encode(v)
-  local out = {}
-  enc(v, out)
-  return table.concat(out)
+  out, n = {}, 0
+  local ok, e = pcall(enc, v)
+  local s = ok and table.concat(out) or nil
+  out = nil
+  if not ok then error(e, 0) end
+  return s
 end
 
 function M.decode(s)

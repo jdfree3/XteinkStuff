@@ -90,10 +90,6 @@ h.L.execute('__TEST.api.S.screen="test"'); shot('test')
 for p in (1, 7, 12, 25, 31, 32, 40, 46):
     h.L.execute('__TEST.api.S.screen="gallery"; __TEST.api.S.gpage=%d' % p); shot('gallery%02d' % p)
 
-# fallback 1: the package cannot seek
-h2 = Harness(BUILD); h2.no_seek = True
-h2.L.execute('__TEST.api.U.start_fight(6)'); shot('noseek_combat', h2)
-print('no seek: status', h2.L.eval("__TEST.api.A.status"), 'seek', h2.L.eval("tostring(__TEST.api.A.seek)"))
 # fallback 2: no picture data at all
 h3 = Harness(BUILD); h3.data = {}
 shot('nodata_title', h3)

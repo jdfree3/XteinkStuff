@@ -144,8 +144,7 @@ local function draw_map(X)
   local top = MB + VIS - 1 >= nf
   -- the boss at the top, from the start
   local boss = D.BOSS[X.boss]
-  if K.art_ok('lane_' .. X.boss) then K.pic('lane_' .. X.boss, 192, 74)
-  elseif L.has_sprite('boss_' .. X.boss) then L.sprite('boss_' .. X.boss, 192, 74) end
+  L.sprite('lane_' .. X.boss, 192, 74)
   K.rich(300, 100, '*' .. boss.name .. '*, ' .. boss.hp .. ' health' .. (boss.note and (', ' .. boss.note) or ''), 18, 170, nil, 21)
   if not top then K.text(8, 76, (nf - (MB + VIS - 1)) .. ' more ' .. ((nf - (MB + VIS - 1)) == 1 and 'floor' or 'floors') .. ' above', 18) end
   -- paths, then nodes; a path to a floor out of view is a short trail toward the edge
@@ -321,9 +320,8 @@ local function draw_candle(X)
   head(X)
   local cd = X.candle
   K.center(0, W, 58, 'Candle', 32)
-  -- Josh's engraving: lit until a choice is made, then snuffed (the 1 bit candle when pictures fail)
-  local scene = cd.done and 'scene_candle_out' or 'scene_candle_lit'
-  if K.art_ok(scene) then K.pic(scene, 165, 100) else L.sprite('art_candle', 156, 144) end
+  -- lit until a choice is made, then snuffed
+  L.sprite(cd.done and 'scene_candle_out' or 'scene_candle_lit', 165, 100)
   if cd.done then
     -- the page says the visit is over: the candle is out, and what you did by it
     K.center(0, W, 290, 'The candle gutters out.', 25, true)
@@ -667,6 +665,7 @@ function RU.save()
   if not X then return end
   if X.fight and X.fight.res then return end            -- never mid step; the turn's start is saved
   if X.phase == 'dead' or X.phase == 'won' then RU.forget() return end
+  require('ser').freeze(X.map)
   local ok, s = pcall(function() return require('ser').encode(X) end)
   if not ok or not s then return end
   -- most taps (selecting, reading) change nothing in the run: write only when it changed
@@ -726,21 +725,18 @@ function RU.draw_heroes()
   S.pick_hero = S.pick_hero or 'escargot'
   for i, k in ipairs(D.HERO_ORDER) do
     local x = 8 + (i - 1) * 94
-    local nm = 'd_' .. k .. '_head72'
-    if not L.try_sprite(nm, x + 11, 62) then K.center(x, 94, 90, D.HEROES[k].name, 18) end
+    L.sprite(k .. '_head72', x + 11, 62)
     if S.pick_hero == k then K.vec(function(gg) V.rect(gg, x + 5, 56, 84, 84, 3) end)
     else K.vec(function(gg) V.rect(gg, x + 8, 59, 78, 78, 1) end) end
     local kk = k
     K.hit(x, 50, 94, 96, function() S.pick_hero = kk end)
   end
   local h = D.HEROES[S.pick_hero]
-  -- the portrait goes into the paper layer as a 1 bit copy: the four tone picture did not show on the
-  -- device on this screen (0.4.1, Dec 14 2026) while the 1 bit heads did
-  if not L.try_sprite('d_' .. h.key .. '_196', 8, 160) and K.art_ok(h.key .. '_196') then K.pic(h.key .. '_196', 8, 160) end
+  L.sprite(h.key .. '_196', 8, 160)
   local x, y = 214, 160
   K.text(x, y, h.name, 25, { bold = true }); y = y + 32
   K.text(x, y, h.title, 18); y = y + 30
-  L.try_sprite('d_icon26_' .. D.INK_ICON[h.ink], x, y)
+  L.sprite('icon26_' .. D.INK_ICON[h.ink], x, y)
   K.text(x + 32, y + 2, D.INK_NAME[h.ink] .. ', ' .. h.hp .. ' health', 20); y = y + 38
   y = y + K.rich(x, y, '*' .. h.power.name .. '* (' .. h.power.cost .. ' ink): ' .. h.power.text, 18, 256, nil, 21) + 10
   y = y + K.rich(x, y, '*' .. h.trait.name .. ':* ' .. h.trait.text, 18, 256, nil, 21) + 10
@@ -767,7 +763,7 @@ function RU.draw_inks()
   for i, ink in ipairs(S.ink_offer or { 'verd', 'gilt' }) do
     local y = 90 + (i - 1) * 270
     local sel = S.pick_ink == ink
-    L.try_sprite('d_icon36_' .. D.INK_ICON[ink], 20, y + 10)
+    L.sprite('icon36_' .. D.INK_ICON[ink], 20, y + 10)
     K.text(66, y + 14, D.INK_NAME[ink], 25, { bold = true })
     K.rich(20, y + 56, D.INK_IDEA[ink], 18, 300, nil, 21)
     K.text(20, y + 120, 'Its starter ally:', 18)

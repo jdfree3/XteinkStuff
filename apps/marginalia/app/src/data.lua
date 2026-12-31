@@ -127,10 +127,6 @@ D.CARDS = {
 }
 for k, v in pairs(require('cards3')) do D.CARDS[k] = v end
 for k, v in pairs(D.CARDS) do v.pic = v.pic or k end
--- allies on the board use these portraits (sprite ally_<name>)
-D.PORTRAIT = { squire = 'squire', hedgehog = 'hedgehog', paladin = 'paladin', gilt_lion = 'gilt_lion', hart = 'hart',
-  old_oak = 'old_oak', bookworm = 'bookworm', kit = 'kit', gargoyle = 'gargoyle', drake = 'drake', sapling = 'sapling' }
-
 -- the card's rules as played: its Revised version when the card is revised
 local UPC = {}
 function D.def(c)

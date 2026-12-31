@@ -1,6 +1,7 @@
 -- The paper layer: all text (IM Fell English SC glyphs) and 1 bit sprites of a screen are ORed into
--- one 480 x 800 1 bit image, which is drawn first with a single image call. Vector lines and the
--- four tone pictures are drawn on top of it. The image is rebuilt only when its contents change.
+-- one 480 x 800 1 bit image, which is drawn first with a single image call. Vector lines are drawn on
+-- top of it. Since 0.5.0 every picture of the game is pure black and white and goes in here too, so the
+-- game keeps one decoded image and one data file open. Rebuilt only when its contents change.
 --
 --   L.begin()                         start a frame
 --   L.text(x, y, s, size, opts)       y is the top of the line box; opts: bold, align ('center' |
@@ -17,9 +18,15 @@ local FD = require('fontdata')
 local SD = require('spriteindex')
 
 local L = {}
-local SW, SH, NW = 480, 800, 20          -- NW words of 24 bits per row
+local SW, SH = 480, 800
+local NW <const> = 10                    -- words of 48 bits per row (0.5.0: were 20 of 24)
+local WM <const> = (1 << 48) - 1
 local BAND = 32
-local BLANK = string.rep('\0', SW // 8)
+local NB = SH // BAND                    -- 25 bands of 32 rows
+local BLANK = string.rep('\0', SW // 8 * BAND)
+local PACK_BAND = '>' .. string.rep('I6', NW * BAND)
+local ZERO = {}
+for i = 1, BAND * NW do ZERO[i] = 0 end
 
 ------------------------------------------------------------------ fonts
 local fonts = {}
@@ -28,7 +35,7 @@ local function font(size)
   if f then return f end
   local d = FD[size]
   if not d then error('no font size ' .. tostring(size)) end
-  f = { lh = d.lh, base = d.base, g = {} }
+  f = { lh = d.lh, base = d.base, g = {}, m = {} }
   for rec in (d.data .. '|'):gmatch('([^|]*)|') do
     local c, adv, xo, yo, w, h, b64 = rec:match('^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(.*)$')
     if c then
@@ -47,6 +54,9 @@ local function glyph(f, c) return f.g[c] or f.g[63] end
 
 function L.width(s, size, bold)
   local f, w = font(size), 0
+  local set = f.runs
+  if bold then set = f.runs_b end
+  if set and set[s] then return set[s].w end
   for _, c in utf8.codes(s) do w = w + string.unpack('b', glyph(f, c)) + (bold and 1 or 0) end
   return w
 end
@@ -72,14 +82,15 @@ local function marker(n)
   local a, b, c = n // 400, n // 20 % 20, n % 20
   return M:sub(a + 1, a + 1) .. M:sub(b + 1, b + 1) .. M:sub(c + 1, c + 1)
 end
--- one reader for data/sprites.txt, reused (seek to the record); reopened once when a read fails
+-- one reader for data/sprites.txt, reused (seek to the record); reopened once when a read fails.
+-- L.fails counts reads that failed in a row since the last good one (shown on the device test page)
 local reader = nil
 L.reads, L.read_ms, L.read_fail = 0, 0, 0
 local function read_sprite(d)
   for attempt = 1, 2 do
     if not reader then
       local ok, r = pcall(function() return ctx.package:open_text(SD._file, { max_line_bytes = 512 }) end)
-      if not ok or r == nil or type(r) == 'string' then return nil end
+      if not ok or r == nil or type(r) == 'string' then L.read_fail = L.read_fail + 1 return nil end
       reader = r
     end
     local parts, good = {}, pcall(function() reader:seek(d[3] * SD._stride) end)
@@ -98,14 +109,18 @@ local function read_sprite(d)
 end
 function L.close() if reader then pcall(function() reader:close() end); reader = nil end end
 
--- decoded sprites are kept up to CACHE_MAX bytes (least recently used go first); a big one (the
--- title frame, full card frames) is kept alone in its own slot
+-- decoded sprites are kept up to CACHE_MAX bytes (least recently read go first); the big ones (the
+-- cover, full card frames, large foes, hero portraits) are kept apart, the last BIG_KEEP of them
 local sprites, order, held = {}, {}, 0
-local CACHE_MAX = 96 * 1024
-local big = { name = nil, s = nil }
+local CACHE_MAX = 128 * 1024
+local bigs, BIG_KEEP = {}, 3
 local function remember(name, s)
   local n = #s.bits
-  if n > 6000 then big.name, big.s = name, s return end
+  if n > 6000 then
+    table.insert(bigs, 1, { name = name, s = s })
+    bigs[BIG_KEEP + 1] = nil
+    return
+  end
   sprites[name] = s
   order[#order + 1] = name
   held = held + n
@@ -115,35 +130,32 @@ local function remember(name, s)
     if o and old ~= name then held = held - #o.bits; sprites[old] = nil end
   end
 end
--- L.provider(name) -> w, h, bits for sprites not in spritedata (the 1 bit engravings in the data
--- section, d_ names); set by ui.lua
-L.provider = nil
 local function sprite(name)
   local s = sprites[name]
   if s then return s end
-  if big.name == name then return big.s end
-  local d = SD[name]
-  if not d and L.provider then
-    local w, h, bits = L.provider(name)
-    if not bits then return nil end
-    s = { w = w, h = h, bw = (w + 7) // 8, bits = bits }
-    remember(name, s)
-    return s
+  for i = 1, #bigs do
+    local b = bigs[i]
+    if b.name == name then
+      if i > 1 then table.remove(bigs, i); table.insert(bigs, 1, b) end
+      return b.s
+    end
   end
+  local d = SD[name]
   if not d then return nil end          -- a missing sprite draws nothing rather than stopping the game
   local t0 = now()
   local packed = read_sprite(d)
   L.reads = L.reads + 1
   L.read_ms = L.read_ms + now() - t0
   if not packed then return nil end
-  s = { w = d[1], h = d[2], bw = (d[1] + 7) // 8, bits = B.unzero(B.decode(packed)) }
+  local bw = (d[1] + 7) // 8
+  local bits = B.unzero(B.decode(packed))
   packed = nil
+  if d[5] == 1 then bits = B.unrow(bits, bw, d[2]) end
+  s = { w = d[1], h = d[2], bw = bw, bits = bits }
   remember(name, s)
   return s
 end
-function L.sprite_size(name) local d = SD[name]; return d[1], d[2] end
--- a 1 bit sprite's pixels (rows MSB left, bw bytes a row), for pictures that composite it
-function L.bits(name) local sp = sprite(name); if not sp then error('no sprite ' .. tostring(name)) end; return sp.w, sp.h, sp.bw, sp.bits end
+function L.sprite_size(name) local d = SD[name]; if d then return d[1], d[2] end end
 function L.has_sprite(name) return SD[name] ~= nil end
 function L.forget_sprite(name) sprites[name] = nil end
 
@@ -153,53 +165,82 @@ function L.begin() Q = {}; K = {}; kn = 0 end
 local function key(s) kn = kn + 1; K[kn] = s end
 local function q(it) it.k = kn; Q[#Q + 1] = it end
 
+-- a line of text as a run: x offset and glyph, one after the other; runs are kept for the strings drawn
+-- lately (0.5.0), up to about RUN_MAX letters
+local RUN_MAX = 4000
+local run_chars, run_fonts = 0, {}
+local function run_of(f, s, bold)
+  local set = f.runs
+  if bold then set = f.runs_b end
+  if set then
+    local r = set[s]
+    if r then return r end
+  else
+    set = {}
+    if bold then f.runs_b = set else f.runs = set end
+    run_fonts[f] = true
+  end
+  local r, n, pen = {}, 0, 0
+  local lo, hi = 999, -999
+  for _, c in utf8.codes(s) do
+    local g = f.m[c]
+    if not g then
+      local bits = glyph(f, c)
+      local adv, xo, yo, gw, gh = string.unpack('bbbBB', bits)
+      g = { adv = adv, xo = xo, y = f.base + yo, w = gw, h = gh, bw = (gw + 7) // 8, bits = bits }
+      f.m[c] = g
+    end
+    if g.w > 0 then
+      r[n + 1], r[n + 2] = pen + g.xo, g
+      n = n + 2
+      if bold then r[n + 1], r[n + 2] = pen + g.xo + 1, g; n = n + 2 end
+      if g.y < lo then lo = g.y end
+      if g.y + g.h > hi then hi = g.y + g.h end
+    end
+    pen = pen + g.adv + (bold and 1 or 0)
+  end
+  r.w, r.y, r.h = pen, lo, hi - lo
+  run_chars = run_chars + #s
+  if run_chars > RUN_MAX then
+    for k in pairs(run_fonts) do k.runs, k.runs_b = nil, nil end
+    run_chars, run_fonts = #s, { [f] = true }
+    set = {}
+    if bold then f.runs_b = set else f.runs = set end
+  end
+  set[s] = r
+  return r
+end
+
 function L.text(x, y, s, size, opts)
   s = tostring(s)
   if s == '' then return end
-  local f = font(size)
   local bold = opts and opts.bold
-  local w = nil
+  local r = run_of(font(size), s, bold)
   if opts and opts.align then
-    w = L.width(s, size, bold)
-    if opts.align == 'center' then x = x + ((opts.w or 0) - w) // 2
-    elseif opts.align == 'right' then x = x + (opts.w or 0) - w end
+    if opts.align == 'center' then x = x + ((opts.w or 0) - r.w) // 2
+    elseif opts.align == 'right' then x = x + (opts.w or 0) - r.w end
   end
   x, y = math.floor(x), math.floor(y)
   key('t' .. x .. ',' .. y .. ',' .. size .. (bold and 'b' or 'n') .. s)
-  local pen = x
-  for _, c in utf8.codes(s) do
-    local g = glyph(f, c)
-    local adv, xo, yo, gw, gh = string.unpack('bbbBB', g)
-    if gw > 0 then
-      local it = { x = pen + xo, y = y + f.base + yo, h = gh, bw = (gw + 7) // 8, bits = g, off = 5 }
-      q(it)
-      if bold then q({ x = it.x + 1, y = it.y, h = gh, bw = it.bw, bits = g, off = 5 }) end
-    end
-    pen = pen + adv + (bold and 1 or 0)
-  end
-  return pen - x
+  if r.h > 0 then q({ x = x, y = y + r.y, h = r.h, top = y, run = r }) end
+  return r.w
 end
 
--- true when the sprite exists and was drawn (a d_ engraving may not be readable this frame)
 -- true when the sprite can be drawn now (loads it), without drawing it
 function L.ready(name) return sprite(name) ~= nil end
 
+-- draws it; false when there is no such picture or it cannot be read now (the next frame tries again)
+L.missed = 0
 function L.try_sprite(name, x, y)
   local s = sprite(name)
-  if not s then return false end
+  if not s then L.missed = L.missed + 1 return false end
   x, y = math.floor(x), math.floor(y)
   key('s' .. name .. ',' .. x .. ',' .. y)
-  q({ x = x, y = y, h = s.h, bw = s.bw, bits = s.bits, off = 0 })
+  q({ x = x, y = y, h = s.h, bw = s.bw, bits = s.bits })
   return true
 end
 
-function L.sprite(name, x, y)
-  local s = sprite(name)
-  if not s then return end
-  x, y = math.floor(x), math.floor(y)
-  key('s' .. name .. ',' .. x .. ',' .. y)
-  q({ x = x, y = y, h = s.h, bw = s.bw, bits = s.bits, off = 0 })
-end
+L.sprite = L.try_sprite
 
 function L.clear(x, y, w, h)
   key('c' .. x .. ',' .. y .. ',' .. w .. ',' .. h)
@@ -213,81 +254,182 @@ function L.hatch(x, y, w, h, step)
 end
 
 ------------------------------------------------------------------ composing
-local function put(W, base, p, byte)
-  if p < 0 then
-    if p <= -8 then return end
-    byte = (byte << -p) & 0xFF; p = 0
-  end
-  if p > SW - 8 then
-    if p >= SW then return end
-    byte = byte & ((0xFF << (p + 8 - SW)) & 0xFF)
-  end
-  local wi = p // 24
-  local off = p - wi * 24
-  local idx = base + wi + 1
-  if off <= 16 then
-    W[idx] = W[idx] | (byte << (16 - off))
-  else
-    local k = off - 16
-    W[idx] = W[idx] | (byte >> k)
-    local lo = byte & ((1 << k) - 1)
-    if lo ~= 0 and W[idx + 1] then W[idx + 1] = W[idx + 1] | (lo << (24 - k)) end   -- nothing spills past the right edge
-  end
-end
-
 local function clear_row(W, base, x0, x1)
   if x0 < 0 then x0 = 0 end
   if x1 > SW - 1 then x1 = SW - 1 end
   if x1 < x0 then return end
-  for wi = x0 // 24, x1 // 24 do
-    local lo = math.max(x0, wi * 24) - wi * 24
-    local hi = math.min(x1, wi * 24 + 23) - wi * 24
-    local mask = ((1 << (hi - lo + 1)) - 1) << (23 - hi)
+  for wi = x0 // 48, x1 // 48 do
+    local a = wi * 48
+    local lo = x0 > a and x0 - a or 0
+    local hi = x1 < a + 47 and x1 - a or 47
     local idx = base + wi + 1
-    W[idx] = W[idx] & (~mask & 0xFFFFFF)
+    W[idx] = W[idx] & ~(((1 << (hi - lo + 1)) - 1) << (47 - hi))
   end
 end
 
+-- the 45 degree hatching of a row as one word: dots where (x + phase) divides by the step; steps divide 48
+local HP = {}
+local function hatch_word(st, phase)
+  local k = st * 64 + phase
+  local w = HP[k]
+  if not w then
+    w = 0
+    for i = 0, 47 do if (i + phase) % st == 0 then w = w | 1 << (47 - i) end end
+    HP[k] = w
+  end
+  return w
+end
+
+-- string.unpack formats: a column of 1 to 6 bytes from one row, or from four rows of bw bytes at once
+local PART, FOUR = {}, {}
+for n = 1, 6 do PART[n] = '>I' .. n end
+local function four(n, bw)
+  local k = bw * 8 + n
+  local f = FOUR[k]
+  if not f then
+    f = '>I' .. n .. (string.rep('x', bw - n) .. 'I' .. n):rep(3)
+    FOUR[k] = f
+  end
+  return f
+end
+
+-- ORs a bitmap (rows of bw bytes from byte `first` of bits) into W, a band of BAND rows from y0 with its
+-- LAST row first
+local function paint(bits, first, x, iy, bw, h, W, y0)
+  local ya, yb = y0, y0 + BAND - 1
+  if iy > ya then ya = iy end
+  if iy + h - 1 < yb then yb = iy + h - 1 end
+  if yb < ya then return end
+  local top = (y0 + BAND - 1 - ya) * NW          -- the word before the first painted row
+  -- six bytes at a time, column by column (the word and the shift are the same for every row), four rows
+  -- with one string.unpack (0.5.0)
+  local unpack = string.unpack
+  local rows = yb - ya + 1
+  local n4 = rows // 4
+  local n1 = rows - n4 * 4
+  local o = first + (ya - iy) * bw
+  local bw4 = bw * 4
+  for g = 0, bw - 1, 6 do
+    local p = x + g * 8
+    if p >= SW then break end
+    if p > -48 then
+      local nb = bw - g
+      if nb > 6 then nb = 6 end
+      local f1, f4 = PART[nb], FOUR[bw * 8 + nb] or four(nb, bw)
+      local wi = p // 48
+      local s = 48 - nb * 8 - p + wi * 48        -- shift left into the word (negative: right)
+      local q, idx = o + g, top + wi + 1
+      if p < 0 or p - wi * 48 + nb * 8 > 48 then
+        -- over two words, or cut at an edge of the screen
+        local lo = s + 48
+        local left, right = wi >= 0, wi < NW - 1
+        for _ = 1, n4 do
+          local a, b, c, d = unpack(f4, bits, q)
+          local i2, i3, i4 = idx - NW, idx - 2 * NW, idx - 3 * NW
+          if left then
+            W[idx] = W[idx] | a << s; W[i2] = W[i2] | b << s
+            W[i3] = W[i3] | c << s; W[i4] = W[i4] | d << s
+          end
+          if right then
+            W[idx + 1] = W[idx + 1] | a << lo & WM; W[i2 + 1] = W[i2 + 1] | b << lo & WM
+            W[i3 + 1] = W[i3 + 1] | c << lo & WM; W[i4 + 1] = W[i4 + 1] | d << lo & WM
+          end
+          q = q + bw4; idx = i4 - NW
+        end
+        for _ = 1, n1 do
+          local a = unpack(f1, bits, q)
+          if left then W[idx] = W[idx] | a << s end
+          if right then W[idx + 1] = W[idx + 1] | a << lo & WM end
+          q = q + bw; idx = idx - NW
+        end
+      else
+        for _ = 1, n4 do
+          local a, b, c, d = unpack(f4, bits, q)
+          local i2, i3, i4 = idx - NW, idx - 2 * NW, idx - 3 * NW
+          W[idx] = W[idx] | a << s; W[i2] = W[i2] | b << s
+          W[i3] = W[i3] | c << s; W[i4] = W[i4] | d << s
+          q = q + bw4; idx = i4 - NW
+        end
+        for _ = 1, n1 do
+          W[idx] = W[idx] | unpack(f1, bits, q) << s
+          q = q + bw; idx = idx - NW
+        end
+      end
+    end
+  end
+end
+
+-- paints one item into W, a band of BAND rows starting at y0 with its LAST row first, as the BMP wants it
 local function apply(it, W, y0)
-  local ya = math.max(it.y, y0)
-  local yb = math.min(it.y + it.h - 1, y0 + BAND - 1, SH - 1)
+  local r = it.run
+  if r then
+    local x, y = it.x, it.top
+    for i = 1, #r, 2 do
+      local g = r[i + 1]
+      paint(g.bits, 6, x + r[i], y + g.y, g.bw, g.h, W, y0)
+    end
+    return
+  end
+  if it.bits then return paint(it.bits, 1, it.x, it.y, it.bw, it.h, W, y0) end
+  local iy, ya, yb = it.y, y0, y0 + BAND - 1
+  if iy > ya then ya = iy end
+  if iy + it.h - 1 < yb then yb = iy + it.h - 1 end
+  if yb < ya then return end
+  local top = (y0 + BAND - 1 - ya) * NW          -- the word before the first painted row
   if it.kind == 'clear' then
-    for ry = ya, yb do clear_row(W, (ry - y0) * NW, it.x, it.x + it.w - 1) end
+    for ry = ya, yb do clear_row(W, top - (ry - ya) * NW, it.x, it.x + it.w - 1) end
     return
   end
   if it.kind == 'hatch' then
-    local st = it.step
-    for ry = ya, yb do
-      local base = (ry - y0) * NW
-      local px = it.x + (st - (it.x + ry) % st) % st
-      while px < it.x + it.w do
-        if px >= 0 and px < SW then
-          local wi = px // 24
-          local idx = base + wi + 1
-          W[idx] = W[idx] | (1 << (23 - (px - wi * 24)))
-        end
-        px = px + st
+    local st, x0, x1 = it.step, math.max(it.x, 0), math.min(it.x + it.w - 1, SW - 1)
+    if x1 < x0 then return end
+    for wi = x0 // 48, x1 // 48 do
+      local a = wi * 48
+      local lo = x0 > a and x0 - a or 0
+      local hi = x1 < a + 47 and x1 - a or 47
+      local mask = ((1 << (hi - lo + 1)) - 1) << (47 - hi)
+      for ry = ya, yb do
+        local idx = top - (ry - ya) * NW + wi + 1
+        W[idx] = W[idx] | hatch_word(st, ry % st) & mask
       end
     end
-    return
   end
-  local bw, bits, x = it.bw, it.bits, it.x
-  local byte = string.byte
-  for ry = ya, yb do
-    local base = (ry - y0) * NW
-    local o = it.off + (ry - it.y) * bw
-    for i = 1, bw do
-      local b = byte(bits, o + i)
-      if b and b ~= 0 then put(W, base, x + (i - 1) * 8, b) end
+end
+
+-- a finished piece kept as one picture (0.5.0: hand cards): the first time, fn draws it with its corner at
+-- 0, 0 and the result, w x h with w a multiple of 8, is kept like a sprite; after that it is one item to
+-- paint. Not kept when a picture in it could not be read.
+function L.stamp(name, x, y, w, h, fn)
+  local s = sprites[name]
+  if not s then
+    local q0, k0, kn0, m0 = Q, K, kn, L.missed
+    Q, K, kn = {}, {}, 0
+    fn()
+    local items = Q
+    Q, K, kn = q0, k0, kn0
+    local bw, W, rows = w // 8, {}, {}
+    local nw = (bw + 5) // 6
+    local fmt = '>' .. string.rep('I6', nw)
+    for y0 = 0, h - 1, BAND do
+      table.move(ZERO, 1, BAND * NW, 1, W)
+      for i = 1, #items do apply(items[i], W, y0) end
+      for r = 0, math.min(BAND, h - y0) - 1 do
+        local a = (BAND - 1 - r) * NW
+        rows[#rows + 1] = string.pack(fmt, table.unpack(W, a + 1, a + nw)):sub(1, bw)
+      end
     end
+    s = { w = w, h = h, bw = bw, bits = table.concat(rows) }
+    if L.missed == m0 then remember(name, s) end
   end
+  x, y = math.floor(x), math.floor(y)
+  key('s' .. name .. ',' .. x .. ',' .. y)
+  q({ x = x, y = y, h = h, bw = s.bw, bits = s.bits })
 end
 
 local function le32(v) return string.pack('<I4', v) end
 local HEADER = 'BM' .. le32(62 + SW * SH // 8) .. le32(0) .. le32(62) .. le32(40) .. le32(SW) .. le32(SH)
   .. string.pack('<I2I2', 1, 1) .. le32(0) .. le32(SW * SH // 8) .. le32(2835) .. le32(2835) .. le32(2) .. le32(0)
   .. string.char(255, 255, 255, 0, 0, 0, 0, 0)
-local PACK = '>' .. string.rep('I3', NW)
 
 -- rows of each band from the last build, kept with the calls that made them, so a band whose
 -- calls did not change is reused as it is (most taps change only a few bands)
@@ -304,51 +446,43 @@ end
 
 function L.compose()
   local bands = {}
-  for _, it in ipairs(Q) do
-    if it.y + it.h > 0 and it.y < SH then
-      local b0 = math.max(0, it.y) // BAND
-      local b1 = math.min(SH - 1, it.y + it.h - 1) // BAND
-      for b = b0, b1 do
+  for i = 1, #Q do
+    local it = Q[i]
+    local y, y1 = it.y, it.y + it.h - 1
+    if y1 >= 0 and y < SH then
+      if y < 0 then y = 0 end
+      if y1 >= SH then y1 = SH - 1 end
+      for b = y // BAND, y1 // BAND do
         local t = bands[b]
         if not t then t = {}; bands[b] = t end
         t[#t + 1] = it
       end
     end
   end
-  local rows = {}
+  -- each band is kept as one string, its rows bottom first as the BMP wants them (0.5.0)
   local W = {}
+  local out = { HEADER }
   L.reused = 0
-  for b = 0, SH // BAND - 1 do
+  for b = NB - 1, 0, -1 do
     local list = bands[b]
-    local y0 = b * BAND
-    if not list then
-      for r = 1, BAND do rows[y0 + r] = BLANK end
+    if not list then out[NB - b + 1] = BLANK
     else
       local bk = band_key(list)
       local slot = cache[b]
       if not slot then slot = {}; cache[b] = slot end
       local c = (slot[1] and slot[1].key == bk and slot[1]) or (slot[2] and slot[2].key == bk and slot[2])
       if c then
-        for r = 1, BAND do rows[y0 + r] = c.rows[r] end
         if c == slot[2] then slot[1], slot[2] = slot[2], slot[1] end
         L.reused = L.reused + 1
       else
-        for i = 1, BAND * NW do W[i] = 0 end
-        for _, it in ipairs(list) do apply(it, W, y0) end
-        local br = {}
-        for r = 0, BAND - 1 do
-          local base = r * NW
-          local blank = true
-          for i = base + 1, base + NW do if W[i] ~= 0 then blank = false; break end end
-          br[r + 1] = blank and BLANK or string.pack(PACK, table.unpack(W, base + 1, base + NW))
-          rows[y0 + r + 1] = br[r + 1]
-        end
-        slot[2] = slot[1]; slot[1] = { key = bk, rows = br }   -- keep this and the one before
+        table.move(ZERO, 1, BAND * NW, 1, W)
+        for k = 1, #list do apply(list[k], W, b * BAND) end
+        c = { key = bk, rows = string.pack(PACK_BAND, table.unpack(W, 1, BAND * NW)) }
+        slot[2] = slot[1]; slot[1] = c                         -- keep this and the one before
       end
+      out[NB - b + 1] = c.rows
     end
   end
-  local out = { HEADER }
-  for y = SH, 1, -1 do out[#out + 1] = rows[y] end
   return table.concat(out)
 end
 

@@ -1,48 +1,68 @@
--- Base64 decoding and the zero run unpacking used by the generated sprite data.
--- Pure Lua so the PC harness and the device behave the same.
+-- Base64 decoding and the packing of the generated pictures. Pure Lua so the PC harness and the device
+-- behave the same. 0.5.0: four letters at a time, about three times fewer steps.
 local M = {}
 local DEC = {}
 do
   local abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
   for i = 1, 64 do DEC[abc:byte(i)] = i - 1 end
 end
+local byte, pack, unpack = string.byte, string.pack, string.unpack
+local tunpack = table.unpack
+local N = 60                                   -- numbers handed to string.pack at once
+local PK = '>' .. string.rep('I3', N)
 
+-- anything that is not a base64 letter (record markers, padding) is skipped
 function M.decode(s)
-  local out, n = {}, 0
-  local acc, bits = 0, 0
-  local buf, bn = {}, 0
-  for i = 1, #s do
-    local v = DEC[s:byte(i)]
-    if v then
-      acc = (acc << 6) | v
-      bits = bits + 6
-      if bits >= 8 then
-        bits = bits - 8
-        bn = bn + 1
-        buf[bn] = (acc >> bits) & 0xFF
-        acc = acc & ((1 << bits) - 1)
-        if bn == 4096 then n = n + 1; out[n] = string.char(table.unpack(buf, 1, bn)); bn = 0 end
-      end
-    end
+  s = s:gsub('[^%w+/]+', '')
+  local out, n, buf, k = {}, 0, {}, 0
+  local len = #s
+  local whole = len - len % 4
+  for i = 1, whole, 4 do
+    local a, b, c, d = byte(s, i, i + 3)
+    k = k + 1
+    buf[k] = DEC[a] << 18 | DEC[b] << 12 | DEC[c] << 6 | DEC[d]
+    if k == N then n = n + 1; out[n] = pack(PK, tunpack(buf, 1, N)); k = 0 end
   end
-  if bn > 0 then n = n + 1; out[n] = string.char(table.unpack(buf, 1, bn)) end
+  if k > 0 then n = n + 1; out[n] = pack('>' .. string.rep('I3', k), tunpack(buf, 1, k)) end
+  local r = len - whole
+  if r >= 2 then
+    local a, b, c = byte(s, whole + 1, len)
+    local v = DEC[a] << 10 | DEC[b] << 4 | (c and DEC[c] >> 2 or 0)
+    n = n + 1; out[n] = r == 2 and string.char(v >> 8) or string.char(v >> 8, v & 255)
+  end
   return table.concat(out)
 end
 
 -- 0x00 <count> stands for <count> zero bytes; every other byte is itself
+local Z = {}
 function M.unzero(s)
   local out, n = {}, 0
   local i, len = 1, #s
-  local Z = {}
   while i <= len do
     local j = s:find('\0', i, true)
     if not j then n = n + 1; out[n] = s:sub(i); break end
     if j > i then n = n + 1; out[n] = s:sub(i, j - 1) end
-    local c = s:byte(j + 1)
+    local c = byte(s, j + 1)
     local z = Z[c]
     if not z then z = string.rep('\0', c); Z[c] = z end
     n = n + 1; out[n] = z
     i = j + 2
+  end
+  return table.concat(out)
+end
+
+-- rows stored as the change from the row above (kind 1 in the sprite index) -> plain rows
+function M.unrow(s, bw, h)
+  local words, rest = bw // 8, bw % 8
+  local fmt = '>' .. string.rep('i8', words) .. string.rep('B', rest)
+  local nv = words + rest
+  local prev = { unpack(fmt, s, 1) }
+  local out = { s:sub(1, bw) }
+  for y = 1, h - 1 do
+    local cur = { unpack(fmt, s, y * bw + 1) }
+    for j = 1, nv do cur[j] = cur[j] ~ prev[j] end
+    out[y + 1] = pack(fmt, tunpack(cur, 1, nv))
+    prev = cur
   end
   return table.concat(out)
 end

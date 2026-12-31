@@ -47,6 +47,7 @@ end
 function on_input(c, ev)
   if type(ev) ~= 'table' then return false end
   local handled = false
+  U.light = nil
   local ok, e = pcall(function()
     if ev.type == 'pointer' or ev.type == 'touch' then
       local x, y = ev.x or 0, ev.y or 0
@@ -76,8 +77,12 @@ function on_input(c, ev)
   -- second tap on the device); only the redraw and the save wait for something handled
   if handled then
     U.inputs = U.inputs + 1
-    local ok2, e2 = pcall(function() U.save() end)
-    if not ok2 then ERR = tostring(e2) end
+    -- picking a card or reading one changes nothing in the run: no save (0.5.0)
+    if U.light then U.light = nil
+    else
+      local ok2, e2 = pcall(function() U.save() end)
+      if not ok2 then ERR = tostring(e2) end
+    end
     pcall(function() ctx:invalidate() end)
   end
   if ev.type == 'pointer' or ev.type == 'touch' then return true end
@@ -89,9 +94,9 @@ function on_load(c)
   if not ok then ERR = tostring(e) end
 end
 
-function on_leave() pcall(function() U.save() end); pcall(function() require('art').close() end); pcall(function() require('layer').close() end) end
+function on_leave() pcall(function() U.save() end); pcall(function() require('layer').close() end) end
 
 -- test hook: only the PC harness sets __TEST, never the device
 if rawget(_G, '__TEST') then
-  __TEST.api = { err = function() return ERR end, U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer'), A = require('art'), Run = require('run'), RU = U.RU }
+  __TEST.api = { err = function() return ERR end, U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer'), Run = require('run'), RU = U.RU }
 end

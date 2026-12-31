@@ -13,16 +13,8 @@ h = Harness(os.path.join(HERE, '..', 'build'))
 G, L = h.G, h.L
 L.globals().pyclock = time.perf_counter
 L.execute(r'''
-PROF = { pic = 0, pic_t = 0, strip = 0, strip_t = 0, layer = 0, layer_t = 0, save = 0, save_t = 0, save_b = 0, ser_max = 0 }
-local A = __TEST.api.A; local L = __TEST.api.L; local RU = __TEST.api.RU
-local four = A.four_tone_bmp
-A.four_tone_bmp = function(n) local t = pyclock(); local r = four(n); PROF.pic = PROF.pic + 1; PROF.pic_t = PROF.pic_t + pyclock() - t; return r end
-local get = A.get
-A.get = function(n)
-  local t = pyclock(); local r = get(n)
-  if n:sub(1, 2) == 'S|' and pyclock() - t > 0.0005 then PROF.strip = PROF.strip + 1; PROF.strip_t = PROF.strip_t + pyclock() - t end
-  return r
-end
+PROF = { layer = 0, layer_t = 0, save = 0, save_t = 0, save_b = 0, ser_max = 0 }
+local L = __TEST.api.L; local RU = __TEST.api.RU
 local comp = L.compose
 L.compose = function() local t = pyclock(); local r = comp(); PROF.layer = PROF.layer + 1; PROF.layer_t = PROF.layer_t + pyclock() - t; return r end
 local save = RU.save
@@ -41,11 +33,11 @@ def tap(x, y):
     timed_input(dict(type='pointer', phase='down', x=x, y=y)); timed_input(dict(type='pointer', phase='up', gesture='tap', x=x, y=y))
 worst = []
 for i in range(steps):
-    snap = {k: P(k) for k in ('pic', 'strip', 'layer')}
+    snap = {k: P(k) for k in ('layer',)}
     t = time.perf_counter(); h.draw(); dt = time.perf_counter() - t
     frames.append(dt)
     scr = L.eval('__TEST.api.S.screen == "run" and __TEST.api.S.run and (__TEST.api.S.run.phase .. (__TEST.api.S.rv and ("/" .. __TEST.api.S.rv.kind) or "")) or __TEST.api.S.screen')
-    worst.append((dt, scr, P('pic') - snap['pic'], P('strip') - snap['strip'], P('layer') - snap['layer']))
+    worst.append((dt, scr, P('layer') - snap['layer']))
     ph = L.eval('__TEST.api.S.screen == "run" and __TEST.api.S.run and __TEST.api.S.run.phase or __TEST.api.S.screen')
     if ph in ('dead', 'won'): L.execute('__TEST.api.RU.new_run()'); continue
     if ph == 'cleared': tap(240, 668); continue
@@ -70,8 +62,7 @@ ms = lambda v: v * 1000
 frames.sort(); inputs.sort()
 print('frames %d: median %.1f ms, 90%% %.1f, 99%% %.1f, max %.1f' % (len(frames), ms(frames[len(frames)//2]), ms(frames[int(len(frames)*.9)]), ms(frames[int(len(frames)*.99)]), ms(frames[-1])))
 print('inputs %d: median %.1f ms, 90%% %.1f, max %.1f' % (len(inputs), ms(inputs[len(inputs)//2]), ms(inputs[int(len(inputs)*.9)]), ms(inputs[-1])))
-print('pictures read %d (%.1f ms each), strips built %d (%.1f ms each), layers %d (%.1f ms each)' % (
-    P('pic'), ms(P('pic_t') / max(1, P('pic'))), P('strip'), ms(P('strip_t') / max(1, P('strip'))), P('layer'), ms(P('layer_t') / max(1, P('layer')))))
+print('pictures read %d, page images built %d (%.1f ms each)' % (h.L.eval('__TEST.api.L.reads'), P('layer'), ms(P('layer_t') / max(1, P('layer')))))
 print('saves %d (%.1f ms each), average %d bytes, largest %d bytes' % (P('save'), ms(P('save_t') / max(1, P('save'))), P('save_b') // max(1, P('save')), P('ser_max')))
 worst.sort(reverse=True)
-for w in worst[:12]: print('  %.1f ms  %-16s pictures %d strips %d layer %d' % (ms(w[0]), w[1], w[2], w[3], w[4]))
+for w in worst[:12]: print('  %.1f ms  %-16s page images %d' % (ms(w[0]), w[1], w[2]))

@@ -1,50 +1,73 @@
-"""Packs the generated 1 bit sprites (art/gen/spritedata.lua and art/gen/bossdata.lua) into the
-package data section, so they stay out of the Lua heap until a screen draws them (0.3.4: the code
-holding them took about a third of the device's 1 MB heap).
+"""Packs every picture the game draws into the package data section.
 
-  app/data/sprites.txt     fixed records like data/art.txt: '|' + 3 marker characters (record number,
-                           base 20) + 397 characters of the sprite's packed string, padded with '.';
-                           stride 402 bytes with the newline
-  app/src/spriteindex.lua  name -> { w, h, first record, record count }
+    python3 apps/marginalia/tools/pack_sprites.py
 
-Run from apps/marginalia after make_sprites.py or make_bosses.py: python3 tools/pack_sprites.py"""
-import os, re
+Since 0.5.0 all art is pure black and white and is drawn into the paper layer, so there is one data file and
+no grey pictures. Sources: art/ink/png/*.png (tools/make_ink.py) and the card frames hand_ and full_ in
+art/gen/spritedata.lua (tools/make_sprites.py). Pictures in UNUSED are drawn but not packed: no screen uses them.
+
+  app/data/sprites.txt     fixed records: '|' + 3 marker characters (record number, base 20) + 397 characters of
+                           base64, padded with '.'; stride 402 bytes with the newline
+  app/src/spriteindex.lua  name -> { w, h, first record, record count, how it is packed }
+
+Packing: rows of whole bytes, MSB left, 1 = black. Kind 1 stores each row XORed with the row above it, which
+turns solid ink into zeros; kind 0 stores the rows as they are. Then 0x00 <count> stands for a run of zeros.
+The smaller of the two is kept."""
+import base64, os, re
+import numpy as np, cv2
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARK = '!$%&*,-:;<>?@[]^_`{}~'[:20]
 PAYLOAD = 397
+CAP = 960 * 1024          # the device read nothing from a 1.06 MB file; 972 KB worked (docs/device-notes.md)
+UNUSED = re.compile(r'(page_art|page_scene|title_frame|plate|slip_wide|gutter|wordmark|icon(24|48)_.*|i_(hex|lock|menu|up|discardx))$')
 
 
-def mark(n):
-    return MARK[n // 400] + MARK[n // 20 % 20] + MARK[n % 20]
-
+def mark(n): return MARK[n // 400] + MARK[n // 20 % 20] + MARK[n % 20]
 
 def load(path):
-    out = []
-    for m in re.finditer(r"S\['([^']+)'\] = \{ (\d+), (\d+), '([^']*)' \}", open(path).read()):
-        out.append((m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)))
-    return out
+    return [(m.group(1), int(m.group(2)), int(m.group(3)), m.group(4))
+            for m in re.finditer(r"S\['([^']+)'\] = \{ (\d+), (\d+), '([^']*)' \}", open(path).read())]
 
+def unpack(w, h, b64):
+    """a sprite of spritedata.lua as an image, 0 black and 255 white"""
+    z = base64.b64decode(b64); raw, i = bytearray(), 0
+    while i < len(z):
+        if z[i] == 0: raw += bytes(z[i + 1]); i += 2
+        else: raw.append(z[i]); i += 1
+    bw = (w + 7) // 8
+    a = np.frombuffer(bytes(raw[:bw * h]).ljust(bw * h, b'\0'), np.uint8).reshape(h, bw)
+    return (255 - np.unpackbits(a, axis=1)[:, :w] * 255).astype(np.uint8)
+
+def zero_pack(b):
+    out, i, n = bytearray(), 0, len(b)
+    while i < n:
+        if b[i] == 0:
+            j = i
+            while j < n and b[j] == 0 and j - i < 255: j += 1
+            out += bytes((0, j - i)); i = j
+        else: out.append(b[i]); i += 1
+    return bytes(out)
+
+def pack(img):
+    b = np.packbits((img < 128).astype(np.uint8), axis=1); x = b.copy(); x[1:] ^= b[:-1]
+    p0, p1 = zero_pack(b.tobytes()), zero_pack(x.tobytes())
+    return (p1, 1) if len(p1) < len(p0) * .92 else (p0, 0)
 
 def main():
-    sprites = load(os.path.join(ROOT, 'art', 'gen', 'spritedata.lua'))
-    names = {s[0] for s in sprites}
-    sprites += [s for s in load(os.path.join(ROOT, 'art', 'gen', 'bossdata.lua')) if s[0] not in names]
-    sprites += load(os.path.join(ROOT, 'art', 'gen', 'onebit.lua'))       # d_ copies from pack_art.py
+    pics = [(n, unpack(w, h, d)) for n, w, h, d in load(os.path.join(ROOT, 'art', 'gen', 'spritedata.lua')) if n.startswith(('hand_', 'full_'))]
+    P = os.path.join(ROOT, 'art', 'ink', 'png')
+    for f in sorted(os.listdir(P)):
+        if f.endswith('.png') and not UNUSED.match(f[:-4]): pics.append((f[:-4], cv2.imread(os.path.join(P, f), 0)))
     recs, idx = [], []
-    for name, w, h, d in sprites:
-        first = len(recs)
-        parts = [d[i:i + PAYLOAD] for i in range(0, len(d), PAYLOAD)] or ['']
-        for p in parts:
-            recs.append('|' + mark(len(recs)) + p + '.' * (PAYLOAD - len(p)))
-        idx.append("I['%s'] = { %d, %d, %d, %d }" % (name, w, h, first, len(parts)))
-    assert len(recs) < 8000
-    os.makedirs(os.path.join(ROOT, 'app', 'data'), exist_ok=True)
-    open(os.path.join(ROOT, 'app', 'data', 'sprites.txt'), 'w').write('\n'.join(recs) + '\n')
+    for name, img in pics:
+        d, kind = pack(img); s = base64.b64encode(d).decode().rstrip('='); first = len(recs)
+        for i in range(0, len(s), PAYLOAD): recs.append('|' + mark(len(recs)) + s[i:i + PAYLOAD].ljust(PAYLOAD, '.'))
+        idx.append("I['%s']={%d,%d,%d,%d,%d}" % (name, img.shape[1], img.shape[0], first, len(recs) - first, kind))
+    assert len(recs) < 8000 and len(recs) * 402 < CAP, 'sprites.txt would be %d bytes' % (len(recs) * 402)
+    data = os.path.join(ROOT, 'app', 'data'); os.makedirs(data, exist_ok=True)
+    open(os.path.join(data, 'sprites.txt'), 'w').write('\n'.join(recs) + '\n')
     open(os.path.join(ROOT, 'app', 'src', 'spriteindex.lua'), 'w').write(
-        '-- generated by tools/pack_sprites.py; do not edit\nlocal I = {}\nI._file, I._stride = %r, 402\n' % 'sprites.txt'
-        + '\n'.join(idx) + '\nreturn I\n')
-    print('sprites.txt %d records, %d bytes; %d sprites' % (len(recs), len(recs) * 402, len(sprites)))
+        "-- generated by tools/pack_sprites.py; do not edit\nlocal I = {}\nI._file, I._stride = 'sprites.txt', 402\n" + '\n'.join(idx) + '\nreturn I\n')
+    print('sprites.txt %d records, %d bytes; %d pictures, %d packed by rows above' % (len(recs), len(recs) * 402, len(pics), sum(i.endswith(',1}') for i in idx)))
 
-
-if __name__ == '__main__':
-    main()
+if __name__ == '__main__': main()

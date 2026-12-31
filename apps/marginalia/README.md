@@ -10,6 +10,31 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.5.0 (every picture redrawn in wet ink)
+
+* **Art:** all 320 rows of the asset list are drawn again as marks written with a broad nib in wet ink, pure black
+  and white: 107 cards (hand and card view), 36 allies, every foe and boss (lane and large), the five heroes, inks,
+  map pages, the Candle, the cover and the interface icons. Kit, Sapling, Smudge and the two Paladins have pictures
+  of their own (they shared one before). `tests/art.py` checks that nothing is missing.
+* **Where it comes from:** `tools/make_ink.py` draws the strokes in `art/ink/*.py` to `art/ink/png/NAME.png` (all of
+  them in about a minute, or only the names you give it); `tools/pack_sprites.py` packs the PNGs. To use a picture
+  made another way, save it over the PNG at the same size and list its name in `art/ink/png/keep.txt`.
+  Drawn but not packed, as no screen uses them: page_art, page_scene, title_frame, plate, slip_wide, gutter,
+  wordmark, icon24, icon48. The engravings of the earlier versions stay in `art/`; the game no longer uses them.
+* **Card view:** the picture is 250 x 138 and fills the width of the card, without the inner panel.
+* **One page image:** with no greys left, every picture goes into the paper layer with the text. The game now keeps
+  one decoded image and one data file open (`data/sprites.txt`, 432 KB; it was 1.17 MB in two files, and the pictures
+  went missing on the device when readers or images ran out). `src/art.lua` is gone. Package 711 KB (was 1.47 MB).
+* **Speed** (Lua steps, `tests/cost.py`, before is 0.4.3): select a card 38,000 (136,000), read a card again 8,400
+  (213,400), Strike a foe 114,800 (582,100), place an ally 131,900 (625,800), End Turn 104,300 (353,900), next step
+  148,400 (566,200), open a fight 533,000 (1,308,200). Every tap within a screen is under the 150,000 target.
+  How: the layer paints 48 bits at a time and four rows with one `string.unpack`; a line of text is one item; hand
+  cards are painted once and kept (`L.stamp`); each band of the page is one string; pictures are stored as the change
+  from the row above; the map is written into the save once; picking or reading a card saves nothing.
+* **Gallery** (Device Test): every foe, then every card, 16 to a page; tap one to read it. The grey ramps are gone; a
+  solid ink picture shows how even the black is and whether it leaves a trace.
+* Tests: `tests/screens.py` stages 65 screens, `tests/cost.py` measures taps (give it another build to compare).
+
 ## 0.4.3 (engravings gave out after a few fights in 0.4.2)
 
 * On the device the four tone engravings (hero plate, foes, Candle) went missing after a few fights
@@ -287,10 +312,10 @@ device test page (grey ramps, font sizes, layer build time).
 ## How it draws
 
 The firmware cannot load fonts, so the app sets IM Fell English SC (SIL OFL, `assets/OFL.txt`)
-itself: `src/layer.lua` ORs pre-rendered 1 bit glyphs and sprites into one 480 x 800 1 bit BMP,
-drawn with a single image call and rebuilt only when the screen changes. Four tone pictures
-(`src/art.lua`, pixels read from `data/art.txt`) and a few vector frames are drawn on top. A typical frame is 20 to 35 draw
-commands. If the device refuses the image, the layer falls back to the firmware font.
+itself: `src/layer.lua` ORs pre-rendered 1 bit glyphs and pictures into one 480 x 800 1 bit BMP,
+drawn with a single image call and rebuilt only when the screen changes. A few vector frames are drawn on
+top. A typical frame is 5 to 55 draw commands. If the device refuses the image, the layer falls back to the
+firmware font. The sections below about versions before 0.5.0 describe grey pictures that are no longer used.
 
 ## Files
 
@@ -303,14 +328,13 @@ commands. If the device refuses the image, the layer falls back to the firmware 
 | `app/src/combat.lua` | the rules engine (plain data state, deep copied for the end of turn preview) |
 | `app/src/data.lua` | hero, cards, foes, encounters, glossary |
 | `app/src/layer.lua`, `b64.lua` | the paper layer compositor |
-| `app/src/art.lua` | reads pictures from the data section, four tone BMPs, lane strips, grey ramp test pictures |
-| `app/src/fontdata.lua`, `artdata.lua`, `artindex.lua`, `spriteindex.lua`, `app/data/art.txt`, `app/data/sprites.txt`, `art/gen/spritedata.lua`, `art/gen/bossdata.lua` | generated: do not edit |
-| `tools/pack_art.py` | every four tone picture to `app/data/art.txt` and `src/artindex.lua` (format in the script) |
-| `tools/art_prep_batch.py`, `foe_art_clean.py`, `foe_art_prep.py` | Josh's foe, ally and icon engravings to `art/prepped` |
+| `app/src/fontdata.lua`, `spriteindex.lua`, `app/data/sprites.txt`, `art/gen/spritedata.lua`, `art/ink/png/*.png` | generated: do not edit (own pictures: see `keep.txt` under 0.5.0) |
+| `tools/make_ink.py`, `art/ink/*.py` | every picture as pen strokes, drawn to `art/ink/png` |
+| `tools/pack_sprites.py` | the pictures and card frames to `app/data/sprites.txt` |
+| `tools/art_prep_batch.py`, `foe_art_clean.py`, `foe_art_prep.py` | Josh's foe, ally and icon engravings to `art/prepped` (engravings of the versions before 0.5.0, not used now) |
 | `tools/make_font.py` | IM Fell glyphs to `fontdata.lua` |
 | `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json`, `cover.py` | art to `art/gen/spritedata.lua` and `artdata.lua` (needs playwright with chromium); `--only cover` re-renders one sprite; then `tools/pack_sprites.py` packs the sprites into `data/sprites.txt` |
-| `tools/make_bosses.py` | the seven boss engravings in `art/bosses/*.jpg`: 1 bit sprites in `bossdata.lua` (fallback only since 0.1.6) and `make4`, the four tone reduction `pack_art.py` uses |
-| `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) |
+| `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) (engravings of the versions before 0.5.0, not used now) |
 | `art/heroes_src` | Josh's hero engravings |
 | `tests/` | `runwalk.py` every run page, `runfuzz.py` whole runs with saves, `runbot.py` run balance, `steps.py` 0.1.6 art, stepped End Turn and fallbacks, `shots.py` screens, `bosses.py`, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |
 
@@ -331,16 +355,13 @@ across several lanes. Wyvern Twins: cut into a left head and a right head, each 
 portrait for one outer lane (shared neck trimmed); the full picture is the large intro portrait.
 Leviathan Initial: crop to a wide 3:2 shape that keeps the head and coils, sized for the two lanes it
 fills (320 px wide); fallback is the square portrait across both lanes with plain paper either side.
-Lane sprites and large portraits are both four tone (the Blot stays 1 bit).
 
-## To check on the device (0.1.6 and 0.1.7)
+## To check on the device (0.5.0)
 
-1. Done (Dec 13): picture data ok, seek works, about 273 ms per picture read, timer present.
-2. The lanes: whether the four tone strips look right next to the 1 bit paper layer, the Green Man
-   at lane size, fine texture turning to noise, the Smear and the Lampblack drop ghosting.
-3. End Turn: whether the 1.5 s steps arrive on their own (the timer exists: Device Test, Dec 13) and
-   whether the arrows and captions are easy to follow on the panel.
-4. Whether a combat frame with 4 strip pictures and the title with 5 icons stay within the image limit.
+1. Every picture shows and stays through a whole run (Device Test: Pictures read, failed).
+2. Solid black: even, and no trace on the next screen (Device Test, solid ink).
+3. Small pictures: hand cards (60 x 44 and 84 x 42), 16 pixel icons, map pages.
+4. How taps feel against 0.4.3; the frame time setting prints each frame's time.
 
 ## Open points
 
