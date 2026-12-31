@@ -3,3 +3,6 @@ build/
 !apps/*/*.xtapp
 __pycache__/
 template/screen.png
+apps/rimrunner/art3d/out/
+apps/rimrunner/art3d/lay/
+*.blend1

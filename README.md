@@ -10,7 +10,7 @@ and the notes on how the device really behaves.
 pip install lupa cryptography pillow numpy
 cp -r template ../myapp              # a project is a folder with app/ inside
 # edit ../myapp/app/manifest.json (app_id, display_name, version) and ../myapp/app/src/main.lua
-python3 tools/build_app.py ../myapp  # bundle, check against Lua 5.5, pack -> ../myapp/myapp.xtapp
+python3 tools/build_app.py ../myapp  # bundle, check against Lua 5.5, pack -> ../myapp/My App 0.1.0.xtapp
 ```
 
 Install: put the reader in USB mode, copy the `.xtapp` to the SD card root, then on the reader open

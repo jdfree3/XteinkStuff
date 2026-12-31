@@ -13,7 +13,7 @@ optionally data/*.txt|tsv|csv). The steps:
      512 KB code section
   4. check: compile with real Lua 5.5 (lupa) and run lualint55, refusing a build that would crash
      on the device at launch
-  5. pack with vendor xtpack.py to PROJECT/<app_id>.xtapp (or --out)
+  5. pack with vendor xtpack.py to PROJECT/<Display Name> <version>.xtapp, for example NYT Games 0.2.4.xtapp (or --out)
 
 Needs: pip install lupa cryptography pillow (lupa provides lupa.lua55).
 """
@@ -109,14 +109,30 @@ def main():
         print('lualint55: warnings only, the Lua 5.5 compile passed')
     else:
         print('lualint55: ok')
+    # icon style check (docs/icon-style.md): a warning, so older apps still build, but fix it when you touch the app
+    chk = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'check_icon.py')
+    mf0 = json.load(open(os.path.join(build, 'manifest.json')))
+    ic = subprocess.run([sys.executable, chk, os.path.join(app, 'icon.png')], capture_output=True, text=True)
+    if ic.returncode != 0:
+        print('WARNING: icon.png does not follow docs/icon-style.md:')
+        print(ic.stdout.strip())
+        ready = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'icons', mf0['app_id'] + '.png')
+        if os.path.exists(ready):
+            print('         a conforming icon exists: cp %s %s' % (os.path.relpath(ready), os.path.join(app, 'icon.png')))
+    else:
+        print('icon style check: ok')
     if a.no_pack:
         return
     mf = json.load(open(os.path.join(build, 'manifest.json')))
-    out = os.path.abspath(a.out or os.path.join(proj, mf['app_id'] + '.xtapp'))
+    nice = re.sub(r'[^A-Za-z0-9 .]', '', str(mf.get('display_name') or mf['app_id'])).strip() or mf['app_id']
+    out = os.path.abspath(a.out or os.path.join(proj, '%s %s.xtapp' % (nice, mf.get('version', ''))))
     r = subprocess.run([sys.executable, os.path.join(VENDOR, 'xtpack.py'), build, '-o', out], capture_output=True, text=True)
     print((r.stdout + r.stderr).strip())
     if r.returncode != 0 or not os.path.exists(out):
         raise SystemExit('xtpack failed')
+    lost = [l.strip() for l in r.stdout.splitlines() if ': dropped ' in l]
+    if lost:                                             # docs/device-notes.md, Package data section
+        print('WARNING: lines of data were left out of the package:\n  ' + '\n  '.join(lost))
     print('built %s, version %s' % (out, mf.get('version')))
 
 

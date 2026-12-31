@@ -9,7 +9,7 @@ eptext.txt: one or more lines per text, "<id> <part>". Long texts are cut at spa
 of at most 400 bytes (the device reader is used with max_line_bytes 512), and the parts are
 joined again with single spaces. Part lengths vary, so the packer keeps the file line for line.
 """
-import os, re, sys
+import json, os, re, sys
 
 FILES = ('episodes.lua', 'episodes_more.lua', 'episodes_arc.lua')
 MIN = 40
@@ -73,6 +73,10 @@ def parts(s):
 
 def main(build):
     src_dir = os.path.join(build, 'src')
+    mp = os.path.join(src_dir, 'main.lua')
+    version = json.load(open(os.path.join(build, 'manifest.json')))['version']
+    code = open(mp, encoding='utf-8').read()
+    open(mp, 'w', encoding='utf-8').write(code.replace('@VERSION@', version))
     texts = []
     for fn in FILES:
         p = os.path.join(src_dir, fn)

@@ -48,8 +48,13 @@ def play(seed, reload, steps=220):
         elif sc=='crew':
             for _ in range(random.randint(1,4)):
                 tap(random.randint(20,460),random.randint(130,540))
+            PB=C.bar(api.SH(),'triple')
+            if random.random()<0.2: tr(PB.aux)
+            tr(PB.main if random.random()<0.3 else PB.back)
+        elif sc=='look':
+            for _ in range(random.randint(1,4)): tap(random.randint(20,460),random.randint(260,456))
             PB=C.bar(api.SH(),'pair')
-            if random.random()<0.2: tr(PB.main)
+            if random.random()<0.3: tr(PB.main)
             tr(PB.back)
         elif sc=='cantina':
             TB=C.bar(api.SH(),'triple'); tap(240,random.choice([150,350])); tr(TB.main); tr(TB.aux)

@@ -1,0 +1,10 @@
+{
+  "app_id": "darkprobe",
+  "display_name": "Dark Probe",
+  "version": "0.1.0",
+  "author": "Josh",
+  "description": "Finds out whether an app can tell that dark mode is on, and how pictures are drawn in it.",
+  "entry": "index.lua",
+  "api": "2.26",
+  "permissions": ["reader"]
+}

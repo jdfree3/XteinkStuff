@@ -4,7 +4,7 @@ C.W, C.H = 480, 800
 C.BASE = 'https://raw.githubusercontent.com/jdfree3/x4-daily-paper/main/wotd/'
 C.UA = 'WordOfTheDay/0.1'
 C.LH = { small = 20, medium = 24, large = 30 }
-local MX, CW = 76, 328              -- the text column inside the frame
+local MX, CW = 76, 328              -- the text column (the pictures are 328 wide)
 C.MX, C.CW = MX, CW
 C.STEP = 33                         -- definition line step (24 px type)
 C.ART_TOP, C.ART_H = 64, 290
@@ -187,7 +187,6 @@ function C.key(d) return (tostring(d):gsub('%-', '_')) end
 function C.f_entry(d) return 'e_' .. C.key(d) .. '.json' end
 function C.f_word(d) return 'w_' .. C.key(d) .. '.jpg' end
 function C.f_art(id) return 'a_' .. tostring(id):gsub('[^%w]', '_') .. '.jpg' end
-C.F_FRAME = 'frame.jpg'
 C.F_ARCHIVE = 'archive.json'
 
 -- images ---------------------------------------------------------------------------
@@ -205,28 +204,22 @@ function C.load_img(name)
 end
 function C.release(img) if img then pcall(function() img:release() end) end end
 
--- one entry's three pictures, decoded: { frame, art, word }
+-- one entry's two pictures, decoded: { art, word }
 function C.load_set(e)
-  return { frame = C.load_img(C.F_FRAME), art = C.load_img(C.f_art(e.image)), word = C.load_img(C.f_word(e.date)) }
+  return { art = C.load_img(C.f_art(e.image)), word = C.load_img(C.f_word(e.date)) }
 end
 function C.release_set(set)
   if not set then return end
-  C.release(set.frame); C.release(set.art); C.release(set.word)
+  C.release(set.art); C.release(set.word)
 end
 
 -- drawing --------------------------------------------------------------------------
--- The whole lock screen page: frame, engraving, the word (a picture: the device has no big
+-- The whole lock screen page: engraving, the word (a picture: the device has no big
 -- fonts), pronunciation, a rule, definition and origin. opts.maxlines caps the text lines;
 -- returns the y under the text.
 function C.draw_entry(g, e, set, opts)
   opts = opts or {}
   local W, H = C.W, C.H
-  if set and set.frame then
-    pcall(function() g:image(set.frame, 0, 0) end)
-  else
-    g:rect(20, 20, W - 40, H - 40, { line_width = 3 })
-    g:rect(30, 30, W - 60, H - 60, { line_width = 1 })
-  end
   if set and set.art then
     local w, h = tonumber(set.art.width) or CW, tonumber(set.art.height) or C.ART_H
     pcall(function() g:image(set.art, MX + (CW - w) // 2, C.ART_TOP + (C.ART_H - h) // 2) end)
@@ -297,20 +290,13 @@ function C.get(url, done, priority)
 end
 function C.busy() return C.net.inflight ~= nil or #C.net.queue > 0 end
 
--- fetch what one day's page needs and is not stored yet: entry, word picture, engraving, frame.
+-- fetch what one day's page needs and is not stored yet: entry, word picture, engraving.
 -- done(ok, err) runs once. Everything lands in ctx.storage, so it reads offline afterwards.
 function C.ensure(date, done, priority)
-  local function frame_then()
-    if C.read(C.F_FRAME) then return done(true) end
-    C.get(C.BASE .. 'frames/filigree.jpg', function(body, err)
-      if body and body:sub(1, 2) == '\255\216' then C.write(C.F_FRAME, body); done(true)
-      else done(false, 'frame: ' .. tostring(err or 'bad data')) end
-    end, priority)
-  end
   local function art_then(e)
-    if C.read(C.f_art(e.image)) then return frame_then() end
+    if C.read(C.f_art(e.image)) then return done(true) end
     C.get(C.BASE .. 'art/' .. e.image .. '.jpg', function(body, err)
-      if body and body:sub(1, 2) == '\255\216' then C.write(C.f_art(e.image), body); frame_then()
+      if body and body:sub(1, 2) == '\255\216' then C.write(C.f_art(e.image), body); done(true)
       else done(false, 'picture: ' .. tostring(err or 'bad data')) end
     end, priority)
   end

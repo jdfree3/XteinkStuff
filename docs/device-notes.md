@@ -11,18 +11,40 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   lines, fills or text.
 * **No flat greys anywhere:** grey images are drawn as black and white dots (see Images and
   art-pipeline.md, "Shading").
-* Touch screen plus side buttons. Lua heap about 1 MB.
+* Touch screen plus side buttons. **Lua memory stops near 5.2 MB** (5,194 KB, found by filling it, Given Lab 0.6.5, Dec 26,
+  2026), not at the 1 MB these notes used to say. A picture was refused in a fight with 3,996 KB in use after the page was out,
+  "not enough memory". Most of that was garbage: Lua lets it grow to twice what is wanted, and `table.concat`, `string.rep`,
+  `gsub` and `string.pack` ask for their buffer without clearing up first, so they fail while half the heap is waste. Call
+  `ctx.gc:collect()` from a timer once a page is out, when `ctx.gc:count()` is 500 KB over what the last collection left (it
+  took 131 ms at most), and collect and try once more when a picture fails (`H.tidy` in `engine/host.lua` of TheGivenName).
 * The sleep screen (Settings) accepts a **480 x 800 PNG**.
 
 ## The app model
 
-* One Lua file runs: `index.lua` (made by `build_app.py` from `src/`). There is no `require` for
-  package files, so the bundler adds its own.
+* One Lua file runs: `index.lua` (made by `build_app.py` from `src/`). The host's own `require('name')` does find a second
+  file of code, `name.lua`, put beside `index.lua` in the build folder (Given Lab 0.6.0, Dec 26, 2026). The bundler still adds
+  its own for `src/`. 512 KB of code in all, 32 files. `load`, `dofile`, `string.dump` into `load`, `print`, `io`, `os` and `debug` are missing.
 * Entry points (globals): `on_load(ctx)`, `on_draw(ctx, gg)`, `on_input(ctx, ev)` returning true
   when handled, `on_leave()`, and for lock screens `on_tick()`.
 * `ctx` is also a global. **Every `ctx.*` function is a method: call it with a colon**
   (`ctx.storage:write(...)`). A dot call shifts the arguments and fails.
 * Ask for a redraw with `ctx:invalidate()` (gamekit: `kit.refresh()`).
+* **A tap that only shows after the next tap** (Marginalia 0.3.x; NYT Games 0.3.2 past games screen, Dec 21, 2026):
+  the app has moved on but the screen still shows the old picture. Avoid it this way:
+  * a redraw asked for inside `on_draw` is dropped; ask from a timer: `ctx:after(40, function() ctx:invalidate() end)`
+  * answer `true` to every pointer event, also `down` and `move`
+  * call plain `ctx:invalidate()`, never `ctx:invalidate('full')`
+  * keep slow work (many storage reads, long loops) out of `on_input`; NYT Games read 40 files per tap there
+  * where it still happens, ask once more from a timer after the tap
+  The last three are the NYT Games 0.3.3 fix, confirmed on the device (Dec 21, 2026); which one matters is unknown.
+  Josh saw it again in Chess 0.4.0 (Dec 22, 2026), which asked once per tap and wrote storage inside it. Chess 0.5.0
+  repeats the request from a timer until one was asked for after a finished frame (`refresh` in `apps/gridchess/app/src/main.lua`),
+  writes storage from a timer, and lets the computer think only after the move was drawn. Not yet confirmed on the device.
+  Josh saw it in Rim Runner 0.18.1 (Dec 24, 2026), where the next tap then pressed a button on the screen he had not seen.
+  That version asked once per event, also for finger down and moves, and saved the game inside `on_input`. Rim Runner 0.18.2
+  uses the Chess pattern plus a guard (`refresh`, `too_early` in `apps/rimrunner/app/src/main.lua`): a tap is ignored while a
+  frame is still owed, and for 400 ms after a new screen was drawn. `tests/refreshtest.py` imitates a reader that loses
+  redraw requests while busy and counts taps on unseen screens (0). Not yet confirmed on the device. **Use this version in new apps.**
 * Input events:
   * pointer: `{type = 'pointer', phase = 'down' | 'move' | 'up' | 'hold', x, y, gesture}`; the
     gesture (`tap`, `double_tap`, `long`, `swipe_*`) comes on the `up` event. Act on `up`.
@@ -38,7 +60,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   compiles every build with real Lua 5.5 (lupa) to catch it.
 * **Integers are probably 32 bit.** Keep integer arithmetic under 2^31 (hashes modulo 2^24, seeds
   under 16777216). `string.format('%08x', ...)` of a value near 2^32 failed on the device.
-* `collectgarbage` is missing (use `ctx.gc`). `"•"` and other symbols are several UTF-8 bytes.
+* `collectgarbage` is missing. `ctx.gc` has `collect()` and `count()`; `ctx.gc.count(ctx.gc)` gave the bytes in use (1126594). `"•"` and other symbols are several UTF-8 bytes.
 
 ## Drawing
 
@@ -54,6 +76,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * A white box over drawn things: stretch a decoded 1x1 white JPEG with `{w, h}`.
 * **The real fonts are wider than the harness fake** (serif, firmware 26120501, Dec 2026): about 0.57 of the line height per character for mixed case text and about 0.68 for capitals (a 28 letter capital title at `medium` ran about 450 px). Test layouts with the fake set to about 0.66 and wrap or split anything dynamic with `font:measure`.
   Rim Runner's harness (`apps/rimrunner/tests/t.py`) has `DEVFONT=1`, which measures and draws text with DejaVu Serif at 19, 23 and 28 px for small, medium and large. Those sizes matched device photos (Dec 9, 2026): `Morale` about 68 px, a 32 character line about 316 px. Six labeled readings in one 464 px row did not fit; three per row did.
+* Place controls below variable height content from its measured end, not at a fixed y. A solved group band in NYT Games grew to three title lines and pushed the tile grid into fixed buttons (Dec 12, 2026). Test every state order, not only one.
 * Fonts: `ctx.fonts.small / medium / large` (line heights 20 / 24 / 30), `fonts:size(n)` snaps
   to those three. Measure with `font:measure(s)` (`kit.width(f, s)`). Text with right to left
   letters is not drawn at all.
@@ -78,6 +101,13 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   (Marginalia's paper layer: IM Fell glyphs and sprites ORed into it). Building it took
   **about 600 ms** on the device for a text heavy page (about 140 ms in the PC harness). The
   bitmap font is readable down to 16 px.
+* A plain grey baseline JPEG (432x116, no dithering in advance) is dithered by the firmware and looks
+  good on the panel, a little darker than on a PC (Godfrey Gazette 0.4.0, Dec 21, 2026).
+* **Dark mode** flips the whole finished screen, photos included, and **an app cannot see it**: Dark Probe
+  0.1.0 compared 227 host values in light and dark mode and none changed (firmware 26120501, Dec 22, 2026).
+  `g:image(img, x, y, {w =, h =, invert = true})` draws a negative, which the flip turns back into the photo;
+  the Gazette lets the reader choose. `inverted`, `negative`, `mode`, `op`, `dark` and `no_invert` are ignored;
+  `color = 0` draws nothing.
 * **At most 8 decoded images alive at once.** Release ones you no longer draw, but **never
   release an image before the frame that draws it has finished**: release at the start of the
   next frame or in a sweep at the end of `on_draw` for images not drawn this frame.
@@ -86,7 +116,29 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * `ctx.layers:create(w, h)` gives an offscreen layer (`draw(fn)`, `release`); at most 4, each up
   to 800 px.
 * `ctx.qr:encode(text)` returns a QR image, one pixel per module; draw it scaled by a whole factor.
+* **Painting a full screen picture in Lua on every tap feels very slow** (Josh, Sudoku 0.4.4 and NYT Games 0.3.1,
+  Dec 21, 2026: about 1.3 to 1.8 million Lua steps per tap, against 25 thousand for Sudoku 0.3.2 with native
+  drawing). `canvas.lua` in `apps/gridsudoku/app/src` now keeps the picture as 24 row bands, repaints only bands
+  that changed, and caches a background layer (`cv.base(true)`): 60 to 140 thousand steps. Count steps with
+  `h.cost(...)` in the harness on every build (`docs/workflow.md`, step 7). Josh confirmed both apps feel much better on the device (Dec 21, 2026).
 * Heavy work inside one frame (building a picture in Lua): call `ctx.budget:extend()` first.
+
+* **Stacked one bit art** (Rim Runner 0.18.0, Dec 23, 2026, PC only so far): pictures are kept as hex in a
+  fixed length data file, read by `open_text` and `r:seek(record * stride)`, turned into bytes with
+  `s:gsub('%x%x', TABLE)`, unpacked as 24 bit groups with `string.unpack('>I3I3...')`, masked together
+  and handed over as a 1 bit BMP. The C library calls keep a 456x164 scene with a 12 layer ship at about
+  50,000 Lua steps. `table.move` from ready made strips made portraits about five times cheaper.
+  Each record starts with its own number, so a reader that does not seek is noticed at once.
+  **0.18.0 showed no rendered art on the device (Dec 24, 2026)**, only the vector fallback. Cause not proven: the
+  likely one is `open_text` on a single 1.2 MB file without `max_bytes` (Chess passes `max_bytes = 2000000`; files
+  known to open are under 45 KB). 0.18.1 cuts the art into 41 files of 30 KB, passes `max_bytes`, falls back from
+  seeking to scanning to `read_text`, and prints the reason on the title screen when all fail. **0.18.1 shows the art on the device (Dec 24, 2026)**, so
+  keep data files small (30 KB works) and pass `max_bytes`.
+* **Portraits in the same files** (Rim Runner 0.19.0, Dec 24, 2026, PC only so far): run length text in 246 byte records, three tones,
+  1,308 records for 6 sizes and 6 faces (3,533 records in 30 files with the 30 parts added in 0.20.0). Hatched art is mostly one and two pixel runs: 0.20.1 fills each part's shape white first and then draws only the black runs, which took the slowest look from 155,000 to 133,000 steps. Reading bytes 64 at a time (`s:byte(i, i + 63)`) and looking runs up in tables took a
+  140 px portrait from 144,000 to 82,000 steps. To mirror a picture, reverse the row strings (`s:reverse()`): it costs nothing.
+* When a feature has a silent fallback, show why it was used somewhere on screen, or a photo cannot tell.
+* Do not keep big text in memory: Rim Runner now reads only the episode text it needs (about 80 KB saved).
 
 ## Storage and data
 
@@ -95,11 +147,14 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   fine. Quota 128 MB and 512 files. gamekit: `kit.read`, `kit.write`, `kit.kv` for `k=v` lines.
 * The sandbox is the SD card folder `XTApps/<app_id>/files/`. Installing a new version over the app
   keeps it; **uninstalling deletes it**. Files copied there over USB are readable by the app.
+* **128 data files at most in one package** (the packer refuses more, from the firmware). Make them larger, and `seek`.
 * **Package data section:** files in `app/data/*.txt|tsv|csv` are packed separately from code and
   read with `ctx.package` / `ctx.data` (`open_text`, `read_text`, `size`, `exists`). A file where
   nearly every line has the same length is packed as fixed length records (seek to record N at
   N * stride); other lines of a different length are dropped from such a file, so keep record
-  files strictly uniform. Use this for big text banks instead of Lua strings.
+  files strictly uniform. Use this for big text banks instead of Lua strings. **This closed an app on the device (Dec 26, 2026,
+  Given Lab 0.6.1):** a heading line over 48 lines of equal length was dropped, and the PC tests read the unpacked file. Give a
+  heading a file of its own, let the tests read files as the packer leaves them, and look for `dropped` in what the packer prints.
 * `ctx.zlib:decompress(s)`, `ctx.base64`, `ctx.hex`, `ctx.json:decode/encode`, `ctx.hash`,
   `ctx.url`, `ctx.random:uuid()` exist. `ctx.json` handling of arrays inside objects is not
   trusted; the Gazette parses its JSON with its own small decoder.
@@ -125,7 +180,14 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   moves its long story strings (about 62 KB) into `data/eptext.txt`, cut into lines of at most
   400 bytes, and the game reads them back once with `ctx.package:open_text` (0.17.1: code
   452,563 bytes). Not yet confirmed on the device.
-* The installer refused a 34 MB package.
+* The installer refused a 34 MB package. One of 9.9 MB (Given Lab 0.6.1, 92 data files, 459 KB of code) installs and runs (Dec 26, 2026). So does one of 10.3 MB (0.6.4).
+* **Opening a data file is what costs, not reading it** (Given Lab 0.6.5, Dec 26, 2026): `open_text` and `close` on 118 KB took
+  77 ms, and with 98 lines read 81. A 24 KB file took 25 ms. So about 12 ms, and 0.55 ms for every KB in the file.
+  `ctx.package:read(name)` gives all of a file as one string in the same time (115 KB in 72 ms); an offset or a length is
+  ignored, and `read_text` gave nothing for a file of that size. Keep the last few files whole in memory, put what is wanted together into one file,
+  and fetch the next page's file from a timer while this page is read. A reader knows `close read_line seek tell`.
+* **Reading times** (Given Lab 0.6.4, Dec 26, 2026): 24 KB of a data file in lines of 245 letters, unpacked and drawn, about 200 ms. 179 KB more code by `require`, 661 ms and 650 KB of memory. `ctx.storage` 11 KB: 69 ms to write, 24 ms to read.
+* **An error inside a `ctx:after` callback closes the app** ("App error, closed", with file, line and message; Dec 26, 2026). Wrap every callback in `pcall` and draw the message instead.
 
 ## Network
 
@@ -196,7 +258,9 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 ## Icons
 
 * `app/icon.png` is packed into the package's icon slot as **1 bit, dark pixels black**, scaled to
-  the grid slot and clipped to rounded corners. Josh wants **no border** around icons.
+  the grid slot and clipped to rounded corners. Josh wants **no border** around icons, drawn in the thin line style of
+  `docs/icon-style.md` (finished icons in `assets/icons`). The launcher draws the rounded tile border
+  and a label cut to about nine characters itself; an app cannot change the drawer layout.
 
 ## Install and update
 

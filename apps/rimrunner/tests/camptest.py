@@ -21,7 +21,7 @@ def run(sd,bg,p1,p2,choice):
     for d in range(2,61):
         S.day=d
         if d==20 and p1: S.paid=max(S.paid,700); S.debt=R.NOTE-S.paid
-        if d==40 and p2: S.paid=max(S.paid,1600); S.debt=max(0,R.NOTE-S.paid+R.MISS_FEE*S.missed)
+        if d==40 and p2: S.paid=max(S.paid,R.INST[2].paid); S.debt=max(0,R.NOTE-S.paid+R.MISS_FEE*S.missed)
         R.inst_check(S)
         if S.over: break
         e=R.arc_due(S)
@@ -52,7 +52,7 @@ for bg in range(1,6):
 for a in (2,3):
     for p in (0,1):
         api.build(50+a+p); S.hired=L.table(2); S.starter=1; S.mods=None; R.start(S); S.started=True
-        S.day=21 if a==2 else 41; S.paid=[0,700,1600][a-1]*p
+        S.day=21 if a==2 else 41; S.paid=[0,700,R.INST[2].paid][a-1]*p
         story_ok('act',a)
 print('endings',endings,'bad',len(bad)); print(bad[:10])
 for tag in ('free','down','stranded'):

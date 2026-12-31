@@ -36,8 +36,6 @@ function on_draw(_, g)
     local arc = C.archive()
     local e = arc and C.entry(arc.words[1].date) or nil
     if not e then
-      g:rect(20, 20, W - 40, H - 40, { line_width = 3 })
-      g:rect(30, 30, W - 60, H - 60, { line_width = 1 })
       local y = 320
       for _, ln in ipairs(C.wrap('Open Word of the Day once to load the first word.', 'medium', C.CW, 4)) do
         g:text(C.MX, y, ln, { font = C.font('medium') }); y = y + 30

@@ -11,9 +11,10 @@ local C = require('cockpit')
 local K = require('combat')
 local PG = require('portrait')
 
--- portraits come from the artwork layers where the host can show them, else the vector drawing
-local function portrait(gg, x, y, size, look)
-  if PG.draw(gg, x, y, size, look) then return end
+-- portraits come from the rendered layers where the host can show them, else the vector drawing.
+-- They look to the right; flip turns one to the left. No backdrop and no frame anywhere.
+local function portrait(gg, x, y, size, look, flip)
+  if PG.draw(gg, x, y, size, look, true, flip) then return end
   A.portrait(gg, x, y, size, look)
 end
 
@@ -38,7 +39,7 @@ local function para(gg, x, y, s, w, maxl, f)
   for i = 1, n do txt(gg, x, y, ls[i], f); y = y + lh end
   return y
 end
-local GAME_SCREENS = { episode = true, port = true, market = true, dock = true, fly = true, status = true, event = true, flight = true, crew = true, cantina = true, combat = true }
+local GAME_SCREENS = { episode = true, port = true, market = true, dock = true, fly = true, status = true, event = true, flight = true, crew = true, look = true, cantina = true, combat = true }
 
 local function SH() return C.pick(S.seed) end
 local MENU = { 364, 58, 104, 28 }
@@ -59,23 +60,56 @@ end
 
 ------------------------------------------------------------------ story
 
-local LPP = 24
+-- A story is laid out as blocks: plain paragraphs, which may run over a page break, and spoken ones,
+-- which keep the speaker's portrait beside them and stay whole. x, w and y are fixed here, once a scene.
+local ST_Y0, ST_Y1, ST_LH, FACE = 78, 662, 24, 88
+local function face_look(id) return id == 0 and S.cap.look or (S.cands[id] and S.cands[id].look) end
+
+local function lay_story(sc, FACE, gap)
+  local pages, cur, y = {}, {}, ST_Y0
+  local function turn() if #cur > 0 then pages[#pages + 1] = cur end; cur, y = {}, ST_Y0 end
+  for i, p in ipairs(sc.paras) do
+    local f = sc.faces[i]
+    local look = f and face_look(f.who)
+    if look then
+      local ls = kit.wrap(p, 'small', W - 66 - FACE - 14)
+      local h = math.max(FACE + 4, #ls * ST_LH)
+      if y + h > ST_Y1 then turn() end
+      local right = f.side == 2
+      cur[#cur + 1] = { y = y, x = right and 32 or 32 + FACE + 14, ls = ls, look = look, fx = right and W - 34 - FACE or 34, flip = right,
+                        face = FACE, dy = math.max(0, (FACE + 4 - #ls * ST_LH) // 2) }
+      y = y + h + gap - 2
+    else
+      local ls = kit.wrap(p, 'small', W - 66)
+      local k = 1
+      while k <= #ls do
+        local room = (ST_Y1 - y) // ST_LH
+        if room < math.min(2, #ls - k + 1) then turn(); room = (ST_Y1 - y) // ST_LH end
+        local part = {}
+        while k <= #ls and #part < room do part[#part + 1] = ls[k]; k = k + 1 end
+        cur[#cur + 1] = { y = y, x = 32, ls = part, dy = 0 }
+        y = y + #part * ST_LH
+      end
+      y = y + gap
+    end
+  end
+  turn()
+  if #pages == 0 then pages[1] = {} end
+  return pages
+end
+
+local laid
 local function story_pages(st)
+  local key = table.concat({ st.kind, st.a, st.b, st.c, S.seed, S.day, S.loc }, ':')
+  if laid and laid.key == key and laid.st == st then return laid.title, laid.pages end
   local sc = ST.make(S, st)
-  local lines = {}
-  for _k, p in ipairs(sc.paras) do
-    for _j, l in ipairs(kit.wrap(p, 'small', W - 66)) do lines[#lines + 1] = l end
-    lines[#lines + 1] = ''
+  local pages = lay_story(sc, FACE, 16)
+  if #pages > 1 then
+    -- a few lines left over: smaller faces and closer lines may save the page turn
+    local tight = lay_story(sc, 76, 8)
+    if #tight < #pages then pages = tight end
   end
-  if lines[#lines] == '' then lines[#lines] = nil end
-  local pages = {}
-  local cur = {}
-  for _k, l in ipairs(lines) do
-    if #cur >= LPP then pages[#pages + 1] = cur; cur = {} end
-    if not (#cur == 0 and l == '') then cur[#cur + 1] = l end
-  end
-  if #cur > 0 then pages[#pages + 1] = cur end
-  if #pages == 0 then pages[1] = { '' } end
+  laid = { key = key, st = st, title = sc.title, pages = pages }
   return sc.title, pages
 end
 
@@ -90,10 +124,11 @@ local function draw_story(gg)
   if st.page > #pages then st.page = #pages end
   st.pages = #pages
   C.story_frame(gg, title, st.page, #pages)
-  local y = 78
-  for _k, l in ipairs(pages[st.page]) do
-    if l ~= '' then txt(gg, 32, y, l, 'small') end
-    y = y + 24
+  for _k, b in ipairs(pages[st.page]) do
+    if b.look then
+      portrait(gg, b.fx, b.y + 2, b.face, b.look, b.flip)
+    end
+    for i, l in ipairs(b.ls) do txt(gg, b.x, b.y + b.dy + (i - 1) * ST_LH, l, 'small') end
   end
   if st.page > 1 then btn(gg, 358, 730, 110, 54, 'Back', true) end
   btn(gg, 12, 730, st.page > 1 and 336 or 456, 54, st.page < #pages and 'Next' or 'Continue', true, nil, { lit = st.page >= #pages })
@@ -126,8 +161,9 @@ local function new_seed()
   return (t * 7 + 12345) % 16777213 + 1
 end
 
-local function build(seed)
+local function build(seed, looks)
   S.seed = seed
+  G.looks = looks or G.LOOKS
   S.rolls = 0
   S.cap = G.captain(seed, 0)
   S.cands = G.candidates(seed)
@@ -144,19 +180,22 @@ local function build(seed)
   S.recruits, S.added, S.flags, S.seen, S.epday, S.ep = {}, {}, {}, {}, 0, nil
   S.pq, S.rum, S.scan, S.cond, S.rel, S.burnwk = {}, {}, {}, {}, {}, -1
   S.visited, S.trips, S.story = {}, 0, nil
+  S.restyled, S.was = {}, nil
   S.morale, S.stn, S.gone, S.rested, S.csel = 3, {}, {}, nil, 1
 end
+
+local LOOK = { 'face', 'hair', 'beard', 'coat', 'prop', 'eyes', 'mouth' }
 
 local function save()
   local c = S.cap
   local l = c.look
   local sc = S.screen
-  if sc == 'market' or sc == 'dock' or sc == 'fly' or sc == 'status' or sc == 'crew' or sc == 'cantina' then sc = 'port' end
+  if sc == 'market' or sc == 'dock' or sc == 'fly' or sc == 'status' or sc == 'crew' or sc == 'look' or sc == 'cantina' then sc = 'port' end
   local cg, kn = {}, {}
   for g = 1, #D.GOODS do if (S.cargo[g] or 0) > 0 then cg[#cg + 1] = g .. ':' .. S.cargo[g] end end
   for i = 1, #S.map.sys do if S.map.known[i] then kn[#kn + 1] = i end end
   local lines = {
-    'seed=' .. S.seed, 'screen=' .. sc, 'rolls=' .. S.rolls, 'name=' .. c.first .. '|' .. c.last, 'bg=' .. c.bg,
+    'seed=' .. S.seed, 'looks=' .. G.looks, 'screen=' .. sc, 'rolls=' .. S.rolls, 'name=' .. c.first .. '|' .. c.last, 'bg=' .. c.bg,
     string.format('look=%d,%d,%d,%d,%d,%d,%d', l.face, l.hair, l.beard, l.coat, l.prop, l.eyes, l.mouth),
     'extra=' .. table.concat(c.extra, ','), 'hired=' .. table.concat(S.hired, ','), 'starter=' .. S.starter, 'hullc=' .. (S.shipi or 0), 'sel=' .. S.sel,
   }
@@ -180,6 +219,16 @@ local function save()
     local gn = {}
     for i = 1, #S.cands do if S.gone and S.gone[i] then gn[#gn + 1] = i end end
     lines[#lines + 1] = 'gone=' .. table.concat(gn, ',')
+    -- crew whose look was changed on the crew screen; everyone else is made again from the seed
+    local rs = {}
+    for i = 1, #S.cands do
+      if S.restyled[i] then
+        local v = {}
+        for k, key in ipairs(LOOK) do v[k] = S.cands[i].look[key] end
+        rs[#rs + 1] = i .. ':' .. table.concat(v, '.')
+      end
+    end
+    if #rs > 0 then lines[#lines + 1] = 'restyled=' .. table.concat(rs, ',') end
     local vs = {}
     for i = 1, #S.map.sys do if S.visited and S.visited[i] then vs[#vs + 1] = i end end
     lines[#lines + 1] = 'visited=' .. table.concat(vs, ',')
@@ -209,6 +258,7 @@ local function save()
     lines[#lines + 1] = 'cond=' .. table.concat(cn, ',')
     lines[#lines + 1] = 'rel=' .. table.concat(rl, ',')
     lines[#lines + 1] = 'burn=' .. (S.burnwk or -1)
+    lines[#lines + 1] = 'terms=' .. (S.terms or 1)
     lines[#lines + 1] = string.format('camp=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d', S.debt or 0, S.paid or 0, S.missed or 0, S.inst or 0,
       R.rep(S, 1) + 10, R.rep(S, 2) + 10, R.rep(S, 3) + 10, S.side or 0, S.arc or 0, S.actseen or 1, S.tows or 0)
     local px = {}
@@ -246,7 +296,7 @@ local function load()
   local kv = kit.kv(s)
   local seed = tonumber(kv.seed)
   if not seed then return false end
-  build(seed)
+  build(seed, tonumber(kv.looks) or 1)
   S.rolls = tonumber(kv.rolls) or 0
   local f, l = (kv.name or ''):match('^(.-)|(.*)$')
   if f and f ~= '' then S.cap.first, S.cap.last = f, l end
@@ -260,6 +310,14 @@ local function load()
   S.hired = ints(kv.hired)
   S.recruits = {}
   for k, ri in ipairs(ints(kv.recruits)) do S.recruits[k] = ri; S.cands[#S.cands + 1] = G.recruit(S.seed, k, ri, S.cands, S.cap.first) end
+  for i, v in (kv.restyled or ''):gmatch('(%d+):([%d%.]+)') do
+    local cd = S.cands[tonumber(i)]
+    if cd then
+      local k = 0
+      for n in v:gmatch('%d+') do k = k + 1; if LOOK[k] then cd.look[LOOK[k]] = tonumber(n) end end
+      S.restyled[tonumber(i)] = true
+    end
+  end
   S.starter = tonumber(kv.starter) or 1
   -- saves from before the hull choice keep their old seeded ship
   local hc = tonumber(kv.hullc)
@@ -305,6 +363,7 @@ local function load()
       end
       for a, b, v in (kv.rel or ''):gmatch('(%d+):(%d+):(%-?%d+)') do S.rel[a .. ':' .. b] = tonumber(v) end
       S.burnwk = tonumber(kv.burn) or -1
+      R.set_terms(S, tonumber(kv.terms) or 1)
       local cp = ints(kv.camp)
       if #cp >= 10 then
         S.debt, S.paid, S.missed, S.inst = cp[1], cp[2], cp[3], cp[4]
@@ -396,7 +455,7 @@ local function draw_home(gg)
   C.home_scene(gg, sh, S, S.ship and S.ship.shape or 1, S.started and R.have(S) or nil)
   local has = kit.read('run.txt') ~= nil
   btn(gg, L.new[1], L.new[2], L.new[3], L.new[4], 'New Run', true, nil, { hatch = true, lit = false })
-  btn(gg, L.cont[1], L.cont[2], L.cont[3], L.cont[4], has and 'Continue' or 'No saved run', has)
+  btn(gg, L.cont[1], L.cont[2], L.cont[3], L.cont[4], has and 'Continue' or 'No save', has)
   C.home_decor(gg, sh, S)
   local sy = sh == 1 and 442 or 548
   if has then
@@ -405,6 +464,19 @@ local function draw_home(gg)
   end
   local ty = sh == 1 and 470 or 580
   para(gg, 12, ty, 'Sixty days to trade on the Rim, keep the crew paid and clear the Ariati note.', W - 24, 2)
+  -- the build, bottom right: prebuild.py fills it in from the manifest
+  local v = 'v@VERSION@'
+  local vw = kit.width(kit.font('small'), v)
+  gg:rect(W - 26 - vw, 772, vw + 6, 20, { fill = true, color = 0 })
+  txt(gg, W - 23 - vw, 771, v, 'small')
+  -- if the rendered art could not be shown, say why, so a photo of this screen tells the story
+  if A.SP.why then
+    local ls = kit.wrap('Art problem, ' .. A.SP.why, 'small', W - 60)
+    local n = math.min(4, #ls)
+    gg:rect(16, 766 - n * 22 - 8, W - 32, n * 22 + 8, { fill = true, color = 0 })
+    gg:rect(16, 766 - n * 22 - 8, W - 32, n * 22 + 8, { line_width = 2 })
+    for i = 1, n do txt(gg, 26, 766 - n * 22 - 4 + (i - 1) * 22, ls[i], 'small') end
+  end
 end
 
 local function tap_home(x, y)
@@ -420,12 +492,14 @@ end
 -- the look settings, each cycled with arrows. Names follow the artwork layers.
 local OPT = {
   { 'Face', 'face', { 'Oval', 'Round', 'Square', 'Long', 'Broad', 'Heart' } },
-  { 'Hair', 'hair', { 'Bald', 'Swept', 'Mohawk', 'Curls', 'Shaggy', 'Topknot' } },
+  { 'Hair', 'hair', { 'Bald', 'Swept', 'Mohawk', 'Curls', 'Shaggy', 'Topknot', 'Buzz cut', 'Long', 'Ponytail', 'Braids', 'Afro', 'Dreads',
+    'Pompadour', 'Bob', 'Side part', 'Spikes' } },
   { 'Eyes', 'eyes', { 'Plain', 'Sharp', 'Heavy' } },
   { 'Mouth', 'mouth', { 'Level', 'Curved', 'Smirk' } },
-  { 'Beard', 'beard', { 'None', 'Mustache', 'Goatee', 'Short beard', 'Mutton chops', 'Full beard' } },
-  { 'Coat', 'coat', { 'Uniform', 'Doctor coat', 'Tank top', 'Leather', 'Flight suit', 'Work vest' } },
-  { 'Extra', 'prop', { 'None', 'Shades', 'Grey beard', 'Pipe', 'Bandolier', 'Eyepatch' } },
+  { 'Beard', 'beard', { 'None', 'Mustache', 'Goatee', 'Short beard', 'Mutton chops', 'Full beard', 'Stubble', 'Handlebar', 'Walrus', 'Braided', 'Forked' } },
+  { 'Coat', 'coat', { 'Uniform', 'Doctor coat', 'Tank top', 'Leather', 'Flight suit', 'Work vest', 'Duster', 'Poncho', 'Bomber', 'Space suit', 'Dress suit' } },
+  { 'Extra', 'prop', { 'None', 'Shades', 'Bandana', 'Pipe', 'Bandolier', 'Eyepatch', 'Western hat', 'Officer cap', 'Knit cap', 'Goggles', 'Glasses',
+    'Cigar', 'Headset', 'Scarf', 'Scar', 'Optic' } },
 }
 local CARD = { 12, 58, 456, 192 }
 local ROW0, ROWH, CELL_W, CELL_H, ARW = 258, 50, 222, 44, 40
@@ -480,6 +554,37 @@ local function id_card(gg, c, bg, o)
   end
 end
 
+-- the seven look settings, shared by the captain creator and the crew's look page
+local function draw_opts(gg, look)
+  local fs = kit.font('small')
+  for i, op in ipairs(OPT) do
+    local x, y = cell(i)
+    local n = #op[3]
+    local v = look[op[2]] or 1
+    gg:rect(x, y, CELL_W, CELL_H, { line_width = 1 })
+    btn(gg, x, y, ARW, CELL_H, '<', true, 'small')
+    btn(gg, x + CELL_W - ARW, y, ARW, CELL_H, '>', true, 'small')
+    local cx, cw = x + ARW, CELL_W - 2 * ARW
+    local lab = op[1] .. ' ' .. v .. '/' .. n
+    txt(gg, cx + (cw - kit.width(fs, lab)) // 2, y + 1, lab, 'small')
+    local name = kit.short(op[3][v] or '?', 14)
+    txt(gg, cx + (cw - kit.width(fs, name)) // 2, y + 21, name, 'small')
+  end
+end
+local function tap_opts(x, y, look)
+  for i, op in ipairs(OPT) do
+    local cx, cy = cell(i)
+    if in_rect(x, y, cx, cy, CELL_W, CELL_H) then
+      local n = #op[3]
+      local v = look[op[2]] or 1
+      if x < cx + CELL_W // 2 then v = (v - 2) % n + 1 else v = v % n + 1 end
+      look[op[2]] = v
+      return true
+    end
+  end
+  return false
+end
+
 local function draw_creator(gg)
   local c = S.cap
   local bg = D.CAP_BG[c.bg]
@@ -492,20 +597,7 @@ local function draw_creator(gg)
   gg:line(0, 52, W, 52, { line_width = 1 })
   gg:polygon({ W // 2 - 8, 50, W // 2, 44, W // 2 + 8, 50, W // 2, 56 }, { fill = true })
   id_card(gg, c, bg, o)
-  local fs = kit.font('small')
-  for i, op in ipairs(OPT) do
-    local x, y = cell(i)
-    local n = #op[3]
-    local v = c.look[op[2]] or 1
-    gg:rect(x, y, CELL_W, CELL_H, { line_width = 1 })
-    btn(gg, x, y, ARW, CELL_H, '<', true, 'small')
-    btn(gg, x + CELL_W - ARW, y, ARW, CELL_H, '>', true, 'small')
-    local cx, cw = x + ARW, CELL_W - 2 * ARW
-    local lab = op[1] .. ' ' .. v .. '/' .. n
-    txt(gg, cx + (cw - kit.width(fs, lab)) // 2, y + 1, lab, 'small')
-    local name = kit.short(op[3][v] or '?', 14)
-    txt(gg, cx + (cw - kit.width(fs, name)) // 2, y + 21, name, 'small')
-  end
+  draw_opts(gg, c.look)
   local x8, y8 = cell(8)
   btn(gg, x8, y8, CELL_W // 2 - 3, CELL_H, 'Name', true, 'small')
   btn(gg, x8 + CELL_W // 2 + 3, y8, CELL_W // 2 - 3, CELL_H, 'Random', true, 'small')
@@ -539,16 +631,7 @@ end
 local function tap_creator(x, y)
   local c = S.cap
   if in_rect(x, y, SEED_BTN[1], SEED_BTN[2], SEED_BTN[3], SEED_BTN[4]) then build(S.seed * 31 % 16777213 + 7); return end
-  for i, op in ipairs(OPT) do
-    local cx, cy = cell(i)
-    if in_rect(x, y, cx, cy, CELL_W, CELL_H) then
-      local n = #op[3]
-      local v = c.look[op[2]] or 1
-      if x < cx + CELL_W // 2 then v = (v - 2) % n + 1 else v = v % n + 1 end
-      c.look[op[2]] = v
-      return
-    end
-  end
+  if tap_opts(x, y, c.look) then return end
   local x8, y8 = cell(8)
   if in_rect(x, y, x8, y8, CELL_W // 2, CELL_H) then
     S.rolls = S.rolls + 1
@@ -591,7 +674,6 @@ local function draw_pick(gg)
     gg:rect(x, y, 224, CH, { line_width = (i == S.sel) and 4 or 2 })
     A.bolts(gg, x, y, 224, CH, 4, 2)
     portrait(gg, x + 8, y + 8, 76, cd.look)
-    gg:rect(x + 7, y + 7, 78, 78, { line_width = 1 })
     txt(gg, x + 92, y + 4, kit.short(cd.first, 10), 'medium')
     txt(gg, x + 92, y + 27, D.ROLES[cd.role].name, 'small')
     local a, b = best_stats(cd.stats)
@@ -676,7 +758,7 @@ local function draw_ship(gg)
   header(gg, 'Your Ship', 'Step 3 of 3, hull no. ' .. sh.serial)
   A.space(gg, 12, 96, W - 24, 140, 20, S.seed)
   local have = R.have(S)
-  A.ship_fit(gg, 18, 102, W - 36, 128, sh.shape, have)
+  if not A.SP.ship_big(gg, 90, 99, sh.shape, have, 5, 134, S.seed) then A.ship_fit(gg, 18, 102, W - 36, 128, sh.shape, have) end
   A.frame(gg, 12, 96, W - 24, 140)
   -- the hull, cycled with arrows
   btn(gg, 12, SHIP_Y, 44, 52, '<', S.ships ~= nil, 'medium')
@@ -794,7 +876,7 @@ local function draw_port(gg)
   local p = S.map.sys[S.loc]
   local sh = SH()
   header(gg, nil, nil)
-  A.port(gg, 12, 76, W - 24, 164, p.kind, S.seed % 9973 + S.loc * 13, S.ship.shape, R.have(S))
+  A.port(gg, 12, 76, W - 24, 164, p.kind, S.seed % 9973 + S.loc * 13, S.ship.shape, R.have(S), A.place_name(p))
   C.window(gg, sh, 12, 76, W - 24, 164)
   gg:rect(12, 76, W - 24, 164, { line_width = 3 })
   C.readout(gg, 12, 246, W - 24, 300)
@@ -910,6 +992,9 @@ local function draw_market(gg)
   local tline = not row.stocked and 'Not stocked, salvage rate.' or (tr < 0 and 'Cheap here, made locally.' or (tr > 0 and 'Wanted here, sells high.' or 'An ordinary price.'))
   if D.CONTRA[g] then
     tline = 'Contraband, Marshals seize it.'
+  elseif R.depth(g) > 1 and tr ~= 0 then
+    tline = tr < 0 and 'Made here, but supply is thin.' or 'Wanted, but few can afford it.'
+  elseif R.depth(g) > 1 then tline = 'A luxury: each crate moves the price.'
   end
   C.readout(gg, 12, 478, W - 24, 82)
   R.note_prices(S)
@@ -1222,8 +1307,10 @@ local function draw_flight(gg)
     local x0 = TRK_X0 + 18 + (TRK_X1 - TRK_X0 - 36) * k // n
     A.wq(gg, x0, TRK_Y, x0 + 6, TRK_Y, 2)
   end
-  local sx = 18 + (W - 36 - 190) * f.pos // 100
-  A.ship_fit(gg, 0, 84, 190, TRK_Y - 24 - 84, S.ship.shape, R.have(S), sx)
+  local ext = A.SP.ext[S.ship.shape]
+  if not A.SP.ship_small(gg, 17 + ext[1] + (W - 34 - ext[2] - 2) * f.pos // 100, 81, S.ship.shape, R.have(S)) then
+    A.ship_fit(gg, 0, 84, 190, TRK_Y - 24 - 84, S.ship.shape, R.have(S), 18 + (W - 36 - 190) * f.pos // 100)
+  end
   A.frame(gg, 12, 76, W - 24, 200)
   local function label(cx, nm)
     nm = kit.short(nm, 18)
@@ -1299,7 +1386,7 @@ local function draw_event(gg)
   local title, text = R.event_text(S, ev)
   local sub = S.fl and (S.map.sys[S.fl.from].name .. ' to ' .. S.map.sys[S.fl.to].name .. ', day ' .. S.day) or ('Day ' .. S.day)
   header(gg, nil, nil)
-  A.event_icon(gg, 12, 76, W - 24, 130, ev.kind, S.ship.shape, R.have(S))
+  A.event_icon(gg, 12, 76, W - 24, 130, ev.kind, S.ship.shape, R.have(S), S.seed + S.day)
   local function head(h)
     C.readout(gg, 12, 212, W - 24, h)
     txt(gg, 26, 220, title, 'medium')
@@ -1370,12 +1457,12 @@ local EP_Y0, EP_H, EP_GAP, EP_LINES = 436, 86, 92, 6
 local function ep_art(gg, e)
   local p = S.map.sys[S.loc]
   if e.art == 'port' then
-    A.port(gg, 12, 76, W - 24, 120, p.kind, S.seed % 9973 + S.loc * 13, S.ship.shape, R.have(S))
-    A.frame(gg, 12, 76, W - 24, 120)
+    A.port(gg, 12, 76, W - 24, 120, p.kind, S.seed % 9973 + S.loc * 13, S.ship.shape, R.have(S), A.place_name(p))
+    if A.SP.off then A.frame(gg, 12, 76, W - 24, 120) else gg:rect(12, 76, W - 24, 120, { line_width = 3 }) end
   elseif e.art == 'wreck' or e.art == 'raid' or e.art == 'patrol' then
-    A.event_icon(gg, 12, 76, W - 24, 120, e.art, S.ship.shape, R.have(S))
+    A.event_icon(gg, 12, 76, W - 24, 120, e.art, S.ship.shape, R.have(S), S.seed + S.day)
   else
-    A.scene(gg, 12, 76, W - 24, 120, e.art, S.seed + S.day)
+    A.scene(gg, 12, 76, W - 24, 120, e.art, S.seed + S.day, S.ship.shape, R.have(S))
   end
 end
 
@@ -1731,14 +1818,14 @@ local function draw_status(gg)
   local sel = S.ysel or 1
   local sv, sm = R.mod(S, sel)
   A.space(gg, 12, 92, W - 24, 172, 20, S.seed)
-  A.ship_fit(gg, 18, 104, 290, 118, sh.shape, R.have(S))
+  if not A.SP.ship_big(gg, 17, 96, sh.shape, R.have(S), 0, 146, S.seed) then A.ship_fit(gg, 18, 104, 290, 118, sh.shape, R.have(S)) end
   A.tag(gg, 22, 232, 'Parts ' .. (S.parts or 0), 0)
   A.tag(gg, 302, 232, 'Hold ' .. R.hold_cap(S) .. ', tank ' .. R.fuel_max(S), 2)
   -- close up of the selected slot, framed like an inspection window
   local cx, cy, cs = 322, 100, 126
-  A.frame(gg, cx - 4, cy - 4, cs + 8, cs + 34)
   local offer = sv == 0 and yard and R.yard_offer(S, sel) or nil
   A.module(gg, cx, cy, cs, sel, offer or sv, offer and 1 or sm)
+  A.frame(gg, cx - 6, cy - 6, cs + 12, cs + 38)
   A.tag(gg, cx + cs // 2, cy + cs + 2, sv > 0 and D.MK[sm] or (offer and 'On offer' or 'Empty'), 1)
   A.frame(gg, 12, 92, W - 24, 172)
   for i = 1, 6 do
@@ -1814,6 +1901,77 @@ end
 
 local function member_look(m) return m.cd and m.cd.look or S.cap.look end
 
+------------------------------------------------------------------ changing a look
+
+local draw_crew
+
+-- Changes apply as they are made; S.was holds the look from when the page was opened, for Undo.
+local function open_look(m)
+  if not m then return end
+  local w = { id = m.id, flag = S.restyled[m.id] }
+  for _k, key in ipairs(LOOK) do w[key] = member_look(m)[key] end
+  S.was = w
+  S.screen = 'look'
+end
+
+local function look_member()
+  for _k, m in ipairs(R.party(S)) do if S.was and m.id == S.was.id then return m end end
+end
+
+local function look_changed(m)
+  for _k, key in ipairs(LOOK) do if member_look(m)[key] ~= S.was[key] then return true end end
+  return false
+end
+
+local function draw_look(gg)
+  local m = look_member()
+  if not m then S.screen = 'crew'; return draw_crew(gg) end
+  header(gg, 'Change look', m.name)
+  local look = member_look(m)
+  if not PG.draw(gg, 28, 104, 140, look, true) then A.portrait(gg, 28, 104, 140, look) end
+  txt(gg, 196, 108, kit.short(m.name, 14), 'large')
+  txt(gg, 196, 146, m.role, 'medium')
+  para(gg, 196, 180, 'A new look is free and changes nothing else.', W - 212, 3)
+  gg:line(12, 246, W - 12, 246, { line_width = 2 })
+  draw_opts(gg, look)
+  local x8, y8 = cell(8)
+  btn(gg, x8, y8, CELL_W, CELL_H, 'Random', true, 'small')
+  C.readout(gg, 12, 474, W - 24, 242)
+  local y = 488
+  if m.cd then
+    y = para(gg, 26, y, m.cd.story, W - 52, 5) + 6
+    para(gg, 26, y, 'Quirk, ' .. m.cd.quirk.name .. '. ' .. m.cd.quirk.text, W - 52, 3)
+  else
+    y = para(gg, 26, y, D.CAP_BG[S.cap.bg].name .. '. Captain of the ' .. S.ship.name .. '.', W - 52, 2) + 6
+    para(gg, 26, y, 'The whole crew knows this face.', W - 52, 2)
+  end
+  local BR = C.bar(SH(), 'pair')
+  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], 'Undo changes', look_changed(m))
+  btn(gg, BR.back[1], BR.back[2], BR.back[3], BR.back[4], 'Back', true)
+end
+
+local rolls = 0
+local function tap_look(x, y)
+  local m = look_member()
+  if not m then S.screen = 'crew'; return end
+  local look = member_look(m)
+  local BR = C.bar(SH(), 'pair')
+  if C.hit(x, y, BR.back) then S.screen = 'crew'; return end
+  if C.hit(x, y, BR.main) then
+    for _k, key in ipairs(LOOK) do look[key] = S.was[key] end
+    S.restyled[m.id] = S.was.flag
+    return
+  end
+  local x8, y8 = cell(8)
+  if in_rect(x, y, x8, y8, CELL_W, CELL_H) then
+    -- a generator of its own, so a new face never moves the dice of the run
+    rolls = rolls + 1
+    local n = G.look(G.rng((kit.now_ms() or 0) + rolls * 7919), G.LOOKS)
+    for _k, key in ipairs(LOOK) do look[key] = n[key] end
+  elseif not tap_opts(x, y, look) then return end
+  if m.id > 0 then S.restyled[m.id] = true end
+end
+
 -- crew rows shrink as berths open up across the acts
 local function crew_geo()
   local n = R.berths(S)
@@ -1822,7 +1980,7 @@ local function crew_geo()
   return n, step, st0, st0 + 4 * 34 + 2
 end
 
-local function draw_crew(gg)
+function draw_crew(gg)
   header(gg, 'Crew', 'Berths and stations')
   txt(gg, 12, 96, 'Morale', 'small')
   A.pips(gg, 84, 97, S.morale or 3)
@@ -1840,7 +1998,6 @@ local function draw_crew(gg)
       A.bolt(gg, W - 20, y + 8, 2); A.bolt(gg, W - 20, y + rh - 8, 2)
       local ps = rh - 12
       portrait(gg, 20, y + 6, ps, member_look(m))
-      gg:rect(19, y + 5, ps + 2, ps + 2, { line_width = 1 })
       txt(gg, 30 + ps, y + 2, m.name, 'medium')
       local cw = R.cond_word(S, m.id)
       if cw then
@@ -1899,9 +2056,10 @@ local function draw_crew(gg)
   else
     cp(y, m.trait .. '. Captain of the ' .. S.ship.name .. '.', 2)
   end
-  local BR = C.bar(SH(), 'pair')
+  local BR = C.bar(SH(), 'triple')
   btn(gg, BR.back[1], BR.back[2], BR.back[3], BR.back[4], 'Back', true)
-  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], 'Dismiss ' .. kit.short(m.name, 10), m.cd ~= nil)
+  btn(gg, BR.main[1], BR.main[2], BR.main[3], BR.main[4], 'Change look', true)
+  btn(gg, BR.aux[1], BR.aux[2], BR.aux[3], BR.aux[4], 'Dismiss', m.cd ~= nil, 'small')
 end
 
 local function tap_crew(x, y)
@@ -1916,9 +2074,10 @@ local function tap_crew(x, y)
       return
     end
   end
-  local BR = C.bar(SH(), 'pair')
+  local BR = C.bar(SH(), 'triple')
   if C.hit(x, y, BR.back) then S.screen = 'port'; return end
-  if C.hit(x, y, BR.main) then
+  if C.hit(x, y, BR.main) then open_look(party[S.csel]); return end
+  if C.hit(x, y, BR.aux) then
     local m = party[S.csel]
     if not m or not m.cd then ok_modal('The Captain does not leave the ship.'); return end
     local i = m.id
@@ -1939,7 +2098,6 @@ local function draw_cantina(gg)
     local y = 96 + (slot - 1) * 194
     gg:rect(12, y, W - 24, 188, { line_width = slot == S.csel and 4 or 1 })
     portrait(gg, 22, y + 8, 88, cd.look)
-    gg:rect(21, y + 7, 90, 90, { line_width = 1 })
     txt(gg, 124, y + 4, cd.first .. ' ' .. kit.short(cd.last, 10), 'medium')
     txt(gg, 124, y + 32, D.ROLES[cd.role].name .. ', ' .. R.wage(cd) .. ' a week, fee ' .. R.hire_fee(cd), 'small')
     local sl, s2 = {}, {}
@@ -1951,9 +2109,12 @@ local function draw_cantina(gg)
     para(gg, 22, y + 128, 'Quirk, ' .. cd.quirk.name .. '. ' .. cd.quirk.text, W - 44, 2)
   end
   local fb = R.free_berths(S)
-  C.readout(gg, 12, 486, W - 24, 236)
-  txt(gg, 26, 496, '> Free berths ' .. fb .. ', credits ' .. S.cr .. '.', 'small')
-  txt(gg, 26, 518, '> A round costs ' .. R.round_cost(S) .. ' credits, morale up one.', 'small')
+  -- the room itself, until there is something to read
+  local ry = 486
+  if not S.note and A.SP.place(gg, 12, 486, 'cantina', 150) then gg:rect(12, 486, W - 24, 150, { line_width = 3 }); ry = 642 end
+  C.readout(gg, 12, ry, W - 24, 722 - ry)
+  txt(gg, 26, ry + 10, '> Free berths ' .. fb .. ', credits ' .. S.cr .. '.', 'small')
+  txt(gg, 26, ry + 32, '> A round costs ' .. R.round_cost(S) .. ' credits, morale up one.', 'small')
   if S.note then para(gg, 26, 546, '> ' .. S.note, W - 52, 7) end
   local BR = C.bar(SH(), 'triple')
   btn(gg, BR.back[1], BR.back[2], BR.back[3], BR.back[4], 'Back', true)
@@ -1994,7 +2155,7 @@ local function draw_ledger(gg)
   local nw = R.net_worth(S)
   local p = S.map.sys[S.loc]
   header(gg, R.ENDING_NAME[R.ending(S)] or 'Season\'s End', 'Day ' .. S.day .. ', ' .. p.name)
-  A.port(gg, 12, 92, W - 24, 180, p.kind, S.seed % 9973 + S.loc * 13, S.ship.shape, R.have(S))
+  A.port(gg, 12, 92, W - 24, 180, p.kind, S.seed % 9973 + S.loc * 13, S.ship.shape, R.have(S), A.place_name(p))
   C.readout(gg, 12, 280, W - 24, 370)
   txt(gg, 26, 288, 'Net worth ' .. nw, 'medium')
   txt(gg, 26, 318, R.rank(nw), 'small')
@@ -2204,16 +2365,63 @@ end
 ------------------------------------------------------------------ host
 
 local DRAW = { home = draw_home, creator = draw_creator, pick = draw_pick, ship = draw_ship, port = draw_port, market = draw_market,
-               dock = draw_dock, fly = draw_fly, status = draw_status, episode = draw_episode, event = draw_event, ledger = draw_ledger, flight = draw_flight, story = draw_story, crew = draw_crew, cantina = draw_cantina, combat = draw_combat }
+               dock = draw_dock, fly = draw_fly, status = draw_status, episode = draw_episode, event = draw_event, ledger = draw_ledger, flight = draw_flight, story = draw_story, crew = draw_crew, look = draw_look, cantina = draw_cantina, combat = draw_combat }
 local TAP = { home = tap_home, creator = tap_creator, pick = tap_pick, ship = tap_ship, port = tap_port, market = tap_market,
               dock = tap_dock, fly = tap_fly, status = tap_status, episode = tap_episode,
-              event = tap_event, ledger = tap_ledger, flight = tap_flight, story = tap_story, crew = tap_crew, cantina = tap_cantina, combat = tap_combat }
-local BACK = { crew = 'port', cantina = 'port', creator = 'home', pick = 'creator', ship = 'pick', market = 'port', dock = 'port', fly = 'port', status = 'port',
+              event = tap_event, ledger = tap_ledger, flight = tap_flight, story = tap_story, crew = tap_crew, look = tap_look, cantina = tap_cantina, combat = tap_combat }
+local BACK = { crew = 'port', look = 'crew', cantina = 'port', creator = 'home', pick = 'creator', ship = 'pick', market = 'port', dock = 'port', fly = 'port', status = 'port',
                port = 'home', ledger = 'home' }
+
+------------------------------------------------------------------ redraws and taps
+-- The host can lose a redraw that is asked for while it is busy with another one, which leaves the old
+-- screen up while the game has moved on; the next tap then hits a button nobody saw. So:
+--  * only a tap that did something asks for a redraw, never finger down or a move
+--  * the request is repeated from a timer until a frame was drawn after it, and once more after that
+--  * a tap is not acted on while a frame is owed, nor just after a new screen was drawn (GUARD ms)
+--  * the game is saved from a timer once the frame is out, not before it
+local GUARD, OWED_MAX = 400, 3000
+local V = { asked = 0, drawn = 0, asked_at = 0, drawn_at = 0, dirty = false, changed = false, ignored = 0 }
+local function invalidate() pcall(function() ctx:invalidate() end) end
+local function place()     -- what the player is looking at
+  return table.concat({ S.screen or '', tostring(S.pop), kit.modal() and 'box' or '', S.story and S.story.page or 0, S.ep and (S.ep.stage or '') .. (S.ep.page or 0) or '',
+    S.ev and S.ev.stage or '' }, '/')
+end
+local function flush()
+  if V.dirty then V.dirty = false; if S.cap and S.screen ~= 'home' then pcall(save) end end
+end
+local function refresh(changed)
+  V.asked = V.asked + 1
+  V.asked_at = kit.now_ms() or 0
+  V.changed = changed
+  local n, tries, extra = V.asked, 0, 0
+  invalidate()
+  local function again()
+    if n ~= V.asked then return end          -- a newer request has its own timer
+    tries = tries + 1
+    if V.drawn >= n then
+      extra = extra + 1
+      invalidate()                           -- a frame drawn while the panel was busy may not have shown
+      if extra == 1 then pcall(flush) end
+      if extra < 2 and changed then pcall(function() ctx:after(700, again) end) end
+    elseif tries < 12 then
+      invalidate()
+      pcall(function() ctx:after(80, again) end)
+    end
+  end
+  if not pcall(function() ctx:after(60, again) end) then flush() end
+end
+-- true when a tap now would land on a screen the player may not have seen yet
+local function too_early()
+  local t = kit.now_ms()
+  if not t then return false end
+  if V.drawn < V.asked then return t - V.asked_at < OWED_MAX and t >= V.asked_at end
+  return V.changed and t >= V.drawn_at and t - V.drawn_at < GUARD
+end
 
 function on_draw(c, gg)
   if not gg then return end
-  PG.init(c); PG.begin()
+  local owed = V.asked
+  PG.init(c); PG.begin(); A.SP.begin()
   local ok, e = pcall(function()
     gg:clear(0)
     local f = DRAW[S.screen] or draw_home
@@ -2224,7 +2432,8 @@ function on_draw(c, gg)
     if ERR then gg:text(12, H - 26, kit.short('ERR ' .. ERR, 48), { font = kit.font('small') }) end
   end)
   if not ok then DRAWERR = tostring(e); pcall(function() gg:text(8, H - 60, kit.short('draw ERR ' .. tostring(e), 46)) end) end
-  PG.sweep()
+  PG.sweep(); A.SP.sweep()
+  if V.drawn < owed then V.drawn = owed; V.drawn_at = kit.now_ms() or 0 end
 end
 
 local function go_back()
@@ -2261,22 +2470,28 @@ local function tap(x, y)
 end
 
 function on_input(c, ev)
-  ERR = nil
-  local handled = true
+  if type(ev) ~= 'table' then return false end
+  local acted, handled = false, true
+  local before = place()
   local ok, e = pcall(function()
-    if type(ev) ~= 'table' then return end
-    if ev.type == 'pointer' and ev.phase == 'up' then
+    if ev.type == 'pointer' then
+      if ev.phase ~= 'up' then return end
+      if too_early() then V.ignored = V.ignored + 1; if V.drawn < V.asked then invalidate() end return end
+      flush()
+      acted = true
       tap(ev.x or 0, ev.y or 0)
     elseif ev.type == 'key' and ev.key == 'back' then
       if ev.phase ~= 'up' and ev.phase ~= nil then return end
+      if too_early() then return end
+      flush()
+      acted = true
       if kit.modal() then if kit.modal().cancel then kit.modal().cancel() end
-      elseif not go_back() then handled = false end
+      elseif not go_back() then handled = false; acted = false end
     end
   end)
-  if not ok then ERR = tostring(e) end
-  if S.alert and not kit.modal() then kit.show({ title = 'Ariati tow', lines = { S.alert }, rows = { { { 'OK', kit.close } } }, cancel = kit.close }); S.alert = nil end
-  if S.cap and S.screen ~= 'home' then pcall(save) end
-  kit.refresh()
+  if not ok then ERR = tostring(e); acted = true elseif acted then ERR = nil end
+  if S.alert and not kit.modal() then kit.show({ title = 'Ariati tow', lines = { S.alert }, rows = { { { 'OK', kit.close } } }, cancel = kit.close }); S.alert = nil; acted = true end
+  if acted then V.dirty = true; refresh(place() ~= before) end
   return handled
 end
 
@@ -2286,8 +2501,8 @@ function on_load(c)
   if not ok then ERR = tostring(e) end
 end
 
-function on_leave() if S.cap and S.screen ~= 'home' then pcall(save) end end
+function on_leave() V.dirty = false; if S.cap and S.screen ~= 'home' then pcall(save) end end
 
 if rawget(_G, '__TEST') then
-  __TEST.api = { PG = PG, K = K, C = C, SH = SH, ST = ST, A = A, S = S, G = G, D = D, R = R, build = build, tap = tap, load = load, save = save, hex = hex, kit = kit }
+  __TEST.api = { V = V, PG = PG, K = K, C = C, SH = SH, ST = ST, A = A, S = S, G = G, D = D, R = R, build = build, tap = tap, load = load, save = save, hex = hex, kit = kit }
 end

@@ -52,9 +52,9 @@ return {
         ok = { t = "The Free Traders buy the next three rounds. Somewhere an Ariati ledger gets a new page.", fx = { side = 3, rep = { 3, 3, 1, -1 } } } },
     } },
 
-  { id = "a_inst2_ok", arc = 4, type = "The Ariati note", title = "Two of three", art = "port",
+  { id = "a_inst2_ok", arc = 4, type = "The Ariati note", title = "Two down", art = "port",
     need = { min_day = 41, flag = "inst2_ok" },
-    text = "Day forty, and the second installment is paid. Two thirds of the way to owning the {ship} outright, and the Ariati clerk at {port} has started greeting {cap} by name, which is either a great honor or a bad sign. The shipyards will do Mk III work for a ship like this one now. The crew has started talking about the end of the season as if there might be a next one. {cap} has started letting them. There is {debt} left on the note.",
+    text = "Day forty, and the second installment is paid. There is a long way to go before the {ship} is owned outright, but the Ariati clerk at {port} has started greeting {cap} by name, which is either a great honor or a bad sign. The shipyards will do Mk III work for a ship like this one now. The crew has started talking about the end of the season as if there might be a next one. {cap} has started letting them. There is {debt} left on the note.",
     ch = {
       { label = "Give everyone a bonus", cost = 80,
         ok = { t = "Twenty credits a head and a speech nobody listens to. Morale soars.", fx = { cr = -80, morale = 2 } } },

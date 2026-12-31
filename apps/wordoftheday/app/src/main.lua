@@ -73,7 +73,7 @@ local function prefetch()
   for i = 1, math.min(7, #S.arc.words) do
     local d = S.arc.words[i].date
     if i == S.pos then goto continue end
-    if not (C.read(C.f_entry(d)) and C.read(C.f_word(d))) or not C.read(C.F_FRAME) then
+    if not (C.read(C.f_entry(d)) and C.read(C.f_word(d))) then
       C.ensure(d, function() end, false)
     end
     ::continue::
@@ -122,13 +122,11 @@ local function draw_today(g)
   if e then
     C.draw_entry(g, e, S.set, { maxlines = 6 })
   else
-    g:rect(20, 20, W - 40, H - 40, { line_width = 3 })
-    g:rect(30, 30, W - 60, H - 60, { line_width = 1 })
     local msg = S.err or S.status or 'Loading the word...'
     local y = 300
     for _, ln in ipairs(C.wrap(msg, 'medium', CW, 6)) do text(g, MX, y, ln, 'medium'); y = y + 30 end
   end
-  -- small labels inside the frame: the day and the place in the list
+  -- small labels at the top: the day and the place in the list
   local w = S.arc and S.arc.words[S.pos]
   if w then
     text(g, MX, 40, C.pretty(w.date, w.weekday), 'small')
