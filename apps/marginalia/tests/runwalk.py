@@ -36,8 +36,8 @@ lua('__TEST.api.M.open_all()')                    # nothing new opens here (test
 lua('__TEST.api.D.AMBUSH = 0')                    # events stay events here; ambushes are tested below
 shot('title')
 h.tap(256, 445); shot('heroes')                    # Begin a Run: choose a hero
-h.press('Choose'); shot('inks')                      # Choose a second ink
-h.tap(150, 150); shot('ink_chosen'); h.press('Begin')   # the first ink, then Begin the run
+h.press('Begin')
+if ev('RX().second') is not False or ev('#RX().deck') != 10: bad.append('a run begins with one ink and ten cards')
 shot('chapter1'); h.press('Turn')                    # the chapter heading
 shot('map')
 assert ev('__TEST.api.S.screen') == 'run'
@@ -141,7 +141,12 @@ shot('cleared')
 if ev('RX().phase') != 'cleared': bad.append('not cleared')
 if ev('store.run') is None: bad.append('no save between Volumes')
 # milestone 3: Volume II and III, the Blot and its second phase, the win
-h.press('Turn'); shot('chapter2'); h.press('Turn'); shot('vol2_map')                   # Turn to Volume II
+# the second ink (0.11.0): Back leaves the page, the offer stays the same, a saved run comes back to it
+h.press('Choose a second ink'); shot('inks'); o1 = ev('table.concat(__TEST.api.Run.ink_offer(RX()), ",")'); h.back(); shot('cleared_again'); h.press('Choose a second ink')
+if ev('table.concat(__TEST.api.Run.ink_offer(RX()), ",")') != o1: bad.append('offer changed')
+h.tap(150, 400); shot('ink_chosen'); n0 = ev('#RX().deck'); h.press('Take'); shot('chapter2')
+if ev('RX().second') != o1.split(',')[1] or ev('#RX().deck') != n0 + 1 or ev('RX().deck[#RX().deck].key') != ev('__TEST.api.D.STARTER_ALLY[RX().second]'): bad.append('second ink not taken')
+h.press('Turn'); shot('vol2_map')
 if ev('RX().volume') != 2: bad.append('not Volume II')
 go_type('S'); shot('vol2_skirmish'); win(); h.draw(); h.press('Skip'); h.draw(); h.tap(240, 757)
 go_type('E'); shot('vol2_elite'); win(); h.draw(); h.press('Skip'); h.draw(); h.tap(240, 757)
@@ -168,7 +173,7 @@ if ev('store.run') is not None: bad.append('save not removed at the end')
 # a death
 h.tap(240, 757); shot('results'); h.tap(240, 690); shot('heroes_again')
 if ev('__TEST.api.S.screen') != 'heroes': bad.append('no new run after the results')
-h.press('Choose'); h.draw(); h.tap(150, 150); h.draw(); h.press('Begin'); h.draw(); h.press('Turn'); shot('new_run_map')
+h.press('Begin'); h.draw(); h.press('Turn'); shot('new_run_map')
 go_type('S'); lua('local F = RX().fight; F.hero.hp = 0; F.over = "lose"'); shot('dead')
 print('FAILED: ' + ', '.join(bad) if bad else 'all ok')
 sys.exit(1 if bad else 0)

@@ -145,6 +145,24 @@ local guard = 0
 while not S.over and guard < 60 do guard = guard + 1; local ff = S.foes[2]; if ff then ff.hp, ff.ward = 1, 0; S.hero.hp = 70; S.hero.ink = 9; S.hand = {}; S.pending = nil; play(S, 'strike', 2) end; if S.foes[2] and S.foes[2].key == 'editor' then S.saw = true end; if not S.over then C.end_turn(S) end end
 eq('second author', S.saw, true); eq('second author ends', S.over, 'win')
 -- runs: relics, rewards, challenges
+-- the second ink comes after Volume I (0.11.0)
+do
+  for _, hk in ipairs(D.HERO_ORDER) do
+    local X = Run.new(91, hk, nil, { lv = {} }); local own = D.HEROES[hk].ink
+    eq(hk .. ' one ink', X.second, false); eq(hk .. ' ten cards', #X.deck, 10)
+    local function inks(n) local seen = {} for i = 1, n do X.reward = nil; X.phase = 'map'
+      for _, k in ipairs(Run.card_offer(X, 'skirmish', 3)) do seen[D.CARDS[k].ink] = (seen[D.CARDS[k].ink] or 0) + 1 end end return seen end
+    local a = inks(60); local b = 0 for k, n in pairs(a) do if k ~= own and k ~= 'neu' then b = b + n end end
+    eq(hk .. ' no other ink in Volume I', b, 0); eq(hk .. ' some neutral', (a.neu or 0) > 5, true)
+    Run.open_shop(X); for _, c in ipairs(X.shop.cards) do local k = D.CARDS[c.key].ink; eq(hk .. ' shop I', k == own or k == 'neu', true) end
+    local of = Run.ink_offer(X); eq(hk .. ' offer', of[1] ~= of[2] and of[1] ~= own and of[2] ~= own, true)
+    X = ser.decode(ser.encode(X)); D.set_hero(X.hero, X.second); eq(hk .. ' saved', X.second, false); eq(hk .. ' same offer', Run.ink_offer(X)[1], of[1])
+    eq(hk .. ' takes it', Run.choose_ink(X, of[1]), true); eq(hk .. ' only once', Run.choose_ink(X, of[2]), false)
+    eq(hk .. ' ally', X.deck[11].key, D.STARTER_ALLY[of[1]]); Run.next_volume(X)
+    for i = 1, 30 do local n = 0 for _, k in ipairs(Run.card_offer(X, 'skirmish', 3)) do if D.CARDS[k].ink == of[1] then n = n + 1 end end eq(hk .. ' one of the second ink', n >= 1, true) end
+    Run.open_shop(X); local n = 0 for _, c in ipairs(X.shop.cards) do if D.CARDS[c.key].ink == of[1] then n = n + 1 end end eq(hk .. ' shop II', n, 2)
+  end
+end
 local function X0(o) local X = Run.new((o and o.seed) or 77, 'escargot', 'verd', o); return X end
 local X = X0(); X.leaf = 60; Run.give_relic(X, 'pedlars_purse'); eq('purse', X.leaf, 180); Run.give_relic(X, 'fine_sand'); eq('sand', X.max, 88); Run.give_relic(X, 'masters_proof'); local ups = 0 for _, c in ipairs(X.deck) do if c.up then ups = ups + 1 end end eq('proof', ups, 5)
 Run.give_relic(X, 'monks_vow'); eq('vow', Run.add_leaf(X, 50), 0)

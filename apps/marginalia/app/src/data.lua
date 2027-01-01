@@ -26,12 +26,14 @@ D.HEROES = {
     trait = { name = 'Spreading Stain', text = 'When a foe with Blot falls, its Blot moves to the nearest foe.' } },
 }
 D.HERO_ORDER = { 'escargot', 'thistle', 'cinnabar', 'gloss', 'scraper' }
--- the hero and second ink of the run being played (set by D.set_hero at the start of a run or fight)
+-- the hero and second ink of the run being played (set by D.set_hero at the start of a run or fight). D.SECOND is false in
+-- Volume I: the second ink is chosen when its boss is beaten (0.11.0)
 D.HERO = D.HEROES.escargot
 D.SECOND = 'verd'
 function D.set_hero(key, second)
   D.HERO = D.HEROES[key or 'escargot'] or D.HEROES.escargot
-  D.SECOND = second or (D.HERO.ink == 'verd' and 'gilt' or 'verd')
+  if second == nil then second = D.HERO.ink == 'verd' and 'gilt' or 'verd' end      -- practice fights
+  D.SECOND = second
 end
 D.INKS = { 'gilt', 'verm', 'gall', 'verd', 'lamp' }
 -- each ink's starter ally (in every starting deck of that ink) and a line on how it plays
@@ -147,11 +149,11 @@ end
 function D.can_revise(c) return not c.up and D.CARDS[c.key].up ~= nil end
 function D.card_name(c) return D.CARDS[c.key].name .. (c.up and '+' or '') end
 
--- the starting deck: 4 Strike, 4 Parry and the two inks' starter allies
+-- the starting deck: 4 Strike, 4 Parry and the starter ally of the hero's ink twice; with a second ink, one of each ink
 function D.starter(hero_ink, second)
   local out = { 'strike', 'strike', 'strike', 'strike', 'parry', 'parry', 'parry', 'parry' }
   out[#out + 1] = D.STARTER_ALLY[hero_ink]
-  out[#out + 1] = D.STARTER_ALLY[second]
+  out[#out + 1] = D.STARTER_ALLY[second or hero_ink]
   return out
 end
 D.STARTER = D.starter('gilt', 'verd')

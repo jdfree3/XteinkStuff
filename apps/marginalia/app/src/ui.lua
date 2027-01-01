@@ -189,7 +189,7 @@ local function start_fight(enc)
   if S.seed <= 0 then S.seed = 17 end
   local hk = S.pick_hero or 'escargot'
   if not require('meta').hero_open(hk) then hk = 'escargot' end
-  D.set_hero(hk, S.pick_ink ~= D.HEROES[hk].ink and S.pick_ink or nil)
+  D.set_hero(hk)
   S.deck = new_deck()
   local list = fight_list()
   if not enc then
@@ -324,7 +324,7 @@ local function draw_title()
     hit(106, 410, 300, 70, function() if not RU.resume() then RU.new_run() end end)
   else
     center(106, 300, 419, 'Begin a Run', 25, true)
-    center(106, 300, 447, 'Choose a hero and two inks', 18)
+    center(106, 300, 447, 'Choose your hero', 18)
     hit(106, 410, 300, 70, function() S.screen = 'heroes' end)
   end
   center(106, 300, 496 + (50 - L.lh(25)) // 2, 'The Library', 25)
@@ -1515,7 +1515,6 @@ function U.draw(gg)
   elseif S.screen == 'gallery' then draw_gallery()
   elseif S.screen == 'settings' then draw_settings()
   elseif S.screen == 'heroes' then RU.draw_heroes()
-  elseif S.screen == 'inks' then RU.draw_inks()
   elseif S.screen == 'challenges' then LB.draw_challenges()
   elseif S.screen == 'library' then LB.draw()
   elseif S.screen == 'news' then LB.draw_news(function() S.screen = S.after or 'title' end)
@@ -1578,10 +1577,9 @@ function U.back()
   if S.screen == 'gallery' then if S.gcard then S.gcard = nil else S.screen = 'test' end return true end
   if S.screen == 'test' then S.screen = 'settings' return true end
   if S.screen == 'library' then return LB.back() end
-  if S.screen == 'challenges' then if S.pad then S.pad = nil else S.screen = 'inks' end return true end
+  if S.screen == 'challenges' then if S.pad then S.pad = nil else S.screen = 'heroes' end return true end
   if S.screen == 'news' then return true end
   if S.screen == 'heroes' then S.screen = 'title' return true end
-  if S.screen == 'inks' then S.screen = 'heroes' return true end
   if S.screen == 'settings' then leave_settings() return true end
   if S.screen == 'run' and not in_fight() then return RU.back() end
   if S.screen == 'run' then

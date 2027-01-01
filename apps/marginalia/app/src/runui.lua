@@ -745,7 +745,8 @@ local function draw_cleared(X)
   local miss = X.max - X.hp
   y = y + K.rich(40, y, 'Turning the page heals ' .. (miss * 3 // 4) .. ' (three quarters of the health you are missing).', 18, 400, 'center', 21)
   K.rich(40, y + 16, '*Volume ' .. D.ROMAN[v + 1] .. ': ' .. D.VOL_NAME[v + 1] .. '.*', 20, 400, 'center', 24)
-  K.button(90, 640, 300, 56, 'Turn to Volume ' .. D.ROMAN[v + 1], function() Run.next_volume(X); X.phase = 'chapter'; S.msel = nil end, true)
+  if X.second then K.button(90, 640, 300, 56, 'Turn to Volume ' .. D.ROMAN[v + 1], function() Run.next_volume(X); X.phase = 'chapter'; S.msel = nil end, true)
+  else K.button(90, 640, 300, 56, 'Choose a second ink', function() S.rv = { kind = 'inks' } end, true) end
   K.button(90, 710, 300, 50, 'Save and leave', function() RU.save(); S.screen = 'title' end)
 end
 
@@ -822,7 +823,7 @@ local function draw_end(X)
   K.text(420 - L.width(tostring(r.total), 25, true), y + 8, tostring(r.total), 25, { bold = true })
   y = y + 52
   -- Pages: how far each ink came
-  K.text(60, y, r.pages .. (r.pages == 1 and ' Page' or ' Pages') .. ' for each of your inks', 20, { bold = true }); y = y + 32
+  K.text(60, y, r.pages .. (r.pages == 1 and ' Page' or ' Pages') .. (#r.inks > 1 and ' for each of your inks' or ' for your ink'), 20, { bold = true }); y = y + 32
   for _, k in ipairs(r.inks) do
     local from, to = M.LEVELS[k.to] or 0, M.LEVELS[k.to + 1]
     L.sprite('icon26_' .. D.INK_ICON[k.ink], 60, y)
@@ -902,7 +903,7 @@ function RU.new_run(hero, second, fixed)
   S.seed = seed
   local ch = nil
   for k, on in pairs(S.pick_ch or {}) do if on and M.ch_open(k) then ch = ch or {}; ch[k] = true end end
-  S.run = Run.new(fixed or S.pick_seed or (seed % 16777213 + 1), hero or S.pick_hero or 'escargot', second or S.pick_ink, { ch = ch, lv = M.levels() })
+  S.run = Run.new(fixed or S.pick_seed or (seed % 16777213 + 1), hero or S.pick_hero or 'escargot', second, { ch = ch, lv = M.levels() })
   S.run.path = {}
   S.run.phase = 'chapter'                                -- the chapter heading first, then the map
   S.pick_seed, S.lib, S.endpage = nil, nil, nil
@@ -916,7 +917,7 @@ function RU.resume()
   if not X then return false end
   S.run = X
   X.hero = X.hero or 'escargot'                       -- saves from before milestone 3: Sir Escargot, Verdigris
-  X.second = X.second or 'verd'
+  if X.second == nil then X.second = 'verd' end         -- false: not chosen yet
   X.lv = X.lv or M.levels()                             -- saves from before 1.0
   D.set_hero(X.hero, X.second)
   S.fight = X.phase == 'combat' and X.fight or nil
@@ -925,9 +926,9 @@ function RU.resume()
   return true
 end
 
------------------------------------------------------------------- choosing a hero and a second ink
+------------------------------------------------------------------ choosing a hero, and a second ink after Volume I
 -- S.screen 'heroes': the five heroes in a row, the chosen one large with its power and trait;
--- S.screen 'inks': two of the other four inks at random, each with its starter ally
+-- S.rv 'inks': two of the other four inks, each with its starter ally (0.11.0: after the boss of Volume I, not before the run)
 function RU.draw_heroes()
   K.center(0, W, 6, 'Choose your hero', 20)
   S.pick_hero = S.pick_hero or 'escargot'
@@ -970,45 +971,42 @@ function RU.draw_heroes()
   local ally = D.STARTER_ALLY[h.ink]
   if y <= 462 then L.sprite('ally_' .. ally, 330, math.max(y, 458)) end          -- the starter ally beside its hero
   y = 552 + K.rich(20, 552, D.INK_IDEA[h.ink], 20, 440, 'center', 24) + 8
-  K.rich(20, y, 'Starts with the ' .. D.CARDS[ally].name .. ', four Strikes and four Parries. The ink you choose next brings a second ally.', 20, 440, 'center', 24)
-  K.button(158, 714, 308, 66, 'Choose ' .. h.name, function()
-    -- two of the other four inks, at random
-    local others = {}
-    for _, ink in ipairs(D.INKS) do if ink ~= h.ink then others[#others + 1] = ink end end
-    local g = require('rng').new((S.seed or 1) * 31 + K.clock() % 997)
-    require('rng').shuffle(g, others)
-    S.ink_offer = { others[1], others[2] }
-    S.pick_ink = nil
-    S.screen = 'inks'
-  end, true, L.width('Choose ' .. h.name, 25, true) > 280 and 20 or 25)
+  K.rich(20, y, 'Starts with two ' .. D.CARDS[ally].name .. 's, four Strikes and four Parries. A second ink joins you after Volume I.', 20, 440, 'center', 24)
+  local on = M.count(S.pick_ch)
+  K.button(14, 662, 452, 42, (on > 0 and (on == 1 and '1 challenge on' or (on .. ' challenges on')) or 'Challenges and seed') .. (S.pick_seed and ', seed set' or ''),
+    function() S.screen = 'challenges' end, false, 20)
+  local go = 'Begin as ' .. h.name
+  K.button(158, 714, 308, 66, go, function() RU.new_run(S.pick_hero) end, true, L.width(go, 25, true) > 280 and 20 or 25)
 end
 
-function RU.draw_inks()
-  local h = D.HEROES[S.pick_hero or 'escargot']
-  K.center(0, W, 8, 'Choose a second ink', 32)
-  K.say_center(0, W, 46, h.name .. ' brings ' .. D.INK_NAME[h.ink] .. '.', 18)
-  K.say_center(0, W, 66, 'The ink you choose adds about a third of your card rewards.', 18)
-  for i, ink in ipairs(S.ink_offer or { 'verd', 'gilt' }) do
-    local y = 90 + (i - 1) * 270
-    local sel = S.pick_ink == ink
-    L.sprite('icon36_' .. D.INK_ICON[ink], 20, y + 10)
-    K.text(66, y + 14, D.INK_NAME[ink], 25, { bold = true })
-    K.rich(20, y + 56, D.INK_IDEA[ink], 18, 300, nil, 21)
-    K.say(20, y + 120, 'Its starter ally:', 18)
+local function draw_inks(X)
+  local rv = S.rv
+  K.center(0, W, 12, 'Choose a second ink', 32)
+  K.say_center(0, W, 52, 'Two inkpots stand where the boss fell. You have one hand free.', 'i20')
+  for i, ink in ipairs(Run.ink_offer(X)) do
+    local y = 92 + (i - 1) * 252
+    L.sprite('icon36_' .. D.INK_ICON[ink], 24, y + 12)
+    K.text(70, y + 16, D.INK_NAME[ink], 25, { bold = true })
     local key = D.STARTER_ALLY[ink]
-    K.hand_card(340, y + 10, { id = i, key = key, up = false })
-    K.rich(20, y + 146, D.CARDS[key].name .. ': ' .. D.CARDS[key].text, 18, 300, nil, 21)
-    K.vec(function(gg) V.rect(gg, 10, y, 460, 250, sel and 3 or 1) end)
+    local y2 = y + 60 + K.rich(24, y + 60, D.INK_IDEA[ink], 20, 290, nil, 23) + 12
+    K.rich(24, y2, 'The *' .. D.CARDS[key].name .. '* joins your deck.', 20, 290, nil, 23)
+    K.rich(24, y2 + 23, D.CARDS[key].text, 20, 290, nil, 23)
+    local c = { id = i, key = key, up = false }
+    K.hand_card(336, y + 46, c)
+    K.vec(function(gg) V.rect(gg, 10, y, 460, 236, rv.ink == ink and 4 or 1) end)
     local ik = ink
-    K.hit(10, y, 460, 250, function() S.pick_ink = ik end)
+    K.hit(10, y, 460, 236, function() rv.ink = ik end, function() S.rv = { kind = 'card', card = c, back = rv } end)
   end
-  if S.pick_ink then
-    K.button(90, 640, 300, 56, 'Begin the run', function() S.screen = 'run'; RU.new_run(S.pick_hero, S.pick_ink) end, true)
-  else K.center(0, W, 656, 'Tap an ink to choose it.', 20) end
-  K.button(20, 710, 150, 50, 'Back', function() S.screen = 'heroes' end, false, 20)
-  local on = M.count(S.pick_ch)
-  K.button(186, 710, 274, 50, (on > 0 and (on == 1 and '1 challenge on' or (on .. ' challenges on')) or 'Challenges') .. (S.pick_seed and ', seed set' or ''),
-    function() S.screen = 'challenges' end, on > 0, 20)
+  K.rich(24, 604, rv.ink and 'From now on every card reward holds ' .. D.INK_NAME[D.HERO.ink] .. ' and ' .. D.INK_NAME[rv.ink] .. ', and the Pedlar sells both.'
+    or 'Tap an ink to choose it. Hold one to read its ally.', 20, 432, 'center', 24)
+  K.button(14, 716, 132, 62, 'Back', function() S.rv = nil end, false, 20)
+  if rv.ink then
+    local go = 'Take ' .. D.INK_NAME[rv.ink]
+    K.button(158, 714, 308, 66, go, function()
+      if Run.choose_ink(X, rv.ink) then Run.next_volume(X); X.phase = 'chapter' end
+      S.rv, S.msel = nil, nil
+    end, true)
+  end
 end
 
 ------------------------------------------------------------------ the router
@@ -1038,6 +1036,7 @@ function RU.draw()
     elseif rv.kind == 'deck' then draw_deck(X, rv) return true
     elseif rv.kind == 'compare' then draw_compare(X, rv) return true
     elseif rv.kind == 'relics' then draw_relics(X) return true
+    elseif rv.kind == 'inks' then draw_inks(X) return true
     elseif rv.kind == 'menu' then draw_runmenu(X) return true end
   end
   if X.phase == 'combat' then return false end

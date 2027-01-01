@@ -131,7 +131,7 @@ function M.check(X)
 end
 
 ------------------------------------------------------------------ the end of a run
--- counts the run once: Pages for both inks, records, seals. X.result holds what the last page shows.
+-- counts the run once: Pages for its inks (one in Volume I, then two), records, seals. X.result holds what the last page shows.
 function M.finish(X)
   if X.result then return X.result end
   local t = M.get()
@@ -144,7 +144,7 @@ function M.finish(X)
   dirty = true
   t.runs = t.runs + 1
   if res.best then t.best = total end
-  for _, ik in ipairs({ D.HEROES[X.hero].ink, X.second }) do
+  for _, ik in ipairs({ D.HEROES[X.hero].ink, X.second or nil }) do
     local before = M.level(ik)
     t.pages[ik] = (t.pages[ik] or 0) + res.pages
     local after = M.level(ik)
@@ -171,7 +171,7 @@ function M.finish(X)
     if Run.owned(X, 'cracked_lens') then open_ch('faint_intents') end
     if on >= 5 then open_ch('second_author') end
   end
-  table.insert(t.hist, 1, { hero = X.hero, second = X.second, vol = X.volume or 1, floor = X.floor or 0, won = won, quit = X.quit or false,
+  table.insert(t.hist, 1, { hero = X.hero, second = X.second or nil, vol = X.volume or 1, floor = X.floor or 0, won = won, quit = X.quit or false,
                             score = total, ch = M.count(X.ch), seed = X.seed })
   while #t.hist > 20 do t.hist[#t.hist] = nil end
   M.save()

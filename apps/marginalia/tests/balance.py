@@ -23,7 +23,7 @@ function one(hero, seed)
   local deck, r, seen = {}, {}, {}
   for _, c in ipairs(X.deck) do if not seen[c.key] then seen[c.key] = true; deck[#deck + 1] = c.key end end
   for _, q in ipairs(recs) do r[#r + 1] = q.kind .. ':' .. q.lost .. ':' .. q.turns .. ':' .. q.over .. ':' .. q.name end
-  return table.concat({ X.hero, X.second, X.phase, X.volume, X.floor, table.concat(deck, ','), table.concat(X.relics, ','), table.concat(r, '|') }, ';')
+  return table.concat({ X.hero, X.second or 'none', X.phase, X.volume, X.floor, table.concat(deck, ','), table.concat(X.relics, ','), table.concat(r, '|') }, ';')
 end''')
 def run(a):
     try: return L.globals().one(*a)

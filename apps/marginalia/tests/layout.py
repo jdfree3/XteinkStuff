@@ -32,9 +32,11 @@ def keys(t): return sorted(ev('(function() local o={} for k in pairs(%s) do o[#o
 heroes, relics, events, cards, vials = keys('D.HEROES'), keys('D.RELICS'), keys('D.EVENTS'), keys('D.CARDS'), keys('D.VIALS')
 look('title'); E("S.screen='heroes'")
 for k in heroes: E("S.pick_hero='%s'" % k); look('hero ' + k)
-E("S.screen='inks'")
-for k in heroes: E("S.pick_hero='%s'; S.pick_ink=nil" % k); look('inks ' + k)
 E("S.screen='run'; A.RU.new_run('thistle','lamp',7); X=S.run")
+for k in heroes:
+    for seed in range(1, 9):
+        for sel in (1, 2): E("X.hero='%s'; X.second=false; D.set_hero(X.hero,false); X.seed=%d; X.phase='cleared'; S.rv={kind='inks',ink=%s}" % (k, seed, 'nil' if seed == 1 else 'Run.ink_offer(X)[%d]' % sel)); look('inks %s %d %d' % (k, seed, sel))
+    E("S.rv=nil"); look('cleared ' + k)
 for k in heroes:
     for v in (1, 2, 3): E("X.hero='%s'; X.second=D.HEROES['%s'].ink=='verd' and 'gilt' or 'verd'; D.set_hero(X.hero,X.second); X.volume=%d; X.phase='chapter'" % (k, k, v)); look('chapter %s %d' % (k, v))
 E("X.volume=1; X.hero='thistle'; X.second='lamp'; D.set_hero('thistle','lamp')")

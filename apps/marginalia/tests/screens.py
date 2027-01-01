@@ -23,7 +23,7 @@ def new(hero='thistle',ink='lamp',seed=7):
       F.hand={} for i,k in ipairs(hand) do F.hand[i]={id=900+i,key=k,up=false} end F.hero.ink=ink or 4; F.res=nil; S.sel=nil end"""%(hero,ink,hero,ink,seed)); return h
 h=Harness(B); h.draw(); shot(h,'title')
 h.L.execute("__TEST.api.S.screen='heroes'; __TEST.api.S.pick_hero='gloss'"); shot(h,'heroes')
-h.L.execute("local S=__TEST.api.S; S.ink_offer={'verd','lamp'}; S.pick_ink='verd'; S.screen='inks'"); shot(h,'inks')
+h=new(seed=5); h.L.execute("S.run.phase='cleared'; S.run.second=false; S.rv={kind='inks',ink=__TEST.api.Run.ink_offer(S.run)[1]}"); shot(h,'inks')
 h=new(seed=11); h.L.execute("S.run.boss='gryphon'"); shot(h,'map')
 h.L.execute("fight({'margin_snail','pipe_monkey','hooded_hare'}); go('S',2); table_({'strike','parry','hedgehog','warren','hart','wasp'},{'kit',false,'badger'},4); S.run.fight.vials={'vermilion','gall'}"); shot(h,'fight')
 h.L.execute("S.view={kind='card',card={id=1,key='hart',up=false}}"); shot(h,'card')

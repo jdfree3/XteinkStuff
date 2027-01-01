@@ -82,13 +82,15 @@ function run_one(seed, saveload)
   local hk = BOT_HERO or D.HERO_ORDER[seed % 5 + 1]
   local others = {}
   for _, ink in ipairs(D.INKS) do if ink ~= D.HEROES[hk].ink then others[#others + 1] = ink end end
-  local X = Run.new(seed, hk, BOT_SECOND or others[(seed // 5) % 4 + 1], BOT_OPTS)
+  local X = Run.new(seed, hk, nil, BOT_OPTS)
   local recs = {}
   local steps = 0
   while X.phase ~= 'dead' and X.phase ~= 'won' and steps < 1500 do
     steps = steps + 1
     if saveload then X = assert(ser.decode(ser.encode(X))) end
-    if X.phase == 'cleared' then Run.next_volume(X)
+    if X.phase == 'cleared' then
+      if not X.second then Run.choose_ink(X, BOT_SECOND or others[(seed // 5) % 4 + 1]) end
+      Run.next_volume(X)
     elseif X.phase == 'map' then
       local opts = {}
       for id in pairs(Run.reachable(X)) do opts[#opts + 1] = id end

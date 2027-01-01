@@ -185,7 +185,7 @@ local function draw_inks(t, lb)
     K.button(165, 730, 150, 54, 'Back', function() U_light(); lb.ink = nil end, true, 20)
     return
   end
-  title('Inks', 'Each run earns Pages for both of its inks.')
+  title('Inks', 'A run earns Pages for each ink you carry.')
   for i, ink in ipairs(D.INKS) do
     local y = 100 + (i - 1) * 118
     local lv, p = M.level(ink), t.pages[ink] or 0
@@ -342,7 +342,7 @@ local function draw_runs(t, lb)
   if r then
     K.button(20, 730, 190, 54, 'Back', function() U_light(); S.lib = {} end, false, 20)
     if K.RU.peek() then K.rich(224, 734, 'Finish or abandon the run you have first.', 18, 236, nil, 21)
-    else K.button(224, 730, 236, 54, 'Play this seed', function() K.RU.new_run(r.hero, r.second, r.seed) end, true, 20) end
+    else K.button(224, 730, 236, 54, 'Play this seed', function() K.RU.new_run(r.hero, nil, r.seed) end, true, 20) end
   else turner(lb.n, pages, function(n) lb.n = n; lb.sel = nil end, function() S.lib = {} end) end
 end
 
@@ -421,7 +421,7 @@ function LB.draw_challenges()
   K.text(456 - L.width('Tap to change', 18), 685, 'Tap to change', 18)
   K.hit(14, 672, 452, 44, function() U_light(); S.pad = S.pick_seed and tostring(S.pick_seed) or '' end)
   local b = M.bonus(S.pick_ch)
-  K.button(90, 730, 300, 54, b > 0 and ('Done, score +' .. b .. '%') or 'Done', function() U_light(); S.screen = 'inks' end, true)
+  K.button(90, 730, 300, 54, b > 0 and ('Done, score +' .. b .. '%') or 'Done', function() U_light(); S.screen = 'heroes' end, true)
 end
 
 ------------------------------------------------------------------ something new is open
@@ -444,7 +444,7 @@ function LB.draw_news(after)
     L.sprite('seal_' .. n.key, 208, 130)
     K.center(0, W, 220, c[2], 32)
     K.rich(50, 276, c[3], 20, 380, 'center', 26)
-    K.rich(50, 366, 'It adds ' .. c[4] .. ' percent to the score. Switch it on after you choose your second ink.', 18, 380, 'center', 21)
+    K.rich(50, 366, 'It adds ' .. c[4] .. ' percent to the score. Switch it on where you choose your hero.', 18, 380, 'center', 21)
   else
     local cards, relic = M.opens(n.key, n.n)
     title(D.INK_NAME[n.key] .. ', level ' .. n.n, 'New pages have been bound in.')

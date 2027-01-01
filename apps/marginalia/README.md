@@ -10,6 +10,20 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.11.0 (the second ink comes after Volume I)
+
+* **A run begins with the hero's ink alone.** Starting deck: four Strikes, four Parries and two of the hero's starter ally. In
+  Volume I rewards and the Pedlar hold the hero's ink and neutral cards only (`X.second` and `D.SECOND` are false).
+* **After the boss of Volume I** the player picks one of two inks (`Run.ink_offer`, always the same two for a seed and hero). Its
+  starter ally joins the deck (`Run.choose_ink`), then Volume II opens.
+* **From Volume II on every card reward holds one card of each ink** (the third is 60 hero, 30 second, 10 neutral). Before, the
+  second ink only had its 30 percent; with two Volumes left for it that would have been too few cards.
+* **Pages:** a run that ends in Volume I earns them for the hero's ink only.
+* **Choose your hero** now starts the run; challenges and the seed have a button there. The Library plays a seed again with the
+  same hero; the second ink is chosen anew.
+* Runs saved by an older version keep the second ink they began with.
+* **Balance** (600 bot runs each, 0.10.0 in brackets): runs won 75 percent (69), Volume I passed by 97 percent (97).
+
 ## 0.10.0 (the new look of the pages, after the approved mockups)
 
 * **Fights:** allies mirror the foes: health by the arrow, then the name, the figure and the action at the foot. An ally that
@@ -461,7 +475,7 @@ fills (320 px wide); fallback is the square portrait across both lanes with plai
 
 ## Open points
 
-* 0.10.0 is tested on the PC only. To check on the device: how legible the lower case is at 18 px, the gray allies with the hourglass,
+* 0.11.0 is tested on the PC only. To check on the device: how legible the lower case is at 18 px, the gray allies with the hourglass,
   whether the black buttons leave a trace, how fast the shop and the heroes page open.
 * From 0.9.2, not yet confirmed on the device: that every tap refreshes the screen, the Library pages and how fast card pages turn, the records
   (`meta`) after leaving and coming back, a run saved by 0.4.3 (the last version that could run), long pages of text, solid seals and ghosting.

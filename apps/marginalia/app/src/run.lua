@@ -199,10 +199,11 @@ function Run.reachable(X)
 end
 
 ------------------------------------------------------------------ a new run
--- hero: a key of D.HEROES; second: the second ink (milestone 3)
+-- hero: a key of D.HEROES; second: the second ink. A run begins with the hero's ink alone and second is left out (0.11.0);
+-- Run.choose_ink adds it after Volume I
 -- opts (1.0): ch = the set of challenges, lv = the ink levels that unlock cards and relics
 function Run.new(seed, hero, second, opts)
-  D.set_hero(hero or 'escargot', second)
+  D.set_hero(hero or 'escargot', second or false)
   local X = { v = 3, seed = seed, rng = R.new(seed), hp = D.HERO.hp, max = D.HERO.hp, leaf = 60,
               hero = D.HERO.key, second = D.SECOND,
               deck = {}, relics = {}, vials = {}, volume = 1, floor = 0, at = nil, phase = 'map',
@@ -216,6 +217,24 @@ function Run.new(seed, hero, second, opts)
   X.map = Run.gen_map(X)
   X.boss = pick(X, D.BOSSES[1])
   return X
+end
+
+-- after the boss of Volume I: two of the other four inks, always the same two for a run
+function Run.ink_offer(X)
+  local others = {}
+  for _, ink in ipairs(D.INKS) do if ink ~= D.HERO.ink then others[#others + 1] = ink end end
+  R.shuffle(R.new(X.seed * 31 + 7), others)
+  return { others[1], others[2] }
+end
+-- the second ink joins the run: its starter ally goes into the deck, its cards into rewards and shops
+function Run.choose_ink(X, ink)
+  if X.second then return false end
+  X.second = ink
+  D.set_hero(X.hero, ink)
+  local k = D.STARTER_ALLY[ink]
+  X.deck[#X.deck + 1] = { key = k, up = false }
+  see('card', k)
+  return true
 end
 
 -- the next Volume: a new map and boss; the hero heals 75 percent of the health they are missing
@@ -270,9 +289,10 @@ local function roll_rarity(X, odds)
   return 'c'
 end
 
--- the ink of one reward card: about 60 percent the hero's ink, 30 the second ink, 10 neutral
+-- the ink of one reward card: about 60 percent the hero's ink, 30 the second ink, 10 neutral. With one ink: 75 and 25
 local function roll_ink(X)
   local r = rint(X, 1, 100)
+  if not D.SECOND then return r <= 75 and D.HERO.ink or 'neu' end
   if r <= 60 then return D.HERO.ink elseif r <= 90 then return D.SECOND else return 'neu' end
 end
 
@@ -283,7 +303,8 @@ local function card_offer(X, kind, n)
     local key
     for _try = 1, 20 do
       local rar = roll_rarity(X, odds)
-      local ink = (i == 1) and D.HERO.ink or roll_ink(X)          -- every reward has a hero ink card
+      -- every reward has a card of the hero's ink, and one of the second ink once it is chosen (0.11.0)
+      local ink = i == 1 and D.HERO.ink or i == 2 and D.SECOND or roll_ink(X)
       local pool = card_pool(X, rar, ink)
       if #pool == 0 then pool = card_pool(X, 'c', ink) end
       if #pool == 0 then pool = card_pool(X, rar) end
@@ -300,6 +321,8 @@ local function card_offer(X, kind, n)
   if got_rare then X.rare_bonus = 0 else X.rare_bonus = X.rare_bonus + 1 end
   return out
 end
+
+Run.card_offer = card_offer
 
 local function relic_offer(X)
   local free = {}
@@ -580,7 +603,7 @@ local function price(X, base) return deal(X, base + rint(X, -base // 10, base //
 
 function Run.open_shop(X)
   local shop = { cards = {}, relics = {}, vials = {}, removal = deal(X, 75 + 25 * X.removals), removed = false }
-  local inks = { D.HERO.ink, D.HERO.ink, D.SECOND, D.SECOND, 'neu' }
+  local inks = { D.HERO.ink, D.HERO.ink, D.SECOND or D.HERO.ink, D.SECOND or 'neu', 'neu' }
   local seen = {}
   for _, ink in ipairs(inks) do
     local key
@@ -964,7 +987,7 @@ function Run.score(X, bonus)
   if (bonus or 0) > 0 then rows[#rows + 1] = { 'Challenges', '+' .. bonus .. '%', t * bonus // 100 }; t = t + t * bonus // 100 end
   return rows, t
 end
--- Pages earned for each of the two inks: 1 a floor, 5 a boss, 10 for a win
+-- Pages earned for each ink of the run: 1 a floor, 5 a boss, 10 for a win
 function Run.pages(X) return Run.cleared_floors(X) + 5 * Run.bosses(X) + (X.phase == 'won' and 10 or 0) end
 
 function Run.summary(X)
