@@ -1900,7 +1900,7 @@ function C.plate(f, S)
   elseif it.k == 'steal' then return ic, t, 'leaf, and moves your allies'
   elseif it.k == 'aim' then return ic, t, 'picks a lane to charge'
   elseif it.k == 'erase' then return ic, t, 'your strongest ally'
-  elseif it.k == 'errata' and it.dmg then return 'sword', (t:gsub('^Err ', '')), at .. ', and a Stain'
+  elseif it.k == 'errata' and it.dmg then return 'sword', (t:gsub('^Err ', '')), (it.lane and LANE[it.lane] .. ' lane, and ' or 'and ') .. 'a Stain'
   elseif it.k == 'rise' then return nil, '', 'It looks up from the page.'
   elseif it.k == 'down' then return nil, '', 'The ink lies still. It is not dry.' end
   return ic, t, ''

@@ -701,6 +701,8 @@ local draw_boss_lanes
 -- words whose letters slip once the Unwriter is in the page (U.stage below); everywhere else plain small capitals
 local function undone() local F = S.fight; return F and F.undone and not F.over and math.min(4, math.max(0, F.turn - F.undone)) or 0 end
 U.stage = undone
+-- how far the rays behind the Unwriter's head have grown: 0 to 5, one more each turn (0.13.1)
+function U.rays(F) return F.foes[4] and F.foes[4].key == 'unwriter' and F.undone and math.max(0, math.min(5, F.turn - F.undone)) or 0 end
 function U.fading(x, y, s, size, bold, seed)
   local n = undone()
   if n == 0 then return text(x, y, s, size, bold and { bold = true } or nil) end
@@ -789,7 +791,8 @@ local function combat_head(F)
   else
     text(10, 7, 'Practice', 20, { bold = true })
   end
-  U.fading(tx, 7, 'Turn', 20, nil, 3); text(tx + L.width('Turn ', 20), 7, tostring(F.turn), 20)
+  if U.rays(F) < 3 then U.fading(tx, 7, 'Turn', 20, nil, 3); tx = tx + L.width('Turn ', 20) end      -- later the word is gone, and the rays stand there
+  text(tx, 7, tostring(F.turn), 20)
   local n = tostring(#F.draw + #F.discard + #F.hand)
   local nx = 428 - L.width(n, 18)
   text(nx, 8, n, 18); L.sprite('i_deck', nx - 20, 10)
@@ -1139,7 +1142,7 @@ local function draw_plate(F, q, t, x, w, right)
   local word = q.fxs['foe' .. t] and fx_words(q.fxs['foe' .. t], w or 118)
   local ic, v, sub = C.plate(f, F)
   local function health(hx, hw)
-    if dark then L.wipe(hx - 4, 41, hw + 8, 96) end
+    if dark then L.wipe(hx - 4, 41, hw + 8, 74) end
     local nm = two and (t == 4 and 'Left' or 'Right') or D.FOES[f.key].short or f.name
     U.fading(hx, 42, nm, L.width(nm, 20, true) <= hw and 20 or 18, true, 4)
     L.sprite('i_heart', hx, 70)
@@ -1158,7 +1161,7 @@ local function draw_plate(F, q, t, x, w, right)
     end
   end
   local function action(ax, ay, aw, words)
-    if dark then L.wipe(ax - 2, 41, aw + 4, 96) end
+    if dark then L.wipe(ax - 2, 41, aw + 4, 74) end
     if word then center(ax, aw, ay + 3, word, L.width(word, 20, true) <= aw and 20 or 18, true) return end
     if v ~= '' or ic then
       local vz = L.width(v, 25, true) <= aw - 28 and 25 or 20
@@ -1172,7 +1175,7 @@ local function draw_plate(F, q, t, x, w, right)
     health(x, w); action(x, 108, w, false)
   else
     health(12, 118); action(354, 46, 118, true)
-    if dark then L.invert(8, 41, 126, 96); L.invert(352, 41, 122, 96) end
+    if dark then L.invert(8, 41, 126, 74); L.invert(352, 41, 122, 74) end
   end
 end
 
@@ -1197,7 +1200,17 @@ function draw_boss_lanes(F, q)
       end
     end
   else
-    if dark then L.sprite('band_unwriter', 0, 38)
+    if dark then
+      -- the rays behind its head grow every turn, and change places with every step of a turn (0.13.1)
+      local size, n = U.rays(F), F.turn + (res and res.n or 0)
+      local function name(z, k) return z .. (k % 2 == 0 and 'a' or 'b') end
+      L.sprite('band_unw' .. name(size, n), 0, 38)
+      if size >= 3 then L.sprite('rays_top' .. name(size, n), 232, 0) end
+      -- read the picture of the next step while this one is being looked at, and in a turn that of the next turn too
+      pcall(function() ctx:after(300, function() pcall(function()
+        L.ready('band_unw' .. name(size, n + 1))
+        if res then L.ready('band_unw' .. name(math.min(5, size + 1), F.turn + 1)) end
+      end) end) end)
     else
       if b4 and b4.down then L.sprite('mini_fallen', 180, 66)
       elseif b4 then

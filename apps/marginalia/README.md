@@ -10,6 +10,17 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.13.1 (the rays behind the Unwriter's head)
+
+* **The rays grow** with every turn of the undone page, in six sizes (`U.rays`, `band_unw0a` to `band_unw5b`). They keep clear of the words
+  beside the head. From the third turn they break through the bar at the top, black on white (`rays_top`); the word Turn is gone by then and
+  its number stays.
+* **They move:** there are two poses, long and short rays changing places, and every step of End Turn shows the other one. They hold still while
+  you play cards, so no tap repaints them.
+* **Speed** (Lua steps, 0.13.0 in brackets): with the page fully undone End Turn 132,400 (82,500, without the other pose), next step 72,200 (68,500),
+  place an ally 144,900 (148,000). The picture of the next step is read while this one is looked at.
+* Pictures 852 KB. The rules and the balance are those of 0.13.0.
+
 ## 0.13.0 (after Josh's first finished run: bosses behind their lanes, a harder book)
 
 * **Bosses stand behind their lanes**, as the hero stands behind his. `S.foes` has five places: the three lanes, the boss in 4, the

@@ -14,7 +14,7 @@ for k, a in L.execute("local o={} for k,f in pairs(D.FOES) do o[k]=(D.FOE_ART[k]
     l, b = a.split('|'); need += ['lane_' + l, 'big_' + b]
 need += ['lane_' + k for k in L.execute("local o={} for k in pairs(D.BOSS) do o[k]=1 end return o").keys()]
 need += [h + s for h in L.execute("local o={} for k in pairs(D.HEROES) do o[k]=1 end return o").keys() for s in ('_head80', '_196', '_240', '_292')]
-need += ['loom_' + k for k in ('gryphon', 'reynard', 'questing_beast', 'bestiarist', 'leviathan', 'wyvern_left', 'wyvern_right', 'blot', 'editor')] + ['band_unwriter', 'ribbon_bar', 'b_relic']
+need += ['loom_' + k for k in ('gryphon', 'reynard', 'questing_beast', 'bestiarist', 'leviathan', 'wyvern_left', 'wyvern_right', 'blot', 'editor')] + ['band_unw%d%s' % (z, q) for z in range(6) for q in 'ab'] + ['rays_top%d%s' % (z, q) for z in (3, 4, 5) for q in 'ab'] + ['ribbon_bar', 'b_relic']
 need += ['rar_%s%d' % (k, z) for k in 'scur' for z in (0, 1)]
 # whoever can stand in the lane of a boss
 need += ['mini_' + k for k in L.execute('''local o={} local function put(k) if k and k~='blank' then o[D.FOES[k].art or k]=1 end end

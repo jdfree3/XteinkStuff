@@ -62,14 +62,18 @@ def loom(k):
 # ---------------------------------------------------------------- the Unwriter: a hole in the page, and what leans out of it
 # four fingers to a hand: where each leaves the hand, its top, its tip, its lean
 HAND = ((60, 76, 122, -4), (73, 68, 131, -1), (87, 68, 130, 2), (101, 77, 121, 6))
-def _unw(Z, W, H, cx, cy, k, seed=12, halo=True, hands=True, edge=None, outline=True):
+def _unw(Z, W, H, cx, cy, k, seed=12, halo=True, hands=True, edge=None, outline=True, shards=None):
     """ink as 255 on a W x H page, Z times enlarged; the face stands at cx, cy and is k times the size of the one in the fights"""
     B = np.zeros((H * Z, W * Z), np.uint8); r = random.Random(seed)
     f = lambda P: np.array([[int(a * Z), int(b * Z)] for a, b in P], np.int32)
     ink = lambda P: cv2.fillPoly(B, [f(P)], 255); cut = lambda P: cv2.fillPoly(B, [f(P)], 0)
     T = lambda P: [(cx + a * k, cy + b * k) for a, b in P]
     if edge: ink(edge)
-    if halo:
+    if shards:
+        R_ = np.zeros_like(B)
+        for P in shards: cv2.fillPoly(R_, [f(P)], 255)
+        B ^= R_                                                 # white on the black, black where they break out of it
+    elif halo:
         for i in range(27):
             t = math.radians(-205 + i * (230 / 26)); L = r.uniform(68, 96) if i % 2 else r.uniform(50, 62); c, s_ = math.cos(t), math.sin(t); w_ = 2.3 if i % 2 else 1.5; a = 41
             cut(T([(c * a - s_ * w_, s_ * a * 1.02 + c * w_), (c * L * 1.2, s_ * L * .92), (c * a + s_ * w_, s_ * a * 1.02 - c * w_)]))
@@ -102,10 +106,31 @@ def _edge(W, low, drips, r):
     e = [(W, low)]
     for x in sorted(drips, reverse=True): y = drips[x]; e += [(x + 11, low + r.uniform(-1, 2)), (x + 4, low + 5), (x + 3.2, y - 5), (x, y), (x - 3.2, y - 5), (x - 4, low + 5), (x - 11, low + r.uniform(-1, 2))]
     return [(0, 0), (W, 0)] + e + [(0, low)]
-def unwriter_band():
-    """the top of a fight, 480 x 134, from under the bar down"""
+# The rays behind its head (0.13.1): they grow every turn and have two poses, which change places with every step of a turn.
+# The largest break through the bar at the top of the page, where nothing is written once the word Turn has gone (ui.lua)
+RAY_SIZES, BAR_FREE = 6, (245, 322)
+def _rays(size, pose, cx=240, cy=96):
+    r = random.Random(31); g = (0, .20, .40, .60, .80, 1.0)[size]; out = []; n = 27
+    def far(c, s_):                                             # how long a ray can get at this angle and keep clear of the words
+        L = 44
+        while L < 260:
+            x, y = cx + c * L * 1.2, cy + s_ * L * .92
+            if y < 39 and not (g > .5 and BAR_FREE[0] < x < BAR_FREE[1]) or y < 3 or y > 135 or x < 5 or x > 475 or (x < 139 or x > 347) and y < 117: break
+            L += 1
+        return L - 2
+    for i in range(n):
+        long_, q = (i % 2 == 0) ^ (pose == 1), r.random()       # the other pose: long and short change places
+        t = math.radians(-206 + i * (232 / (n - 1)) + (pose * 2.9 - 1.4) * (1 if i % 3 else -.7)); c, s_ = math.cos(t), math.sin(t)
+        top = far(c, s_); small = 58 + 8 * q if long_ else 50 + 5 * q; big = top * (.90 + .10 * q if long_ else .52 + .16 * q)
+        L = min(top, small + (max(big, small) - small) * g); m_ = 43 + (L - 43) * .42                          # widest a little way out, like a shard
+        w0, w1 = 1.5, min((1.7 if long_ else 1.2) + 2.6 * g * (1 if long_ else .55), m_ * .060)
+        p = lambda u, v: (cx + (c * u - s_ * v) * 1.2, cy + (s_ * u + c * v) * .92); out.append([p(38, -w0), p(m_, -w1), p(L, 0), p(m_, w1), p(38, w0)])
+    return out
+def unwriter_band(size, pose, top=False):
+    """the top of a fight with the Unwriter: its half, 480 x 134 from under the bar down, or (top) what breaks through the bar, 96 x 38 at 232"""
     r = random.Random(12); d_ = {6: 121, 34: 109, 124: 127, 200: 112, 284: 117, 350: 108, 448: 130, 472: 113}
-    return _down(*_unw(4, 480, 134, 240, 58, 1.0, edge=_edge(480, 102, d_, r)), 480, 134)
+    edge = [(x, y + 38) for x, y in _edge(480, 102, d_, r)]
+    a = _down(*_unw(4, 480, 172, 240, 96, 1.0, edge=edge, shards=_rays(size, pose)), 480, 172); return a[:38, 232:328] if top else a[38:]
 def _pool(W, H, seed, n=46, j=.10):
     """a pool of ink with torn edges"""
     r = random.Random(seed); P = []

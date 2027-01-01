@@ -200,7 +200,11 @@ def jobs():
     for k in K13.KIN: J['lane_' + k] = lambda k=k: lane(k); J['big_' + k] = lambda k=k: K13.big_kin(k)
     for k in K13.MINI: J['mini_' + k] = lambda k=k: wet('f_' + k, 120, 66, 27.5, 1.0, runs=0)
     for k in K13.LOOM: J['loom_' + k] = lambda k=k: K13.loom(k)
-    J['band_unwriter'], J['big_unwriter'], J['lane_unwriter'] = K13.unwriter_band, K13.unwriter_big, K13.unwriter_lane
+    J['big_unwriter'], J['lane_unwriter'] = K13.unwriter_big, K13.unwriter_lane
+    for z in range(K13.RAY_SIZES):
+        for q in (0, 1): J['band_unw%d%s' % (z, 'ab'[q])] = lambda z=z, q=q: K13.unwriter_band(z, q)
+    for z in range(3, K13.RAY_SIZES):
+        for q in (0, 1): J['rays_top%d%s' % (z, 'ab'[q])] = lambda z=z, q=q: K13.unwriter_band(z, q, True)
     for k in ALLIES: J['blank_' + k] = lambda k=k: K13.hollow(k, 112, 62, 25)
     J['lane_blank'] = lambda: K13.hollow('boar', 112, 76, 31); J['big_blank'] = lambda: K13.hollow('boar', 220, 200, 84, 1.1, 2.4)
     J['mini_fallen'] = lambda: wet('fallen_foe', 120, 66, 29, .95, runs=0); J['mini_ally_fallen'] = lambda: wet('ally_fallen', 104, 54, 23, 1.05, runs=0)
