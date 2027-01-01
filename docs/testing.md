@@ -20,6 +20,7 @@ h.api.S                           # whatever the app exported in __TEST.api
 h.L.execute('...')                # run Lua inside the app's state
 Harness('myapp/build', fail_images='all')   # images fail to decode: test the fallbacks
 h.run_timers()                    # fire pending ctx:after callbacks (and ones they schedule)
+h.wait(1500)                      # let time pass: callbacks that fall due, and a frame whenever one was asked for
 h.data = {}                       # no package data section: test the fallbacks
 h.no_seek = True                  # ctx.package readers ignore seek
 ```

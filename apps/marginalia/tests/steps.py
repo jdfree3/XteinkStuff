@@ -67,7 +67,7 @@ while True:
     if res is None or k > 12: break
     if h.L.eval('__TEST.api.S.fight.res.summary ~= nil'):
         h.tap(240, 600); continue                 # the summary waits for a tap
-    fired = h.run_timers()
+    fired = h.wait(1700, draw=False)
     assert fired >= 1, fired          # the step timer, and a redraw timer when a frame waited for reads
 print('turn after the steps:', S.fight.turn, 'hand', len(list(S.fight.hand.values())))
 shot('after_turn')
@@ -79,7 +79,7 @@ h.draw(); h.tap(400, 432); h.draw()
 n0 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')
 h.tap(100, 600); h.draw()
 n1 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')
-h.run_timers(1)               # the timer armed before the tap: stale
+h.wait(900, draw=False)       # the timer armed before the tap: stale
 n2 = h.L.eval('__TEST.api.S.fight.res and __TEST.api.S.fight.res.n')
 print('tap skip: n', n0, n1, n2)
 if n1 is not None and n1 != n0 + 1: bad.append('tap skip')
@@ -118,9 +118,9 @@ if 3000 not in seen: bad.append('delay')
 h5.L.execute('store.settings = "delay=500\\nmanual=1\\n"; __TEST.api.U.load_settings()')
 assert h5.L.eval('__TEST.api.U.cfg.delay') == 500 and h5.L.eval('__TEST.api.U.cfg.manual') is True
 h5.tap(240, 600); h5.draw()                                     # a step by tap
-n_before = h5.L.eval('#timers')
+h5.L.execute('ms_seen = {}')
 h5.tap(240, 600); h5.draw()
-if h5.L.eval('#timers') != n_before: bad.append('manual armed a timer')
+if 500 in [h5.L.eval('ms_seen[%d]' % i) for i in range(1, h5.L.eval('#ms_seen') + 1)]: bad.append('manual armed a timer')
 shot('manual_step', h5)
 h5.L.execute('local S=__TEST.api.S; S.screen="combat"; S.fight.res=nil; S.view={kind="menu"}'); shot('pause_menu', h5)
 print('FAILED: ' + ', '.join(bad) if bad else 'all ok')

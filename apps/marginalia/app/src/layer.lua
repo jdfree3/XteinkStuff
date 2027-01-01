@@ -65,6 +65,25 @@ function L.width(s, size, bold)
   return w
 end
 
+-- where the ink of a line lies: its first and last column and row, from the place given to L.text (0.9.2)
+local function ink_of(r)
+  if not r.ia then
+    local a, b = 999, -999
+    for i = 1, #r, 2 do
+      local x, g = r[i], r[i + 1]
+      if x < a then a = x end
+      if x + g.w - 1 > b then b = x + g.w - 1 end
+    end
+    r.ia, r.ib = a, b
+  end
+  return r.ia, r.ib
+end
+function L.ink(s, size, bold, tight)
+  local r = L.run(s, size, bold, tight)
+  local a, b = ink_of(r)
+  return a, b, r.y, r.y + r.h - 1
+end
+
 -- word wrap on spaces; returns a list of lines
 function L.wrap(s, size, maxw, bold)
   local out = {}
@@ -179,15 +198,15 @@ local function q(it) it.k = kn; Q[#Q + 1] = it end
 -- lately (0.5.0), up to about RUN_MAX letters
 local RUN_MAX = 4000
 local run_chars, run_fonts = 0, {}
-local function run_of(f, s, bold)
+local function run_of(f, s, bold, tight)          -- tight: one pixel less between the letters (0.9.2)
   local set = f.runs
-  if bold then set = f.runs_b end
+  if bold then set = f.runs_b elseif tight then set = f.runs_t end
   if set then
     local r = set[s]
     if r then return r end
   else
     set = {}
-    if bold then f.runs_b = set else f.runs = set end
+    if bold then f.runs_b = set elseif tight then f.runs_t = set else f.runs = set end
     run_fonts[f] = true
   end
   local r, n, pen = {}, 0, 0
@@ -207,31 +226,34 @@ local function run_of(f, s, bold)
       if g.y < lo then lo = g.y end
       if g.y + g.h > hi then hi = g.y + g.h end
     end
-    pen = pen + g.adv + (bold and 1 or 0)
+    pen = pen + g.adv + (bold and 1 or tight and c ~= 32 and -1 or 0)
   end
   r.w, r.y, r.h = pen, lo, hi - lo
   run_chars = run_chars + #s
   if run_chars > RUN_MAX then
-    for k in pairs(run_fonts) do k.runs, k.runs_b = nil, nil end
+    for k in pairs(run_fonts) do k.runs, k.runs_b, k.runs_t = nil, nil, nil end
     run_chars, run_fonts = #s, { [f] = true }
     set = {}
-    if bold then f.runs_b = set else f.runs = set end
+    if bold then f.runs_b = set elseif tight then f.runs_t = set else f.runs = set end
   end
   set[s] = r
   return r
 end
 
+function L.run(s, size, bold, tight) return run_of(font(size), tostring(s), bold, tight) end
+
 function L.text(x, y, s, size, opts)
   s = tostring(s)
   if s == '' then return end
   local bold = opts and opts.bold
-  local r = run_of(font(size), s, bold)
+  local tight = opts and opts.tight
+  local r = run_of(font(size), s, bold, tight)
   if opts and opts.align then
     if opts.align == 'center' then x = x + ((opts.w or 0) - r.w) // 2
     elseif opts.align == 'right' then x = x + (opts.w or 0) - r.w end
   end
   x, y = math.floor(x), math.floor(y)
-  key('t' .. x .. ',' .. y .. ',' .. size .. (bold and 'b' or 'n') .. s)
+  key('t' .. x .. ',' .. y .. ',' .. size .. (bold and 'b' or tight and 't' or 'n') .. s)
   if r.h > 0 then q({ x = x, y = y + r.y, h = r.h, top = y, run = r }) end
   return r.w
 end
@@ -429,6 +451,7 @@ local function bake(r)
     local a = (BAND - 1 - y) * NW
     rows[y + 1] = pack(fmt, unpack(T, a + 1, a + nw))
   end
+  ink_of(r)                                                      -- asked for later, when the letters are gone
   r.bits, r.bw, r.x0 = table.concat(rows), nw * 4, x0
   for i = #r, 1, -1 do r[i] = nil end
 end
@@ -607,13 +630,20 @@ function L.flush(gg)
     -- fallback: the firmware font, no sprites
     for _, s in ipairs(K) do
       if s:sub(1, 1) == 't' then
-        local x, y, size, _b, rest = s:match('^t(%-?%d+),(%-?%d+),(%d+)([bn])(.*)$')
+        local x, y, size, _b, rest = s:match('^t(%-?%d+),(%-?%d+),(%d+)([bnt])(.*)$')
         local n = tonumber(size)
         local f = ctx.fonts and (n >= 30 and ctx.fonts.large or n >= 24 and ctx.fonts.medium or ctx.fonts.small)
         pcall(function() gg:text(tonumber(x), tonumber(y), rest, { font = f }) end)
       end
     end
   end
+end
+
+-- the page as it was flushed last; false when there is no image to show again
+function L.again(gg)
+  if L.mode ~= 'image' or not img then return false end
+  gg:image(img, 0, 0)
+  return true
 end
 
 function L.reset() img_key = nil; cache = {} end

@@ -6,8 +6,7 @@ from harness import Harness
 def run(build):
     R = {}; h = Harness(build); E = h.L.execute
     def settle():
-        for _ in range(3): h.draw(); h.run_timers(1)
-        for _ in range(12): h.run_timers(1)
+        h.draw(); h.wait(1200 if h.L.eval('__TEST.api.S.fight and __TEST.api.S.fight.res and true')  else 9000); h.L.execute('local f = __TEST.api.U.flush if f then f() end')                   # what is put off runs here: saves, cards painted ahead. No step of a turn
     def c(n, act): R[n] = h.cost(act); settle()
     c('open the menu, first time', None)
     c('Begin a Run', lambda: h.tap(240, 445))

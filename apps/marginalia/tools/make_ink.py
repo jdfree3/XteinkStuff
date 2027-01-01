@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE);
 sys.path[:0] = [INKDIR, HERE]
 from ui_ink import *
 import glyphs as Y, heroes as H, rune as Q
+import figures                              # the heroes as whole figures, in outline
 from foes2 import F, TALL, B96
 from allies2 import A2
 from spells import S2
@@ -64,7 +65,9 @@ def cover():
 
 def sealed(k):
     """a hero not yet open: the outline of the picture, filled with angled hatching"""
-    a = wet('F_' + k, 196, 274, 83, .72, cy=133, runs=0); Z = 4
+    # without the drops around the figure and the ground under it, which would grow into the shape
+    G['Fs_' + k] = [q for q in G['F_' + k] if not (q[0] == 'o' and q[3] < .06) and not (q[0] == 's' and q[2] > 1.395 and q[4] > 1.395)]
+    a = wet('Fs_' + k, 196, 274, 83, .72, cy=133, runs=0); Z = 4
     b = cv2.resize(255 - a, None, fx=Z, fy=Z, interpolation=cv2.INTER_CUBIC); b = (b > 127).astype(np.uint8) * 255
     b = cv2.morphologyEx(b, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (57, 57)))
     P = cv2.copyMakeBorder(b, 40, 40, 40, 40, cv2.BORDER_CONSTANT); c, _ = cv2.findContours(P, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)

@@ -770,6 +770,14 @@ local function draw_end(X)
 end
 
 ------------------------------------------------------------------ saving
+-- what has to be known before the page is drawn: heroes and challenges that opened, and the score of a run that
+-- ended. The rest of the save waits until the frame is out (0.9.2, U.dirty)
+function RU.check()
+  local X = S.run
+  if S.screen ~= 'run' or not X or X.fight and X.fight.res then return end
+  if X.phase == 'dead' or X.phase == 'won' then RU.save() else M.check(X) end
+end
+
 function RU.save()
   local X = S.run
   if not X then return end
@@ -817,7 +825,7 @@ function RU.new_run(hero, second, fixed)
   S.pick_seed, S.lib, S.endpage = nil, nil, nil
   S.fight, S.view, S.rv, S.msel, S.rsel, S.psel, S.pmsg = nil, nil, nil, nil, nil, nil, nil
   S.screen = 'run'
-  RU.save()
+  K.U.dirty = true
 end
 
 function RU.resume()
@@ -919,7 +927,8 @@ function RU.draw()
     if F and F.over and not F.res then
       Run.after_fight(X)
       S.fight, S.view, S.sel, S.vsel, S.endpage = nil, nil, nil, nil, nil
-      RU.save()
+      RU.check()
+      K.U.dirty = true                                   -- written once this page is out
     else
       S.fight = F
     end

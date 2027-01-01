@@ -10,6 +10,7 @@ rnd = random.Random(seed)
 h = Harness(os.path.join(HERE, '..', 'build'))
 G = h.G; L = h.L
 def long(x, y):
+    h._later()
     G.on_input(G.ctx, L.table(type='pointer', phase='down', x=x, y=y))
     G.on_input(G.ctx, L.table(type='pointer', phase='up', gesture='long', x=x, y=y))
 maxops, screens, fights, wins, losses = 0, {}, 0, 0, 0
@@ -27,7 +28,7 @@ for i in range(steps):
         fights += 1; last_fight = F
     if F is not None and F.over == 'win' and screens.get('_w%d' % fights) is None: wins += 1; screens['_w%d' % fights] = 1
     if F is not None and F.over == 'lose' and screens.get('_l%d' % fights) is None: losses += 1; screens['_l%d' % fights] = 1
-    if rnd.random() < 0.3: h.run_timers(1)    # the 1.5 s steps of End Turn
+    if rnd.random() < 0.3: h.wait(rnd.choice([200, 900, 1600]), draw=False)    # the 1.5 s steps of End Turn
     r = rnd.random()
     # targeted taps on the hand, lanes and end turn make fights progress
     if r < 0.03: h.back()

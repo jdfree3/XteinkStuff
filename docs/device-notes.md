@@ -45,6 +45,10 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   uses the Chess pattern plus a guard (`refresh`, `too_early` in `apps/rimrunner/app/src/main.lua`): a tap is ignored while a
   frame is still owed, and for 400 ms after a new screen was drawn. `tests/refreshtest.py` imitates a reader that loses
   redraw requests while busy and counts taps on unseen screens (0). Not yet confirmed on the device. **Use this version in new apps.**
+  Josh saw it in Marginalia 0.9.1 (Dec 31, 2026, firmware build not noted), which still asked once per tap and saved the run inside
+  the tap. 0.9.2 uses the same pattern with three additions (`U.refresh`, `too_early`, `U.again` in `apps/marginalia/app/src/`): steps of a
+  turn that come from a timer ask the same way, the guard starts when a different page was *drawn*, and a repeated frame shows the
+  kept one without layout or painting (nearly free). `apps/marginalia/tests/refresh.py` shows the fault in 0.9.1 and none in 0.9.2.
 * Input events:
   * pointer: `{type = 'pointer', phase = 'down' | 'move' | 'up' | 'hold', x, y, gesture}`; the
     gesture (`tap`, `double_tap`, `long`, `swipe_*`) comes on the `up` event. Act on `up`.
@@ -61,7 +65,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * **Integers are 32 bit.** Proven on Dec 31 2026 (Josh's photo, firmware build not noted): `string.unpack('i8', ...)`
   stopped Marginalia 0.9.0 with "8-byte integer does not fit into Lua Integer". That page painter came in with 0.5.0,
   so 0.5.0 could not draw either. Keep integer arithmetic under 2^31 (hashes modulo 2^24, seeds under 16777216); past it
-  values wrap to negative. `string.format('%08x', ...)` of a value near 2^32 failed on the device. Pack and unpack at
+  values wrap to negative. 0.9.1, which paints with 32 bit words, draws on the device (Dec 31 2026). `string.format('%08x', ...)` of a value near 2^32 failed on the device. Pack and unpack at
   most 4 bytes (`I4`), shift by at most 31, no number constants over 2^31. Whether floats are 32 bit too is not known.
   The PC missed all this because lupa is 64 bit: the harness and `build_app.py` now use a 32 bit Lua 5.5
   (`tools/lua32.py`), and the build refuses wide pack sizes, shifts and constants.

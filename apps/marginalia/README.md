@@ -10,6 +10,22 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.9.2 (Josh's first look at 0.9.1 on the device)
+
+* **Taps that did not refresh the screen:** the reader can lose a redraw that is asked for while it is busy, and 0.9.1
+  asked only once. `U.refresh` (`src/main.lua`) now asks again until the frame was drawn, and once or twice after it. The
+  timed steps of End Turn use it too. A tap is held back while the new page is not out yet and for 0.4 seconds after a
+  different page appears, so it cannot press a button nobody saw. A repeated frame is the kept one and costs nothing.
+  The run is saved after the frame, no longer inside the tap. `tests/refresh.py` imitates a reader that loses requests: 0.9.1
+  left an old page up in every lossy run, 0.9.2 in none. The Device Test page counts redraws asked again and taps held back.
+* **Small cards:** nothing runs over the frame any more. The line under the picture goes on two lines when it is long (on
+  an ally the second stands between its two numbers), names stay inside the banner, costs and ally numbers sit in the middle
+  of their marks. `tests/fit.py` checks all 185 cards, plain and Revised, on both frames (740 faces) pixel by pixel.
+* **Heroes:** the five whole figures are line work with no filled areas (`art/ink/figures.py`). The small faces are
+  unchanged. Sealed heroes keep their hatched shape.
+* **Speed** (Lua steps, 0.9.1 in brackets): Strike a foe 114,100 (130,200), place an ally 129,100 (145,000), next step 97,100
+  (95,600), select a card 41,100 (40,600), open a fight 520,200 (516,300).
+
 ## 0.9.1 (0.9.0 showed a blank page on the device)
 
 * **Cause:** the reader's Lua has 32 bit integers and the painter of 0.5.0 and 0.9.0 read 8 bytes at a time
@@ -420,7 +436,7 @@ fills (320 px wide); fallback is the square portrait across both lanes with plai
 
 ## Open points
 
-* 0.9.1 is tested on the PC only. To check on the device: the Library pages and how fast card pages turn, the records
+* 0.9.2 is tested on the PC only. To check on the device: that every tap refreshes the screen, the Library pages and how fast card pages turn, the records
   (`meta`) after leaving and coming back, a run saved by 0.4.3 (the last version that could run), long pages of text, solid seals and ghosting.
 * 1.0 waits for a device play test, and for Josh's word on how hard Volumes II and III feel.
 * `Marginalia art asset list` files list the pictures of 0.5.0; the 345 of 0.9.0 are not in them yet.

@@ -30,17 +30,17 @@ local function font(lh)
   return f
 end
 gg = setmetatable({}, { __index = function(_, k) return function(_, ...) rec(k, ...) return true end end })
-timers = {}
+timers, timer_due = {}, {}
 fake = 100000
 ctx = {
-  invalidate = function() end,
+  invalidate = function() want = true end,
   storage = M({ write = function(n, d) store[n] = d return true end,
                 read = function(n) if store[n] then return store[n] end return nil, 'not_found' end,
                 remove = function(n) store[n] = nil return true end,
                 list = function() local t = {} for k in pairs(store) do t[#t + 1] = k end return t end }),
   fonts = { small = font(20), medium = font(24), large = font(30) },
   clock = M({ millis = function() fake = fake + 137 return fake end, now = function() return 1765000000 end }),
-  after = function(self, ms, fn) timers[#timers + 1] = fn return true end,
+  after = function(self, ms, fn) timers[#timers + 1] = fn timer_due[fn] = fake + ms return true end,
   image = { decode = function(self, b) return pydecode(b) end },
   package = { open_text = function(self, name, opts) return pyopen(name) end },
   capabilities = { image_decode = true },
@@ -127,6 +127,24 @@ class Harness:
             fn(); n += 1
         return n
 
+    def wait(self, ms, draw=True):
+        """Let time pass as on the reader: the ctx:after callbacks that fall due are called in order, and a frame
+        is drawn whenever one was asked for. Returns the number of callbacks."""
+        end, n = self.G.fake + ms, 0
+        while True:
+            if draw and self.G.want: self.draw(kept=True)
+            fn = self.L.execute("""local b, at = nil, %d
+              for i, f in ipairs(timers) do local d = timer_due[f] or 0 if d <= at and (not b or d < (timer_due[timers[b]] or 0)) then b = i end end
+              if not b then return nil end
+              local f = table.remove(timers, b)
+              if (timer_due[f] or 0) > fake then fake = timer_due[f] end
+              timer_due[f] = nil
+              return f""" % end)
+            if fn is None or n > 500: break
+            fn(); n += 1
+        if self.G.fake < end: self.G.fake = end
+        return n
+
     def _decode(self, b):
         raw = b.encode('latin-1')
         if self.fail_images == 'all': return None
@@ -141,8 +159,11 @@ class Harness:
         t['release'] = lambda *a: None
         return t
 
-    def draw(self):
-        del self.ops[:]
+    def draw(self, kept=False):
+        """One frame. An app that shows its last frame again when nothing was asked for can give __TEST.poked: it is
+        called first, as a test may have changed the state by hand. kept=True: a frame as the host would draw it."""
+        del self.ops[:]; self.G.want = False
+        if not kept and self.L.eval('__TEST.poked'): self.L.execute('__TEST.poked()')
         self.G.on_draw(self.G.ctx, self.G.gg)
         return list(self.ops)
 
@@ -157,11 +178,18 @@ class Harness:
             self.L.execute('debug.sethook()')
         return int(self.G.COST)
 
+    def _later(self):
+        """A second later, and the frame that was asked for is out: an app may refuse a tap that comes sooner."""
+        self.G.fake = self.G.fake + 1000
+        if self.G.want: self.draw(kept=True)
+
     def tap(self, x, y):
+        self._later()
         self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='down', x=x, y=y))
         self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='up', gesture='tap', x=x, y=y))
 
     def key(self, name):
+        self._later()
         self.G.on_input(self.G.ctx, self.L.table(type='key', key=name, phase='down'))
 
     def back(self): self.key('back')

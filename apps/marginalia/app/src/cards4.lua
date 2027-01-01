@@ -100,7 +100,7 @@ return {
   fever = { name = 'Fever', ink = 'verm', type = 'spell', cost = 0, rar = 'u', lock = 1, target = 'none', n = 3, m = 2, fx = 'fever',
     text = 'Lose 2 health. Your allies gain +3 attack this turn.', key = KI('sword', 'All +3'), up = { n = 5, text = 'Lose 2 health. Your allies gain +5 attack this turn.', key = KI('sword', 'All +5') } },
   martyr = { name = 'Martyr', ink = 'verm', type = 'ally', cost = 2, rar = 'u', lock = 2, target = 'lane', atk = 1, hp = 6, kw = { burn_hit = 3 },
-    text = 'Each time it is hit, *Burn* 3.', key = K('Hit: Burn 3'), up = { hp = 8, kw = { burn_hit = 4 }, text = 'Each time it is hit, *Burn* 4.', key = K('Hit: Burn 4') } },
+    text = 'Each time it is hit, *Burn* 3.', key = K('Hit: burn 3'), up = { hp = 8, kw = { burn_hit = 4 }, text = 'Each time it is hit, *Burn* 4.', key = K('Hit: burn 4') } },
   scapegoat = { name = 'Scapegoat', ink = 'verm', type = 'ally', cost = 1, rar = 'u', lock = 2, target = 'lane', atk = 0, hp = 5, kw = { guard = true, lw_lose = 2 },
     text = '*Guard. Last Word:* lose 2 health.', key = K('Guard'), up = { atk = 1, hp = 7 } },
   stoke = { name = 'Stoke', ink = 'verm', type = 'spell', cost = 1, rar = 'u', lock = 3, target = 'none', n = 3, fx = 'stoke',

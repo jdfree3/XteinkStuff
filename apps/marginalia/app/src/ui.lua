@@ -204,22 +204,22 @@ local function advance()
   local F = S.fight
   if not F or not F.res then return end
   local r = F.res
-  if r.summary then C.finish(F); U.save() return end
+  if r.summary then C.finish(F); U.dirty = true return end
   r.n = (r.n or 0) + 1
   if not C.step(F) then
-    if F.over then C.finish(F); U.save()
+    if F.over then C.finish(F); U.dirty = true
     else r.summary = C.summary(F); r.act = nil; r.fx = {} end     -- wait for a tap on the summary
   end
 end
 U.advance = advance
--- the run is saved after every input and every finished turn (never in the middle of the steps)
+-- the run is saved after every input and every finished turn (never in the middle of the steps). U.dirty asks
+-- for it: main.lua writes once the frame is out (0.9.2), so a tap never waits for the storage
 U.inputs, U.save_ms, U.saves, U.saves_skipped = 0, 0, 0, 0
 function U.save()
   if S.screen == 'run' and S.run then
     local t0 = clock_ms()
     RU.save()
     U.save_ms = clock_ms() - t0
-    U.light = true                       -- saved now: the end of this input need not do it again
   end
 end
 
@@ -249,12 +249,16 @@ local function arm()
   local tok = F.res.n
   local ok = pcall(function()
     ctx:after(U.cfg.delay, function()
+      local moved = false
       local ok2, e = pcall(function()
         local G = S.fight
-        if G and G.res and G.res.n == tok then advance() end
+        if not (G and G.res and G.res.n == tok) then return end       -- a tap went on before the timer
+        U.flush()
+        advance()
+        moved = true
       end)
       if not ok2 then U.err = tostring(e) end
-      pcall(function() ctx:invalidate() end)
+      if moved or not ok2 then U.refresh() end
     end)
   end)
   if not ok then U.no_timer = true end
@@ -340,28 +344,115 @@ local function ink_mark(ink, x, y, size)
   end
 end
 
+-- The line under the picture of a small card (0.9.2). It keeps inside the frame: KEY_W is the clear width between the
+-- frame lines of all twelve frames (tests/fit.py measures it). A line too long for one size up is set in two: on a
+-- spell below each other, on an ally the second one stands between its two numbers, where KEY_W2 is free.
+local KEY_W, KEY_W2, NAME_W = 82, 53, 88
+local MID = { [16] = 8, [18] = 9, [20] = 11 }        -- from the top of a line to the middle of its capitals
+local function key_w(parts, size)                     -- width of the ink
+  local w = 0
+  for i, p in ipairs(parts) do
+    if i > 1 then w = w + 5 end
+    if p.i then w = w + (p.t and 18 or 16) end
+    if p.t then
+      local a, b = L.ink(p.t, size, true)
+      w = w + b - a + 1
+    end
+  end
+  return w
+end
+local function key_line(cx, cy, parts, size)           -- centred on cx, the capitals on cy
+  local x = cx - key_w(parts, size) // 2
+  for _, p in ipairs(parts) do
+    if p.i then L.sprite('i_' .. p.i, x, cy - 8); x = x + (p.t and 18 or 16) end
+    if p.t then
+      local a, b = L.ink(p.t, size, true)
+      text(x - a, cy - MID[size], p.t, size, { bold = true })
+      x = x + b - a + 1
+    end
+    x = x + 5
+  end
+end
+-- the two lines of a key: broken where the text says so ('/'), else between two parts, else where the longer is shortest
+local function key_split(key)
+  local words, cut = {}, nil
+  for pi, p in ipairs(key) do
+    local ic = p.i
+    for w in (p.t or ''):gmatch('[^ ]+') do
+      if w == '/' then cut = #words
+      else words[#words + 1] = { i = ic, t = w, p = pi }; ic = nil end
+    end
+    if ic then words[#words + 1] = { i = ic, p = pi } end
+  end
+  local function line(a, b)
+    local out, last = {}, nil
+    for k = a, b do
+      local w = words[k]
+      if last and last.p == w.p then last.t = last.t .. ' ' .. w.t
+      else last = { i = w.i, t = w.t, p = w.p }; out[#out + 1] = last end
+    end
+    if last and last.t then last.t = last.t:gsub('[,:]$', '') end
+    return out
+  end
+  local one = line(1, #words)
+  local best, l1, l2 = nil, nil, nil
+  for k = 1, #words - 1 do
+    if not cut or cut == k then
+      local a, b = line(1, k), line(k + 1, #words)
+      local wa, wb = key_w(a, 18), key_w(b, 18)
+      local s = (wa > wb and wa or wb) - (words[k].p ~= words[k + 1].p and 40 or 0)
+      if not best or s < best then best, l1, l2 = s, a, b end
+    end
+  end
+  return one, l1, l2
+end
+-- how the key of a card is set: size, then one or two lines
+local function key_fit(key, ally)
+  local one, a, b = key_split(key)
+  for size = 20, ally and 16 or 18, -2 do
+    if key_w(one, size) <= KEY_W then return size, one end
+  end
+  -- never a lone number on a line of its own
+  if b and #b == 1 and not b[1].i and key_w(b, 18) < 30 and key_w(one, 16) <= KEY_W then return 16, one end
+  for size = 18, 16, -2 do
+    if a and key_w(a, size) <= KEY_W and key_w(b, size) <= (not ally and KEY_W or size == 18 and KEY_W2 - 4 or KEY_W2) then return size, a, b end
+  end
+  return 16, one
+end
+U.key_fit, U.key_w = key_fit, key_w             -- tests/fit.py
+-- a number in the middle of a round or square mark, by its ink: the old figures hang below the line
+local function number_in(cx, cy, n, size)
+  local a, b, t, u = L.ink(tostring(n), size, true)
+  text(cx - (a + b + 1) // 2, cy - (t + u + 1) // 2, tostring(n), size, { bold = true })
+end
+
 -- everything but the frames around it is the same wherever the card lies, so it is painted once and kept
 local function card_face(d, card, v)
   local x, y = 4, 6            -- the kept picture starts at the frame: in the hand at 0, 120, 240 and 360, whole bytes (0.9.1)
   local frame = 'hand_' .. d.ink .. '_' .. v
   L.sprite(frame, x - 4, y - 4)
   ink_mark(d.ink, x + 50, y - 2, 18)
-  center(x - 4, 30, y + 1, tostring(d.cost), 20, true)
+  number_in(x + 11, y + 11, d.cost, 20)
+  -- the name inside the banner: a size smaller when it is long, then with the letters closer
   local nm = D.card_name(card)
-  local nsize = L.width(nm, 18) > 96 and 16 or 18
-  center(x + 4, 106, y + 24 + (nsize == 16 and 1 or 0), nm, nsize)
+  local ns, tight = 18, false
+  local a, b, t, u = L.ink(nm, 18)
+  if b - a >= NAME_W or u - t > 13 then ns = 16; a, b, t, u = L.ink(nm, 16) end
+  if b - a >= NAME_W then tight = true; a, b = L.ink(nm, 16, false, true) end
+  local ny = ns == 16 and 25 or 24
+  if ny + u > 41 then ny = 41 - u end                     -- the tail of a Q stays above the banner's edge
+  text(x + 57 - (a + b) // 2, y + ny, nm, ns, tight and { tight = true } or nil)
+  if u - t > 14 then L.clear(x + 14, y + 41, 86, 1) end    -- a large Q is one row too tall: its tail is cut short
   -- the card's picture: allies 60 x 44 at x + 27, spells and charms 84 x 42 at x + 14
   local ally = d.type == 'ally'
   L.sprite('handpic_' .. (d.ckey or d.pic), x + (ally and 27 or 14), y + (ally and 47 or 48))
-  local ks = 20
-  local kw = icon_text_w(d.key, 20, true)
-  if kw > 100 then ks = 18; kw = icon_text_w(d.key, 18, true) end
-  if kw > 104 then ks = 16; kw = icon_text_w(d.key, 16, true) end
-  icon_text(x + 4 + (106 - kw) // 2, (ally and y + 92 or y + 108) + (20 - ks) // 2, d.key, ks, true)
+  local ks, k1, k2 = key_fit(d.key, ally)
+  key_line(x + 58, y + (ally and 102 or k2 and 99 or 106), k1, ks)
+  if k2 then key_line(x + (ally and 56 or 58), y + (not ally and 115 or ks == 16 and 117 or 118), k2, ks) end
   if ally then
     L.clear(x + 5, y + 115, 22, 22); L.clear(x + 85, y + 115, 22, 22)
-    center(x + 4, 24, y + 115, tostring(d.atk), 20, true)
-    center(x + 84, 24, y + 115, tostring(d.hp), 20, true)
+    number_in(x + 16, y + 126, d.atk, 20)
+    number_in(x + 96, y + 125, d.hp, 20)
   end
   if d.retain then L.sprite('ribbon', x + 80, y - 4) end
   -- rarity seal at the foot: open common, half uncommon, full rare (starters and tokens have none)
@@ -371,6 +462,7 @@ local function card_face(d, card, v)
   end
 end
 
+U.card_face = card_face
 local function hand_card(x, y, card, opts)
   local d = D.def(card)
   local v = (card.id or 1) % 2 + 1
@@ -1205,6 +1297,7 @@ local function draw_test()
   text(16, y, 'Frames ' .. P.frames .. ', last ' .. P.last .. ' ms, slowest ' .. P.worst .. ' ms, over 1 s: ' .. P.slow, 18); y = y + 22
   y = y + rich(16, y, 'Slowest: ' .. (P.what ~= '' and P.what or 'none yet'), 18, 448, nil, 20)
   text(16, y, 'Inputs ' .. U.inputs .. ', last save ' .. U.save_ms .. ' ms, saves written ' .. U.saves .. ', skipped ' .. U.saves_skipped, 18) ; y = y + 22
+  text(16, y, 'Redraws asked again ' .. U.V.late .. ', taps held back ' .. U.V.ignored .. ', frames kept ' .. U.V.kept, 18); y = y + 22
   text(16, y, 'Pictures read ' .. L.reads .. ' (' .. L.read_ms .. ' ms), failed ' .. L.read_fail, 18); y = y + 22
   -- the host's own figures, if it has them (memory above all)
   local pi = ''
@@ -1354,7 +1447,7 @@ end
 U.perf = { last = 0, worst = 0, what = '', frames = 0, slow = 0 }
 function U.draw(gg)
   local t0 = clock_ms()
-  HITS, VEC = {}, {}
+  HITS, VEC, U.whole = {}, {}, false
   PREP = nil
   local reads0, read_ms0, fail0 = L.reads, L.read_ms, L.read_fail
   L.built = false
@@ -1377,9 +1470,7 @@ function U.draw(gg)
   -- asked for inside on_draw is dropped on the device)
   if L.read_fail > fail0 then
     U.retry = (U.retry or 0) + 1
-    if U.retry <= 3 then
-      pcall(function() ctx:after(400, function() pcall(function() ctx:invalidate() end) end) end)
-    end
+    if U.retry <= 3 then pcall(function() ctx:after(400, function() pcall(U.refresh) end) end) end
   else U.retry = 0 end
   for _, f in ipairs(VEC) do f(gg) end
   if S.screen == 'combat' or S.screen == 'run' then arm() end
@@ -1394,10 +1485,15 @@ function U.draw(gg)
     P.what = (S.screen == 'run' and S.run and S.run.phase or S.screen) .. ': layer ' .. (L.built and (L.last_ms .. ' ms') or 'kept') ..
       ', pictures read ' .. (L.reads - reads0) .. ' (' .. (L.read_ms - read_ms0) .. ' ms)'
   end
-  if U.cfg.timing then
-    pcall(function() gg:text(4, 784, dt .. ' ms', { font = ctx.fonts.small }) end)
-  end
+  if U.cfg.timing then vec(function(g2) pcall(function() g2:text(4, 784, dt .. ' ms', { font = ctx.fonts.small }) end) end); VEC[#VEC](gg) end
+  U.whole = true
   return #VEC
+end
+-- the frame drawn last, once more, when nothing has changed since: no layout, no painting (0.9.2)
+function U.again(gg)
+  if not U.whole or not L.again(gg) then return false end
+  for _, f in ipairs(VEC) do f(gg) end
+  return true
 end
 
 local function in_fight()

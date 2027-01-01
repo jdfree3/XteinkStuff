@@ -12,6 +12,7 @@ h = Harness(os.path.join(HERE, '..', 'build'))
 G, L = h.G, h.L
 L.execute('__TEST.api.RU.new_run()')
 def long(x, y):
+    h._later()
     G.on_input(G.ctx, L.table(type='pointer', phase='down', x=x, y=y))
     G.on_input(G.ctx, L.table(type='pointer', phase='up', gesture='long', x=x, y=y))
 maxops = maxpics = 0
@@ -46,7 +47,7 @@ for i in range(steps):
     if i % 250 == 249 and L.eval('store.run') is not None:
         loads += 1
         L.execute('__TEST.api.S.run = nil; assert(__TEST.api.RU.resume(), "resume failed")')
-    if rnd.random() < 0.3: h.run_timers(1)
+    if rnd.random() < 0.3: h.wait(rnd.choice([200, 900, 1600]), draw=False)
     r = rnd.random()
     if r < 0.03: h.back()
     elif r < 0.08: long(rnd.randrange(480), rnd.randrange(800))
