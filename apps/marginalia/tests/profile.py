@@ -41,7 +41,7 @@ for i in range(steps):
     ph = L.eval('__TEST.api.S.screen == "run" and __TEST.api.S.run and __TEST.api.S.run.phase or __TEST.api.S.screen')
     if ph in ('dead', 'won'): L.execute('__TEST.api.RU.new_run()'); continue
     if ph == 'cleared': tap(240, 668); continue
-    if ph == 'title': tap(256, 445); continue
+    if ph == 'title': tap(256, 470); continue
     if ph in ('encounters', 'test', 'gallery', 'settings'): h.back(); continue
     if ph == 'map':
         xy = L.eval('''(function() local X = __TEST.api.S.run; local ids = {}

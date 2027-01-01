@@ -103,7 +103,7 @@ print('no timer', h4.L.eval('__TEST.api.U.no_timer'))
 
 # 0.1.8 settings: manual steps, the delay, saved and loaded
 h5 = Harness(BUILD)
-h5.draw(); h5.tap(333, 583); shot('settings', h5)              # Settings plaque on the title
+h5.draw(); h5.press('Settings'); shot('settings', h5)               # Settings plaque on the title
 assert h5.L.eval('__TEST.api.S.screen') == 'settings'
 h5.tap(350, 180); h5.draw()                                     # Tap each step
 assert h5.L.eval('__TEST.api.U.cfg.manual') is True

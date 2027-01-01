@@ -14,6 +14,13 @@ for k, a in L.execute("local o={} for k,f in pairs(D.FOES) do o[k]=(D.FOE_ART[k]
     l, b = a.split('|'); need += ['lane_' + l, 'big_' + b]
 need += ['lane_' + k for k in L.execute("local o={} for k in pairs(D.BOSS) do o[k]=1 end return o").keys()]
 need += [h + s for h in L.execute("local o={} for k in pairs(D.HEROES) do o[k]=1 end return o").keys() for s in ('_head80', '_196', '_240', '_292')]
+need += ['loom_' + k for k in ('gryphon', 'reynard', 'questing_beast', 'bestiarist', 'leviathan', 'wyvern_left', 'wyvern_right', 'blot', 'editor')] + ['band_unwriter', 'ribbon_bar', 'b_relic']
+need += ['rar_%s%d' % (k, z) for k in 'scur' for z in (0, 1)]
+# whoever can stand in the lane of a boss
+need += ['mini_' + k for k in L.execute('''local o={} local function put(k) if k and k~='blank' then o[D.FOES[k].art or k]=1 end end
+  for _,b in pairs(D.BOSS) do for l=1,3 do put(b.foes[l]) end end for _,f in pairs(D.FOES) do if f.boss then for _,e in ipairs(f.pattern) do if e.k=='summon' then if e.foe~='vol2' then put(e.foe) end for _,k in ipairs(e.kin or {}) do put(k) end end end end end
+  for _,k in ipairs(D.VOL2_COMMONS) do put(k) end return o''').keys()]
+need += ['blank_' + k for k, t in L.execute("local o={} for k,c in pairs(D.CARDS) do o[k]=c.type end return o").items() if t == 'ally']
 need += ['rl_' + k for k in L.execute("local o={} for k in pairs(D.RELICS) do o[k]=1 end return o").keys()]
 # every chapter and ending begins with a letter that is drawn
 need += ['cap_' + c for c in set(L.execute("local o={} local function f(t) for _,v in pairs(t) do if type(v)=='table' then f(v) elseif type(v)=='string' then o[#o+1]=v:sub(1,1) end end end f(require('lore').CHAPTER) f(require('lore').ENDING) return o").values()) if c.isupper()]
@@ -26,6 +33,7 @@ lst = os.path.join(R, 'Marginalia art asset list detailed.csv')
 # sizes that changed after the list was made (0.10.0)
 NEW = lambda k, w, h: (250, 138) if k.startswith('cardview_') else (112, 76) if k.startswith('ally_') else (112, 96) if k == 'fallen_foe' or k.startswith('lane_') and (w, h) == (84, 84) else (w, h)
 for x in csv.DictReader(open(lst, encoding='utf-8-sig')):
+    if x['File key'].startswith('rar_') or x['File key'] in ('big_unwriter', 'lane_unwriter', 'cover'): continue           # drawn anew in 0.13.0
     if x['File key'].endswith('_head72'): x['File key'] = x['File key'].replace('72', '80'); x['Width'] = x['Height'] = 80
     k = {'ally_warren': 'ally_kit', 'ally_greening': 'ally_sapling'}.get(x['File key'], x['File key']).replace('book_worm', 'bookworm'); n += 1
     a = cv2.imread(os.path.join(R, 'art', 'ink', 'png', k + '.png'), 0)

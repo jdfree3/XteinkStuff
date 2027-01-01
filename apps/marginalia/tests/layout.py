@@ -85,7 +85,33 @@ while True:
     E("""local F=S.fight; F.hero.ink=40; F.hand={}; for l=1,3 do F.hand[1]={id=950+l,key=({'%s'})[l],up=false}; pcall(A.C.play,F,1,l) end F.pending=nil
       F.hand={}; for j,q in ipairs({'strike','archangel','bleed_through'}) do F.hand[j]={id=900+j,key=q} end
       F.hero.ward=45; F.hero.faded=12; F.hero.blot=11; F.hero.max=120; F.hero.hp=104; F.hero.ink=10; F.hero.inkmax=10; F.res=nil
-      for l=1,3 do local a=F.allies[l]; if a then a.wet=l~=2; a.blot=12; a.atk=12; a.hp=23; a.max=23 end local f=F.foes[l]; if f then f.block=24; f.blot=11; f.faded=2; f.burn=3 end end""" % "','".join(allies[(i * 3 + j) % len(allies)] for j in range(3)))
+      for l=1,3 do local a=F.allies[l]; if a then a.wet=l~=2; a.blot=12; a.atk=12; a.hp=23; a.max=23 end end for l=1,5 do local f=F.foes[l]; if f then f.block=24; f.blot=11; f.faded=2; f.burn=3 end end""" % "','".join(allies[(i * 3 + j) % len(allies)] for j in range(3)))
     look('full fight %d' % i); E("S.sel=2"); look('full fight sel %d' % i); E("S.sel=nil; S.view={kind='hero'}"); look('hero view %d' % i); E("S.view={kind='foe',lane=2}"); look('foe view %d' % i); E("S.view=nil")
+# bosses behind their lanes, in a run, with a full bar (0.13.0): every boss with every minion, every move, every Blank
+E('''function BF(boss,hero) S.view=nil; S.rv=nil; D.set_hero(hero,'lamp'~=D.HEROES[hero].ink and 'lamp' or 'gall'); A.RU.new_run(hero,D.SECOND,7); S.run.hero=hero; X=S.run; X.phase='combat'; X.volume=3; X.floor=15; X.vials={'gall','gall','gall'}
+  X.relics={}; for k in pairs(D.RELICS) do if #X.relics<24 then X.relics[#X.relics+1]=k end end
+  X.fight=A.C.new({deck=D.starter('gall','lamp'),foes=D.BOSS[boss].foes,seed=5,kind='boss',name=boss,hero_key=hero,vials=X.vials,relics={}}); S.fight=X.fight; F=S.fight; F.turn=14 end''')
+bosses = keys('D.BOSS')
+for bi, b in enumerate(bosses):
+    k = heroes[bi % 5]; E("BF('%s','%s')" % (b, k)); look('boss ' + b); E("S.view={kind='foe',lane=4}"); look('boss page ' + b); E("S.view=nil")
+    for t in (4, 5):
+        if not ev("F.foes[%d] and true or false" % t): continue
+        for m in range(1, ev("#D.FOES[F.foes[%d].key].pattern" % t) + 1):
+            E("local f=F.foes[%d]; f.intent=A.C.copy(D.FOES[f.key].pattern[%d]); f.intent.lane=3; f.block=24; f.faded=2; f.torn=1; f.blot=11; f.hp=88; f.gilded=14" % (t, m)); look('boss %s move %d' % (b, m))
+E("BF('blot','cinnabar'); F.foes[4].down=true; F.foes[4].hp=0; F.foes[4].intent={k='down'}"); look('blot down')
+E("BF('blot','cinnabar'); F.foes[4]=A.C.new({deck={'strike'},foes={false,false,false,'unwriter'},seed=3,kind='boss'}).foes[4]; F.undone=F.turn-1")
+for st in (0, 1, 2, 3, 4, 9):
+    E("F.undone=F.turn-%d" % st)
+    for m in (1, 2, 3, 4): E("F.foes[4].intent=A.C.copy(D.FOES.unwriter.pattern[%d]); F.foes[4].intent.lane=2; F.foes[4].gilded=%d" % (m, st)); look('unwriter stage %d move %d' % (st, m))
+minis = [k for k in keys('D.FOES') if ev("L.sprite_size('mini_'..(D.FOES['%s'].art or '%s')) ~= nil" % (k, k))]
+E("BF('reynard','gloss')")
+for i in range(0, len(minis) + 2, 3):
+    for j in range(3):
+        k = minis[(i + j) % len(minis)]; E("F.foes[%d]=A.C.new({deck={'strike'},foes={'%s'},seed=3}).foes[1]; local f=F.foes[%d]; f.block=24; f.faded=3; f.blot=12; f.barbed=3" % (j + 1, k, j + 1))
+    look('minions %d' % i)
+for i, k in enumerate(allies):
+    l = i % 3 + 1
+    E("F.foes[%d]=A.C.new({deck={'strike'},foes={'inkling'},seed=3}).foes[1]; F.foes[%d].name='Blank '..D.CARDS['%s'].name; F.foes[%d].art='blank_%s'; F.allies[%d]={uid=1,key='%s',name=D.CARDS['%s'].name,card=false,atk=12,hp=23,max=23,wet=false,guard=true,barbed=3,flourish=2,blot=11,lastword=0,sweep=false,lion=false,owl_bonus=0,drawturn=0,palimp_grow=0}" % (l, l, k, l, k, l, k, k))
+    if l == 3: look('blanks ' + k)
 for k, v in list(bad.items())[:60]: print('%-34s %s' % (k, v[:260]))
 print('%d pages, ' % n, 'all ok' if not bad else '%d FAILED' % len(bad)); sys.exit(bool(bad))

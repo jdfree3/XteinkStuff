@@ -63,7 +63,7 @@ return {
   crown_of_nettles = { name = 'Crown of Nettles', rar = 'b', ink = true, text = '+1 ink each turn. Lose 3 health at the start of each fight.' },
   monks_vow = { name = "Monk's Vow", rar = 'b', ink = true, text = '+1 ink each turn. You can no longer find leaf.' },
   silent_bell = { name = 'Silent Bell', rar = 'b', ink = true, text = '+1 ink each turn. You can no longer use your hero power.' },
-  unwriters_quill = { name = "Unwriter's Quill", rar = 'b', ink = true, text = '+1 ink each turn. Each time you shuffle your discard, a Stain goes in with it.' },
+  unwriters_quill = { name = 'Backward Quill', rar = 'b', ink = true, text = '+1 ink each turn. Each time you shuffle your discard, a Stain goes in with it.' },
   masters_proof = { name = "Master's Proof", rar = 'b', text = 'When you take this, 5 random cards are Revised.', pickup = true },
   overgrown_page = { name = 'Overgrown Page', rar = 'b', text = 'Start each fight with a Kit in the left and the right lane.' },
 }

@@ -9,7 +9,7 @@ def run(build):
         h.draw(); h.wait(1200 if h.L.eval('__TEST.api.S.fight and __TEST.api.S.fight.res and true')  else 9000); h.L.execute('local f = __TEST.api.U.flush if f then f() end')                   # what is put off runs here: saves, cards painted ahead. No step of a turn
     def c(n, act): R[n] = h.cost(act); settle()
     c('open the menu, first time', None)
-    c('Begin a Run', lambda: h.tap(240, 445))
+    c('Begin a Run', lambda: h.tap(240, 475))
     c('pick a hero, first time', lambda: h.tap(150, 90)); c('pick a hero again', lambda: h.tap(50, 90))
     E("""A=__TEST.api; S=A.S; D=A.D; Run=A.Run; D.AMBUSH=0; S.pick_hero,S.pick_ink='thistle','lamp'; S.screen='run'; A.RU.new_run('thistle','lamp',7)""")
     if h.L.eval('S.run.phase') == 'chapter': c('open a chapter heading', None); E("S.run.phase='map'")
@@ -29,6 +29,18 @@ def run(build):
     h.tap(cx, cy); settle(); c('place an ally', lambda: h.tap(240, 290))
     c('End Turn', lambda: h.tap(400, 432)); c('next step', lambda: h.tap(400, 432)); c('next step again', lambda: h.tap(400, 432))
     if h.L.eval('A.LB') is None: return R
+    # a boss behind its lanes, then the Unwriter on the fourth turn of the page coming undone (0.13.0)
+    if h.L.eval('D.BOSS.blot.foes[4]'):
+        for nm, un in (('boss', False), ('undone', True)):
+            E('''local X=S.run; X.phase='combat'; X.fight=A.C.new({deck=D.starter('verd','lamp'),foes=D.BOSS.%s.foes,seed=5,kind='boss',name='b',hero_key='thistle',vials=X.vials,relics={}}); S.fight=X.fight; S.view=nil; S.sel=nil
+              local F=X.fight; F.hero.ink=40; F.hand={}; for l,k in pairs({[1]='kit',[3]='badger'}) do F.hand[1]={id=950+l,key=k,up=false}; A.C.play(F,1,l) end
+              F.hand={}; for i,k in ipairs({'strike','parry','hedgehog','warren','hart','wasp','bramble'}) do F.hand[i]={id=900+i,key=k,up=false} end; F.hero.ink=9''' % ('blot' if un else 'reynard'))
+            if un: E('''local F=S.fight; F.foes[2]=false; F.foes[4].hp=1; A.C.play(F,1,4); local hand=F.hand; A.C.end_turn(F); F.hand=hand; F.pending=nil; table.insert(F.hand,1,{id=901,key='strike'}); F.hero.ink=9; F.undone=F.turn-4; F.hero.hp=70''')
+            c(nm + ': open the fight', None)
+            c(nm + ': select a card', lambda: h.tap(60, 580)); c(nm + ': select another', lambda: h.tap(180, 580)); h.tap(60, 580); settle()
+            c(nm + ': Strike a minion', lambda: h.tap(80, 190))
+            i = h.L.eval("(function() for i,c in ipairs(S.fight.hand) do if c.key=='hart' then return i end end end)()"); h.tap(4 + (i - 1) % 4 * 120 + 50, 510 + (i - 1) // 4 * 148 + 60); settle()
+            c(nm + ': place an ally', lambda: h.tap(240, 310)); c(nm + ': End Turn', lambda: h.tap(400, 432)); c(nm + ': next step', lambda: h.tap(400, 432)); c(nm + ': next step again', lambda: h.tap(400, 432))
     E("S.run=nil; S.fight=nil; S.view=nil; S.screen='library'; S.lib=nil; M=A.M; local t=M.get(); for k in pairs(D.CARDS) do t.cards[k]=true end for k in pairs(D.FOES) do t.foes[k]=true end for k in pairs(D.RELICS) do t.relics[k]=true end for k in pairs(M.CHD) do t.ch[k]=true end")
     c('open the Library', None); c('open its cards', lambda: h.tap(240, 340)); c('next page of cards', lambda: h.tap(395, 757)); c('back a page', lambda: h.tap(80, 757))
     E("S.lib={page='foes',n=1}"); c('open the Bestiary', None); c('read a foe', lambda: h.tap(60, 130)); c('close the foe', lambda: h.tap(240, 757))
@@ -42,4 +54,4 @@ def run(build):
     c('choose a ware', lambda: h.tap(75, 240)); c('choose another ware', lambda: h.tap(240, 240)); c('choose a relic', lambda: h.tap(40, 535))
     return R
 a = run(os.path.join(H_, '..', 'build')); b = run(sys.argv[1]) if len(sys.argv) > 1 else {}
-for k in a: print('%-28s %8d%s' % (k, a[k], '   before %8d' % b[k] if b else ''))
+for k in a: print('%-28s %8d%s' % (k, a[k], '   before %8d' % b[k] if k in b else ''))

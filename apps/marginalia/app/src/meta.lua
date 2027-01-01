@@ -18,7 +18,7 @@ M.CH = {
   { 'hard_bargains', 'Hard Bargains', "The Pedlar's prices are 25 percent higher.", 10, 'Hold 300 leaf at once.' },
   { 'wounded_start', 'Wounded Start', 'Start at 75 percent of your health.', 10, 'Win a fight with less than 10 health.' },
   { 'faint_intents', 'Faint Intents', 'Foes hide their numbers on the first turn of each fight.', 15, 'Win a run with the Cracked Lens.' },
-  { 'second_author', 'The Second Author', 'Behind the Unwriter waits the Editor.', 25, 'Win a run with 5 challenges on.' },
+  { 'second_author', 'The Second Author', 'The last fight goes on for longer than you would like.', 25, 'Win a run with 5 challenges on.' },
 }
 M.CHD = {}
 for _, c in ipairs(M.CH) do M.CHD[c[1]] = c end
@@ -107,9 +107,12 @@ function M.see(kind, key)
 end
 Run.on_see = M.see
 
-local function open_hero(k)
+-- one hero a run (0.13.0): the first seal to break is the only one; what else the run does for a hero counts again in the next
+local function open_hero(k, X)
   local t = M.get()
-  if not t.heroes[k] then t.heroes[k] = true; dirty = true; M.news[#M.news + 1] = { kind = 'hero', key = k } end
+  if not t.heroes[k] and not (X and X.unsealed) then
+    if X then X.unsealed = k end
+    t.heroes[k] = true; dirty = true; M.news[#M.news + 1] = { kind = 'hero', key = k } end
 end
 local function open_ch(k)
   local t = M.get()
@@ -119,9 +122,9 @@ end
 -- the feats a run has done so far; called after each page and each turn, so it only compares numbers
 function M.check(X)
   local s = X.stats
-  if (X.volume or 1) >= 2 or (s.bosses or 0) >= 1 then open_hero('cinnabar') end
-  if (X.volume or 1) >= 3 then open_hero('scraper') end
-  if (s.top_spells or 0) >= 4 or (X.fight and (X.fight.maxspells or 0) >= 4) then open_hero('gloss') end
+  if (X.volume or 1) >= 2 or (s.bosses or 0) >= 1 then open_hero('cinnabar', X) end
+  if (X.volume or 1) >= 3 then open_hero('scraper', X) end
+  if (s.top_spells or 0) >= 4 or (X.fight and (X.fight.maxspells or 0) >= 4) then open_hero('gloss', X) end
   if (s.rests or 0) >= 6 then open_ch('short_candles') end
   if s.quick then open_ch('dry_well') end
   if (s.removed or 0) >= 3 then open_ch('heavy_tome') end

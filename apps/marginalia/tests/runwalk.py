@@ -63,7 +63,7 @@ def go_type(t, extra=''):
 
 
 def win():
-    lua('local F = RX().fight; for l=1,3 do F.foes[l] = false end; F.over = "win"')
+    lua('local F = RX().fight; for l=1,5 do F.foes[l] = false end; F.over = "win"')
 
 
 # a skirmish with Vials
@@ -164,9 +164,19 @@ go_type('S'); shot('vol3_skirmish'); win(); h.draw(); h.press('Skip'); h.draw();
 go_type('E'); shot('vol3_elite'); win(); h.draw(); h.press('Skip'); h.draw(); h.tap(240, 757)
 lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == X.map.floors then X.at = id end end; X.floor = X.map.floors')
 go_type('B'); shot('intro_blot'); lua('__TEST.api.S.view = nil'); shot('boss_blot')
-lua('local F = RX().fight; F.foes[2].hp = 5; F.vials = { "vermilion" }; __TEST.api.C.use_vial(F, 1, 2)')
-shot('unwriter')
-if ev('RX().fight.foes[2] and RX().fight.foes[2].key') != 'unwriter': bad.append('no second phase')
+lua('local F = RX().fight; F.foes[2] = false; F.foes[4].hp = 5; F.vials = { "vermilion" }; __TEST.api.C.use_vial(F, 1, 4)')
+shot('blot_down')
+if not ev('RX().fight.foes[4] and RX().fight.foes[4].down'): bad.append('the Blot did not lie still')
+# the turn is played out by taps; the Unwriter stands up in it and shows itself before the next one
+lua('__TEST.api.U.cfg.manual = true'); h.press('End Turn'); h.draw()
+for _ in range(20):
+    if not ev('RX().fight.res and true'): break
+    h.tap(240, 600); h.draw()
+shot('unwriter_page')
+if ev('RX().fight.foes[4] and RX().fight.foes[4].key') != 'unwriter': bad.append('no second phase')
+if ev('__TEST.api.S.view and __TEST.api.S.view.kind') != 'foe': bad.append('the Unwriter did not show itself')
+lua('__TEST.api.S.view = nil; __TEST.api.U.cfg.manual = false')
+for t in range(1, 6): lua('local F = RX().fight; F.turn = F.undone + %d; F.hero.hp = 60' % t); shot('undone%d' % t)
 win(); h.draw(); shot('won')
 if ev('RX().phase') != 'won': bad.append('not won')
 if ev('store.run') is not None: bad.append('save not removed at the end')

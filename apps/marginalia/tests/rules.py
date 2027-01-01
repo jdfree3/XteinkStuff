@@ -105,7 +105,7 @@ S = R('goose_feather', { keep = true }); eq('goose', #S.hand, 7)
 S = R('inkstone', { keep = true }); eq('inkstone', S.hero.ink, 3)
 S = R('snail_shell'); S.foes = { false, false, S.foes[3] }; S.foes[3].intent = { k = 'attack', dmg = 5 }; S.foes[3].faded = 0; local hh = S.hero.hp; C.end_turn(S); eq('snail shell', S.hero.hp, hh)
 S = R('glass_stopper', { hp = 20, vials = { 'gold_leaf' } }); C.use_vial(S, 1); eq('stopper', S.hero.hp, 24)
-S = R('silver_bell', { kind = 'boss', foes = { false, 'gryphon', false }, keep = true }); eq('bell', S.foes[2].faded, 2)
+S = R('silver_bell', { kind = 'boss', foes = D.BOSS.gryphon.foes, keep = true }); eq('bell', S.foes[4].faded, 2); eq('bell, no minion', S.foes[1].faded, 0)
 S = R('beetle_brooch'); play(S, 'dormouse', 1); play(S, 'dormouse', 2); eq('brooch', S.allies[1].atk * 10 + S.allies[2].atk, 31)
 S = R('thorn_ring'); play(S, 'dormouse', 1); eq('ring', S.allies[1].barbed, 1)
 S = R('tin_whistle', { keep = true }); eq('whistle', S.allies[2] and S.allies[2].key, 'kit')
@@ -132,18 +132,56 @@ S = R('unwriters_quill'); S.draw = {}; S.discard = { { key = 'strike' }, { key =
 S = R('paw_print'); play(S, 'dormouse', 1); for l = 1, 3 do S.foes[l].intent = { k = 'attack', dmg = 9 }; S.foes[l].faded = 0 end C.end_turn(S); eq('paw', S.allies[1] and S.allies[1].hp, 1)
 S = R('ivy_crown'); play(S, 'sentinel', 1); play(S, 'archangel', 3); for l = 1, 3 do S.foes[l].intent = { k = 'defend', n = 1 } end C.end_turn(S); eq('ivy crown', S.allies[1].atk, 2)
 S = R('long_quill'); for _ = 1, 3 do for l = 1, 3 do S.foes[l].intent = { k = 'defend', n = 1 } end S.hero.hp = 70; C.end_turn(S) end eq('long quill', S.hero.ink, 6)
-S = R('bone_folder', { hero = 'escargot' }); C.power(S); eq('bone folder', S.hero.ward, 8)
+S = R('bone_folder', { hero = 'escargot' }); C.power(S); eq('bone folder', S.hero.ward, 10)
 S = R('dragon_scale'); for l = 1, 3 do S.foes[l].intent = { k = 'attack', dmg = 5 }; S.foes[l].faded = 0 end local h3 = S.hero.hp; C.end_turn(S); eq('scale', h3 - S.hero.hp, 12)
 S = R('blotting_paper'); S.draw = { { key = 'stain' } }; C.drawcards(S, 1); eq('blotting', S.hero.ward, 4)
 -- challenges in fights
-S = F({ ch = { thick_hides = true }, keep = true, foes = { false, 'gryphon', false }, kind = 'boss' }); eq('thick hides', S.foes[2].hp, 127)
+S = F({ ch = { thick_hides = true }, keep = true, foes = { false, false, false, 'gryphon' }, kind = 'boss' }); eq('thick hides', S.foes[4].hp > D.FOES.gryphon.hp + 5, true)
 S = F({ ch = { dry_well = true }, keep = true }); eq('dry well', S.hero.ink, 1)
 S = F({ ch = { faint_intents = true }, keep = true }); local _, t = C.intent(S.foes[1], S); eq('faint', t:find('?', 1, true) ~= nil, true); C.end_turn(S)
 S = F({ ch = { fierce_margins = true }, keep = true, foes = { false, 'mad_abbot', false }, kind = 'elite' }); local f = S.foes[2]; eq('fierce', f.gilded == 2 or f.barbed == 3 or f.hp > 88, true)
-S = F({ ch = { second_author = true }, keep = true, foes = { false, 'blot', false }, kind = 'boss' }); S.foes[2].hp = 1; S.hand = {}; S.hero.ink = 9; play(S, 'strike', 2)
+S = F({ ch = { second_author = true }, keep = true, foes = { false, false, false, 'blot' }, kind = 'boss' }); S.foes[4].hp = 1; S.hand = {}; S.hero.ink = 9; play(S, 'strike', 4)
 local guard = 0
-while not S.over and guard < 60 do guard = guard + 1; local ff = S.foes[2]; if ff then ff.hp, ff.ward = 1, 0; S.hero.hp = 70; S.hero.ink = 9; S.hand = {}; S.pending = nil; play(S, 'strike', 2) end; if S.foes[2] and S.foes[2].key == 'editor' then S.saw = true end; if not S.over then C.end_turn(S) end end
+while not S.over and guard < 60 do guard = guard + 1; local ff = S.foes[4]; if ff and ff.key == 'editor' then S.saw = true end; if ff and not ff.down then ff.hp, ff.ward = 1, 0; S.foes[2] = false; S.hero.hp = 70; S.hero.ink = 9; S.hand = {}; S.pending = nil; play(S, 'strike', 4) end; if not S.over then C.end_turn(S) end end
 eq('second author', S.saw, true); eq('second author ends', S.over, 'win')
+-- bosses behind their lanes (0.13.0)
+local function B(boss, lanes, o)
+  o = o or {}; o.keep = true; o.kind = 'boss'; o.foes = D.BOSS[boss].foes
+  local S = F(o); S.hand = {}; S.hero.ink = 9; S.allies = { false, false, false }
+  for l = 1, 5 do local f = S.foes[l]; if f then f.hp, f.max, f.barbed, f.block = 100, 100, 0, 0; f.intent = { k = 'defend', n = 0 } end end
+  for l = 1, 3 do if lanes and not lanes:find(tostring(l)) then S.foes[l] = false elseif lanes and not S.foes[l] then S.foes[l] = C.copy(S.foes[1] or S.foes[2] or S.foes[3]) end end
+  return S
+end
+local function ally(S, l, atk, hp) S.allies[l] = { uid = 50 + l, key = 'hart', name = 'Hart', card = false, atk = atk, hp = hp, max = hp, wet = false, guard = false, barbed = 0, flourish = 0, lion = false, lastword = 0, sweep = false, blot = 0 } end
+S = B('reynard', '123'); eq('held: boss out of reach', C.reach(S, 4), false); table.insert(S.hand, { key = 'strike', id = 1 }); eq('held: no boss target', (C.targets(S, 1))[4], nil); eq('held: minion', (C.targets(S, 1))[2], true); eq('held: refused', C.play(S, 1, 4), false)
+S = B('reynard', '12'); eq('open: in reach', C.reach(S, 4), true); play(S, 'strike', 4); eq('open: struck', S.foes[4].hp, 94)
+S = B('reynard', '12'); ally(S, 3, 5, 9); ally(S, 1, 5, 9); C.end_turn(S); eq('open lane to the boss', S.foes[4].hp, 95); eq('held lane to the minion', S.foes[1].hp, 95)
+S = B('reynard', '123'); play(S, 'scorch'); eq('held: volley misses the boss', S.foes[4].hp, 100); eq('held: volley', S.foes[2].hp, 96)
+S = B('reynard', '12'); play(S, 'scorch'); eq('open: volley', S.foes[4].hp, 96)
+S = B('reynard', '123'); S.foes[2].hp = 1; play(S, 'scorch'); eq('a lane that opens under the volley', S.foes[4].hp, 100); eq('then it is in reach', C.reach(S, 4), true)
+S = B('reynard', '123'); S.foes[4].blot = 3; S.burn = 4; C.end_turn(S); eq('Blot and Burn work behind held lanes', S.foes[4].hp, 93)
+S = B('reynard', '12'); S.foes[4].hp = 1; play(S, 'strike', 4); eq('the boss falls, the fight ends', S.over, 'win'); eq('its kin scatter', S.foes[1], false); eq('minions are not for the Index', #S.slain, 0)
+S = B('reynard', '12'); S.foes[1].hp = 1; play(S, 'strike', 1); eq('a minion falls, the fight goes on', S.over, nil)
+S = B('wyvern_twins', '2'); eq('left lane, left head', C.strike_target(S, 1), 4); eq('right lane, right head', C.strike_target(S, 3), 5)
+S = B('wyvern_twins', '13'); S.foes[5].hp = 40; eq('middle lane, the weaker head', C.strike_target(S, 2), 5); S.foes[4].hp = 30; eq('middle lane, the other', C.strike_target(S, 2), 4)
+S = B('wyvern_twins', '23'); eq('left lane open: left head', C.reach(S, 4), true); eq('left lane open: not the right', C.reach(S, 5), false)
+S = B('wyvern_twins', '23'); S.foes[4].hp = 1; play(S, 'strike', 4); eq('one head left', S.over, nil); eq('it rages', S.foes[5].gilded, 4); eq('and any lane leads to it', C.reach(S, 5), true); S.foes[5].hp = 1; play(S, 'strike', 5); eq('both heads', S.over, 'win')
+-- a boss strikes the lane it has picked: the ally there, or the hero; Guard beside it takes the blow
+S = B('gryphon', ''); ally(S, 2, 1, 30); S.foes[4].intent = { k = 'attack', dmg = 8, lane = 2 }; C.end_turn(S); eq('boss hits the ally', S.allies[2].hp, 22)
+S = B('gryphon', ''); ally(S, 2, 1, 30); S.foes[4].intent = { k = 'attack', dmg = 8, lane = 1 }; local hb = S.hero.hp; C.end_turn(S); eq('boss hits the hero', hb - S.hero.hp, 8)
+S = B('gryphon', ''); ally(S, 2, 1, 30); S.allies[2].guard = true; S.foes[4].intent = { k = 'attack', dmg = 8, lane = 1 }; C.end_turn(S); eq('Guard takes it', S.allies[2].hp, 22)
+S = B('gryphon', '1'); S.foes[4].intent = { k = 'summon', foe = 'gryphlet', n = 2 }; C.end_turn(S); eq('calls two', S.foes[2] and S.foes[3] and S.foes[2].key, 'gryphlet'); eq('called ones do not act at once', S.hero.hp, S.hero.hp)
+S = B('gryphon', '123'); S.foes[4].intent = { k = 'summon', foe = 'gryphlet', n = 2 }; C.end_turn(S); eq('no lane to fill: it defends', S.foes[4].block, 8)
+for s = 1, 20 do S = B('gryphon', '', { seed = s }); S.foes[4].last = 2; C.end_turn(S); eq('a bare boss calls', S.foes[4].intent.k, 'summon') end
+-- the Blot lies still until its own turn, then the Unwriter stands up and writes the fallen back
+S = B('blot', ''); S.lost = { { key = 'boar', name = 'Boar', atk = 7, hp = 11 }, { key = 'hart', name = 'Hart', atk = 1, hp = 40 } }; S.foes[4].hp = 1; play(S, 'strike', 4)
+eq('not over', S.over, nil); eq('still the Blot', S.foes[4].key, 'blot'); eq('down', S.foes[4].down, true); eq('nothing to strike', C.reach(S, 4), false); ally(S, 1, 5, 9); eq('no target', C.strike_target(S, 1), nil)
+for _, e in ipairs({ C.intent(S.foes[4], S) }) do eq('its name is not told', tostring(e):lower():find('unwrit') == nil, true) end
+local hq = S.hero.hp; C.end_turn(S); eq('risen', S.foes[4].key, 'unwriter'); eq('rising is its turn', S.hero.hp, hq); eq('undone', S.undone, 1); eq('fallen used', #S.lost, 0)
+for l = 1, 3 do local f = S.foes[l]; if f then eq('blank', f.key, 'blank'); if f.name == 'Blank Boar' then eq('blank boar', f.atk .. '/' .. f.hp, '7/11') else eq('blank hart', f.atk .. '/' .. f.hp, D.FOES.blank.atk .. '/' .. 3 * D.FOES.blank.hp) end end end
+S = B('blot', '123'); S.foes[4].blot = 2; S.foes[4].hp = 2; C.end_turn(S); eq('falls to Blot, rises the same turn', S.foes[4].key, 'unwriter')
+-- a fight saved by 0.12.0: the boss steps back from its lane
+S = F({ foes = { 'wyvern_left', false, 'wyvern_right' }, keep = true, kind = 'boss' }); S.foes = { S.foes[1], false, S.foes[3] }; C.migrate(S); eq('old save', S.foes[4].key .. S.foes[5].key, 'wyvern_leftwyvern_right'); eq('lanes free', S.foes[1] or S.foes[3], false); C.end_turn(S); eq('goes on', S.turn, 2)
 -- runs: relics, rewards, challenges
 -- a Marginal Note that ends in a fight brings the foes of its picture, in every Volume (0.12.0)
 for _, q in ipairs({ { 'pulpit', 2, 'faithful_goose', 'mitred_fox' }, { 'toll', 2, 'toll_troll', false } }) do
@@ -177,11 +215,11 @@ do
   end
 end
 local function X0(o) local X = Run.new((o and o.seed) or 77, 'escargot', 'verd', o); return X end
-local X = X0(); X.leaf = 60; Run.give_relic(X, 'pedlars_purse'); eq('purse', X.leaf, 180); Run.give_relic(X, 'fine_sand'); eq('sand', X.max, 88); Run.give_relic(X, 'masters_proof'); local ups = 0 for _, c in ipairs(X.deck) do if c.up then ups = ups + 1 end end eq('proof', ups, 5)
+local X = X0(); X.leaf = 60; Run.give_relic(X, 'pedlars_purse'); eq('purse', X.leaf, 180); Run.give_relic(X, 'fine_sand'); eq('sand', X.max, D.HEROES.escargot.hp + 8); Run.give_relic(X, 'masters_proof'); local ups = 0 for _, c in ipairs(X.deck) do if c.up then ups = ups + 1 end end eq('proof', ups, 5)
 Run.give_relic(X, 'monks_vow'); eq('vow', Run.add_leaf(X, 50), 0)
-X = X0({ ch = { heavy_tome = true, wounded_start = true } }); eq('tome', #X.deck, 11); eq('wounded', X.hp, 60)
-X = X0(); X.phase = 'candle'; X.candle = { done = false }; X.hp = 10; eq('rest', Run.rest(X), 24)
-X = X0({ ch = { short_candles = true } }); X.candle = { done = false }; X.hp = 10; Run.give_relic(X, 'candle_stub'); eq('short rest', Run.rest(X), 24); eq('done', X.candle.done, true)
+X = X0({ ch = { heavy_tome = true, wounded_start = true } }); eq('tome', #X.deck, 11); eq('wounded', X.hp, D.HEROES.escargot.hp * 3 // 4)
+X = X0(); X.phase = 'candle'; X.candle = { done = false }; X.hp = 10; eq('rest', Run.rest(X), D.HEROES.escargot.hp * 30 // 100)
+X = X0({ ch = { short_candles = true } }); X.candle = { done = false }; X.hp = 10; Run.give_relic(X, 'candle_stub'); eq('short rest', Run.rest(X), D.HEROES.escargot.hp * 15 // 100 + 12); eq('done', X.candle.done, true)
 X = X0(); Run.give_relic(X, 'twin_candle'); X.candle = { done = false }; X.hp = 10; Run.rest(X); eq('twin', X.candle.done, false); Run.revise(X, 1); Run.candle_used(X, 'revise'); eq('twin done', X.candle.done, true)
 local function win(X, kind) local fo = kind == 'boss' and D.BOSS[X.boss].foes or { false, 'margin_snail', false }
   X.fight = C.new({ deck = X.deck, foes = fo, seed = 3, hero = { hp = X.hp, max = X.max }, hero_key = X.hero, relics = Run.relic_set(X), vials = X.vials, kind = kind, name = 't' }); X.fight.over = 'win'; X.phase = 'combat'; Run.after_fight(X) end

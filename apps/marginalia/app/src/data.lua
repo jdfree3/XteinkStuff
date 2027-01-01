@@ -9,19 +9,19 @@ local D = {}
 
 -- the five heroes (milestone 3); power.target: none | foe | empty (a lane without an ally)
 D.HEROES = {
-  escargot = { key = 'escargot', name = 'Sir Escargot', title = 'The Snail Knight', ink = 'gilt', hp = 80,
-    power = { name = 'Shell Up', cost = 1, target = 'none', text = 'Gain 5 Ward.' },
+  escargot = { key = 'escargot', name = 'Sir Escargot', title = 'The Snail Knight', ink = 'gilt', hp = 90,
+    power = { name = 'Shell Up', cost = 1, target = 'none', text = 'Gain 7 Ward.' },
     trait = { name = 'Slow and Steady', text = 'At the start of your turn, keep half of your Ward.' } },
-  thistle = { key = 'thistle', name = 'Thistle', title = 'The Hare Militant', ink = 'verd', hp = 72,
+  thistle = { key = 'thistle', name = 'Thistle', title = 'The Hare Militant', ink = 'verd', hp = 84,
     power = { name = 'Warren Call', cost = 1, target = 'empty', text = 'Summon a 1/1 Kit in an empty lane.' },
     trait = { name = "Thistle's Muster", text = 'Your Kits are Swift: they strike the turn they arrive.' } },
-  cinnabar = { key = 'cinnabar', name = 'Mother Cinnabar', title = 'The Rubricator', ink = 'verm', hp = 78,
+  cinnabar = { key = 'cinnabar', name = 'Mother Cinnabar', title = 'The Rubricator', ink = 'verm', hp = 74,
     power = { name = 'Red Letter', cost = 1, target = 'foe', text = 'Deal 5 to a foe. Lose 1 health.' },
-    trait = { name = 'Burning Hand', text = 'Fervor works at 60 percent health instead of half. Each foe blotted out heals you 3.' } },
-  gloss = { key = 'gloss', name = 'Brother Gloss', title = 'The Annotator', ink = 'gall', hp = 74,
+    trait = { name = 'Burning Hand', text = 'Fervor works at 60 percent health instead of half. Each foe blotted out heals you 2.' } },
+  gloss = { key = 'gloss', name = 'Brother Gloss', title = 'The Annotator', ink = 'gall', hp = 72,
     power = { name = 'Annotate', cost = 0, target = 'none', text = 'Proofread 2, then draw 1. Gain 4 Ward.' },
     trait = { name = 'Marginal Notes', text = 'Cards you Retain cost 1 less on your next turn.' } },
-  scraper = { key = 'scraper', name = 'The Scraper', title = 'A Palimpsest Ghost', ink = 'lamp', hp = 84,
+  scraper = { key = 'scraper', name = 'The Scraper', title = 'A Palimpsest Ghost', ink = 'lamp', hp = 82,
     power = { name = 'Scrape', cost = 1, target = 'foe', text = 'Apply 4 Blot to a foe. It is Faded 1.' },
     trait = { name = 'Spreading Stain', text = 'When a foe with Blot falls, its Blot moves to the nearest foe.' } },
 }
@@ -168,32 +168,41 @@ table.sort(D.POOL)
 -- pattern entries: attack {dmg, hits, blot, pierce, volley}, defend {n}, grow {n}, hex {stain},
 -- fade {n}, summon {foe, hp}, steal {n} (also swaps your allies), aim, charge {dmg}, bays {smudge}
 D.FOES = {
-  margin_snail = { name = 'Margin Snail', hp = 14, barbed = 1,
-    pattern = { { k = 'defend', n = 5 }, { k = 'attack', dmg = 6 } } },
-  pipe_monkey = { name = 'Pipe Monkey', hp = 16, first = 1,
-    pattern = { { k = 'fade', n = 2 }, { k = 'attack', dmg = 5, hits = 2 }, { k = 'attack', dmg = 5, hits = 2 } } },
-  hooded_hare = { name = 'Hooded Hare', hp = 14, dash = true,
-    pattern = { { k = 'attack', dmg = 8 }, { k = 'attack', dmg = 8 }, { k = 'defend', n = 4 } } },
-  creeping_vine = { name = 'Creeping Vine', hp = 14, atk = 4,
+  margin_snail = { name = 'Margin Snail', hp = 16, barbed = 1,
+    pattern = { { k = 'defend', n = 5 }, { k = 'attack', dmg = 8 } } },
+  pipe_monkey = { name = 'Pipe Monkey', hp = 18, first = 1,
+    pattern = { { k = 'fade', n = 2 }, { k = 'attack', dmg = 6, hits = 2 }, { k = 'attack', dmg = 6, hits = 2 } } },
+  hooded_hare = { name = 'Hooded Hare', hp = 16, dash = true,
+    pattern = { { k = 'attack', dmg = 10 }, { k = 'attack', dmg = 10 }, { k = 'defend', n = 4 } } },
+  creeping_vine = { name = 'Creeping Vine', hp = 16, atk = 5,
     pattern = { { k = 'grow', n = 2 }, { k = 'attack', vine = true } } },
-  paper_wasp = { name = 'Paper Wasp', hp = 5, first = 1,
-    pattern = { { k = 'attack', dmg = 3, blot = 1 } } },
-  inkling = { name = 'Inkling', hp = 12,
-    pattern = { { k = 'hex', stain = 1 }, { k = 'attack', dmg = 7 } } },
+  paper_wasp = { name = 'Paper Wasp', hp = 6, first = 1,
+    pattern = { { k = 'attack', dmg = 4, blot = 1 } } },
+  inkling = { name = 'Inkling', hp = 13,
+    pattern = { { k = 'hex', stain = 1 }, { k = 'attack', dmg = 9 } } },
   -- elites
-  hedge_knight = { name = 'Hedge Knight', hp = 46, elite = true, first = 1,
-    pattern = { { k = 'attack', dmg = 10 }, { k = 'defend', n = 8 }, { k = 'attack', dmg = 15, pierce = true, lance = true } } },
-  snail_squire = { name = 'Snail Squire', hp = 18, guard = true, first = 1,
-    pattern = { { k = 'defend', n = 6 }, { k = 'attack', dmg = 5 } } },
-  green_man = { name = 'The Green Man', hp = 50, elite = true, first = 1,
-    pattern = { { k = 'summon', foe = 'creeping_vine', hp = 9 }, { k = 'attack', dmg = 8, volley = true }, { k = 'attack', dmg = 12 } } },
-  -- bosses
-  gryphon = { name = 'Gryphon of the Gutter', short = 'Gryphon', hp = 110, boss = true, first = 1, gild_half = 2,
-    pattern = { { k = 'attack', dmg = 10, volley = true }, { k = 'attack', dmg = 18, pierce = true, dive = true }, { k = 'defend', n = 20, molt = true } } },
-  reynard = { name = 'Reynard the Fox', short = 'Reynard', hp = 96, boss = true, first = 1, escape = true,
-    pattern = { { k = 'steal', n = 15 }, { k = 'attack', dmg = 12, hits = 2 }, { k = 'attack', dmg = 9 } } },
-  questing_beast = { name = 'The Questing Beast', short = 'Questing Beast', hp = 118, boss = true, first = 1,
-    pattern = { { k = 'bays', smudge = 2 }, { k = 'aim' }, { k = 'charge', dmg = 24 }, { k = 'attack', dmg = 8 } } },
+  hedge_knight = { name = 'Hedge Knight', hp = 54, elite = true, first = 1,
+    pattern = { { k = 'attack', dmg = 15 }, { k = 'defend', n = 8 }, { k = 'attack', dmg = 22, pierce = true, lance = true } } },
+  snail_squire = { name = 'Snail Squire', hp = 21, guard = true, first = 1,
+    pattern = { { k = 'defend', n = 6 }, { k = 'attack', dmg = 7 } } },
+  green_man = { name = 'The Green Man', hp = 59, elite = true, first = 1,
+    pattern = { { k = 'summon', foe = 'creeping_vine', hp = 9 }, { k = 'attack', dmg = 12, volley = true }, { k = 'attack', dmg = 18 } } },
+  -- bosses. Since 0.13.0 they stand behind the lanes and call minions into them: n is how many lanes a call fills, kin or foe
+  -- who comes, says and word how the call reads. A boss strikes at a lane it has picked a turn ahead
+  gryphon = { name = 'Gryphon of the Gutter', short = 'Gryphon', hp = 66, boss = true, first = 1, gild_half = 2,
+    pattern = { { k = 'summon', foe = 'gryphlet', n = 2, says = 'Gryphlets', word = 'Brood' }, { k = 'attack', dmg = 6, volley = true },
+                { k = 'attack', dmg = 11, pierce = true, dive = true }, { k = 'defend', n = 12, molt = true } } },
+  reynard = { name = 'Reynard the Fox', short = 'Reynard', hp = 67, boss = true, first = 1, escape = true,
+    pattern = { { k = 'summon', foe = 'cutpurse', n = 2, says = 'Cutpurses', word = 'Kin' }, { k = 'steal', n = 15 },
+                { k = 'attack', dmg = 10, hits = 2 }, { k = 'attack', dmg = 15 } } },
+  questing_beast = { name = 'The Questing Beast', short = 'Questing Beast', hp = 94, boss = true, first = 1,
+    pattern = { { k = 'summon', foe = 'belly_hound', n = 2, says = 'the hounds in its belly', word = 'Hounds' }, { k = 'aim' },
+                { k = 'charge', dmg = 27 }, { k = 'attack', dmg = 13 } } },
+  -- their minions
+  gryphlet = { name = 'Gryphlet', hp = 9, minion = true, pattern = { { k = 'attack', dmg = 6 }, { k = 'attack', dmg = 7 } } },
+  cutpurse = { name = 'Cutpurse', hp = 8, minion = true, pattern = { { k = 'attack', dmg = 6 }, { k = 'attack', dmg = 4, hits = 2 } } },
+  grimbert = { name = 'Grimbert', hp = 17, minion = true, pattern = { { k = 'attack', dmg = 8 }, { k = 'defend', n = 6 }, { k = 'attack', dmg = 7 } } },
+  belly_hound = { name = 'Belly Hound', hp = 8, minion = true, pattern = { { k = 'attack', dmg = 6 }, { k = 'bays', smudge = 1 }, { k = 'attack', dmg = 7 } } },
 
   -- Volume II: The Bestiary (milestone 3)
   -- spellhalf: half damage from cards and Vials; hop: jumps to a random open lane before it acts
@@ -209,43 +218,49 @@ D.FOES = {
     pattern = { { k = 'attack', dmg = 4, hits = 3 }, { k = 'defend', n = 6 }, { k = 'attack', dmg = 4, hits = 3 } } },
   cloister_shade = { name = 'Cloister Shade', hp = 22,
     pattern = { { k = 'hex', stain = 2, into = 'draw' }, { k = 'attack', dmg = 8 }, { k = 'attack', dmg = 8 } } },
-  mad_abbot = { name = 'The Mad Abbot', short = 'Mad Abbot', hp = 82, elite = true, first = 1,
-    pattern = { { k = 'tax', n = 1, dmg = 8 }, { k = 'attack', dmg = 15 }, { k = 'attack', dmg = 7, hits = 2 }, { k = 'defend', n = 10 } } },
-  leucrota = { name = 'Leucrota', hp = 88, elite = true, first = 2,
-    pattern = { { k = 'mimic' }, { k = 'attack', dmg = 16 }, { k = 'defend', n = 12 } } },
-  bestiarist = { name = 'The Bestiarist', short = 'Bestiarist', hp = 140, boss = true, first = 1,
-    pattern = { { k = 'summon', foe = 'vol2', one = true }, { k = 'attack', dmg = 15 }, { k = 'attack', dmg = 9, volley = true }, { k = 'defend', n = 16 } } },
-  leviathan = { name = 'Leviathan Initial', short = 'Leviathan', hp = 145, boss = true, span = 2, first = 2,
-    pattern = { { k = 'attack', dmg = 14, volley = true, tidal = true }, { k = 'attack', dmg = 20 }, { k = 'defend', n = 18 }, { k = 'attack', dmg = 9, hits = 2 } } },
-  wyvern_left = { name = 'Wyvern, left head', short = 'Left Head', hp = 72, boss = true, twin = true, first = 1,
-    pattern = { { k = 'attack', dmg = 11 }, { k = 'attack', dmg = 6, blot = 2 }, { k = 'defend', n = 10 } } },
-  wyvern_right = { name = 'Wyvern, right head', short = 'Right Head', hp = 72, boss = true, twin = true, first = 2,
-    pattern = { { k = 'attack', dmg = 11 }, { k = 'attack', dmg = 6, blot = 2 }, { k = 'defend', n = 10 } } },
+  mad_abbot = { name = 'The Mad Abbot', short = 'Mad Abbot', hp = 97, elite = true, first = 1,
+    pattern = { { k = 'tax', n = 1, dmg = 11 }, { k = 'attack', dmg = 20 }, { k = 'attack', dmg = 10, hits = 2 }, { k = 'defend', n = 10 } } },
+  leucrota = { name = 'Leucrota', hp = 104, elite = true, first = 2,
+    pattern = { { k = 'mimic' }, { k = 'attack', dmg = 22 }, { k = 'defend', n = 12 } } },
+  bestiarist = { name = 'The Bestiarist', short = 'Bestiarist', hp = 84, boss = true, first = 1,
+    pattern = { { k = 'summon', foe = 'vol2', n = 2, pct = 45 }, { k = 'attack', dmg = 17 }, { k = 'attack', dmg = 9, volley = true }, { k = 'defend', n = 14 } } },
+  leviathan = { name = 'Leviathan Initial', short = 'Leviathan', hp = 90, boss = true, first = 2,
+    pattern = { { k = 'summon', foe = 'coil', n = 2, says = 'its own coils', word = 'Coils' }, { k = 'attack', dmg = 10, volley = true, tidal = true },
+                { k = 'attack', dmg = 20 }, { k = 'attack', dmg = 10, hits = 2 } } },
+  wyvern_left = { name = 'Wyvern, left head', short = 'Left Head', hp = 42, boss = true, twin = true, first = 1,
+    pattern = { { k = 'attack', dmg = 10 }, { k = 'attack', dmg = 6, blot = 2 }, { k = 'defend', n = 9 } } },
+  wyvern_right = { name = 'Wyvern, right head', short = 'Right Head', hp = 42, boss = true, twin = true, first = 2,
+    pattern = { { k = 'summon', foe = 'hatchling', n = 2, says = 'Hatchlings', word = 'Brood' }, { k = 'attack', dmg = 10 }, { k = 'attack', dmg = 6, blot = 2 } } },
+  coil = { name = 'Coil', hp = 12, minion = true, pattern = { { k = 'attack', dmg = 6 }, { k = 'defend', n = 6 }, { k = 'attack', dmg = 7 } } },
+  hatchling = { name = 'Hatchling', hp = 9, minion = true, pattern = { { k = 'attack', dmg = 6 }, { k = 'attack', dmg = 4, blot = 1 } } },
 
   -- Volume III: The Blotted Chapters
   -- split: splits into two small Drips when hit for 8 or more; noblot: Blot does not stick
-  drip = { name = 'Drip', hp = 20, split = true,
-    pattern = { { k = 'attack', dmg = 7, blot = 1 }, { k = 'attack', dmg = 9 } } },
+  drip = { name = 'Drip', hp = 23, split = true,
+    pattern = { { k = 'attack', dmg = 9, blot = 1 }, { k = 'attack', dmg = 12 } } },
   drip_small = { name = 'Small Drip', hp = 8, art = 'drip',
-    pattern = { { k = 'attack', dmg = 5, blot = 1 }, { k = 'attack', dmg = 6 } } },
-  strikethrough = { name = 'Strikethrough', hp = 36,
-    pattern = { { k = 'defend', n = 10, cancel = true }, { k = 'attack', dmg = 14 }, { k = 'attack', dmg = 14 } } },
-  erratum = { name = 'Erratum', hp = 32,
-    pattern = { { k = 'errata', n = 1 }, { k = 'attack', dmg = 13 }, { k = 'attack', dmg = 13 } } },
-  ink_hound = { name = 'Ink Hound', hp = 34,
-    pattern = { { k = 'attack', dmg = 11, fullpierce = true }, { k = 'attack', dmg = 6, hits = 2 } } },
-  the_unwritten = { name = 'The Unwritten', short = 'Unwritten', hp = 32,
-    pattern = { { k = 'attack', dmg = 11, unward = true }, { k = 'attack', dmg = 13 } } },
-  the_smear = { name = 'The Smear', short = 'Smear', hp = 48, noblot = true,
-    pattern = { { k = 'defend', n = 12 }, { k = 'attack', dmg = 14 } } },
-  corrector = { name = 'The Corrector', short = 'Corrector', hp = 112, elite = true, first = 1,
-    pattern = { { k = 'erase' }, { k = 'attack', dmg = 20 }, { k = 'attack', dmg = 9, hits = 2 }, { k = 'defend', n = 14 } } },
-  index = { name = 'The Index', short = 'Index', hp = 100, elite = true, first = 1,
-    pattern = { { k = 'summon', foe = 'slain', one = true }, { k = 'attack', dmg = 17 }, { k = 'attack', dmg = 11, volley = true } } },
-  blot = { name = 'The Blot', short = 'Blot', hp = 130, boss = true, phase2 = 'unwriter', first = 1,
-    pattern = { { k = 'summon', foe = 'drip_small' }, { k = 'attack', dmg = 14, volley = true }, { k = 'attack', dmg = 23 }, { k = 'defend', n = 15 } } },
-  unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 100, boss = true, rage = 1, first = 1,
-    pattern = { { k = 'errata', n = 1, dmg = 13 }, { k = 'attack', dmg = 20 }, { k = 'attack', dmg = 13, volley = true } } },
+    pattern = { { k = 'attack', dmg = 7, blot = 1 }, { k = 'attack', dmg = 9 } } },
+  strikethrough = { name = 'Strikethrough', hp = 42,
+    pattern = { { k = 'defend', n = 10, cancel = true }, { k = 'attack', dmg = 18 }, { k = 'attack', dmg = 18 } } },
+  erratum = { name = 'Erratum', hp = 37,
+    pattern = { { k = 'errata', n = 1 }, { k = 'attack', dmg = 17 }, { k = 'attack', dmg = 17 } } },
+  ink_hound = { name = 'Ink Hound', hp = 37,
+    pattern = { { k = 'attack', dmg = 13, fullpierce = true }, { k = 'attack', dmg = 7, hits = 2 } } },
+  the_unwritten = { name = 'The Unwritten', short = 'Unwritten', hp = 35,
+    pattern = { { k = 'attack', dmg = 13, unward = true }, { k = 'attack', dmg = 16 } } },
+  the_smear = { name = 'The Smear', short = 'Smear', hp = 56, noblot = true,
+    pattern = { { k = 'defend', n = 12 }, { k = 'attack', dmg = 18 } } },
+  corrector = { name = 'The Corrector', short = 'Corrector', hp = 150, elite = true, first = 1,
+    pattern = { { k = 'erase' }, { k = 'attack', dmg = 35 }, { k = 'attack', dmg = 17, hits = 2 }, { k = 'defend', n = 14 } } },
+  index = { name = 'The Index', short = 'Index', hp = 134, elite = true, first = 1,
+    pattern = { { k = 'summon', foe = 'slain', one = true }, { k = 'attack', dmg = 29 }, { k = 'attack', dmg = 19, volley = true } } },
+  blot = { name = 'The Blot', short = 'Blot', hp = 114, boss = true, phase2 = 'unwriter', first = 1,
+    pattern = { { k = 'summon', foe = 'drip_small', n = 2, says = 'Small Drips', word = 'Drips' }, { k = 'attack', dmg = 20, volley = true }, { k = 'attack', dmg = 40 }, { k = 'defend', n = 15 } } },
+  -- met only when the Blot falls, and told nowhere before. It writes your fallen allies back as Blanks
+  unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 112, boss = true, rage = 1, first = 1, secret = true,
+    pattern = { { k = 'summon', foe = 'blank', n = 2 }, { k = 'errata', n = 1, dmg = 26 }, { k = 'attack', dmg = 39 }, { k = 'attack', dmg = 19, volley = true } } },
+  -- atk and hp are the least a Blank has; it takes those of the ally it was, up to three times as much
+  blank = { name = 'Blank', hp = 9, atk = 7, minion = true, secret = true, pattern = { { k = 'attack', vine = true } } },
   -- met only in the Marginal Notes that end in a fight (0.12.0); D.brawl_foe gives them the strength of the Volume
   mitred_fox = { name = 'Mitred Fox', hp = 18, first = 1, note = true,
     pattern = { { k = 'fade', n = 1 }, { k = 'attack', dmg = 7 }, { k = 'attack', dmg = 4, hits = 2 } } },
@@ -256,9 +271,12 @@ D.FOES = {
   clerk_troll = { name = 'Clerk Troll', hp = 13, first = 1, note = true,
     pattern = { { k = 'hex', stain = 1 }, { k = 'attack', dmg = 7 }, { k = 'attack', dmg = 4, hits = 2 } } },
   -- the third phase, only with the Second Author challenge
-  editor = { name = 'The Editor', short = 'Editor', hp = 140, boss = true, first = 1,
-    pattern = { { k = 'erase' }, { k = 'attack', dmg = 18, volley = true }, { k = 'attack', dmg = 28 }, { k = 'defend', n = 15, cancel = true } } },
+  editor = { name = 'The Editor', short = 'Editor', hp = 127, boss = true, first = 1, secret = true,
+    pattern = { { k = 'summon', kin = { 'erratum', 'strikethrough' }, hp = 16, n = 2, says = 'corrections', word = 'Notes' }, { k = 'erase' },
+                { k = 'attack', dmg = 21, volley = true }, { k = 'attack', dmg = 42 } } },
 }
+-- how many lanes the Unwriter and the Editor fill as they rise
+D.RISE_CALLS = 2
 
 -- each card knows its own key (the art for a card is found by its key first, then by its picture)
 for k, v in pairs(D.CARDS) do v.ckey = k end
@@ -332,17 +350,18 @@ D.ELITES = {
 for _, e in ipairs(D.ELITES) do e.vol = e.vol or 1 end
 -- bosses by Volume; a boss key names the fight (its foes, its picture on the map)
 D.BOSSES = { { 'gryphon', 'reynard', 'questing_beast' }, { 'bestiarist', 'leviathan', 'wyvern_twins' }, { 'blot' } }
+-- foes: the three lanes, then what stands behind them
 D.BOSS = {
-  gryphon = { foes = { false, 'gryphon', false } },
-  reynard = { foes = { false, 'reynard', false } },
-  questing_beast = { foes = { false, 'questing_beast', false } },
-  bestiarist = { foes = { false, 'bestiarist', false } },
-  leviathan = { foes = { 'leviathan', false, false } },
-  wyvern_twins = { name = 'The Wyvern Twins', foes = { 'wyvern_left', false, 'wyvern_right' }, note = 'two heads' },
-  blot = { foes = { false, 'blot', false }, note = 'then the Unwriter' },
+  gryphon = { foes = { 'gryphlet', false, 'gryphlet', 'gryphon' } },
+  reynard = { foes = { 'grimbert', 'cutpurse', false, 'reynard' } },
+  questing_beast = { foes = { 'belly_hound', false, 'belly_hound', 'questing_beast' } },
+  bestiarist = { foes = { false, 'cloister_shade', false, 'bestiarist' } },
+  leviathan = { foes = { 'coil', false, 'coil', 'leviathan' } },
+  wyvern_twins = { name = 'The Wyvern Twins', foes = { 'hatchling', false, 'hatchling', 'wyvern_left', 'wyvern_right' }, note = 'two heads' },
+  blot = { foes = { 'drip_small', false, 'drip_small', 'blot' } },
 }
 for k, b in pairs(D.BOSS) do
-  local f = D.FOES[b.foes[2] or b.foes[1]]
+  local f = D.FOES[b.foes[4]]
   b.name = b.name or f.name
   b.hp = f.hp
 end

@@ -15,7 +15,7 @@ local function incoming(S)
   local function hit(l, n)
     if S.allies[l] and S.allies[l].hp > al[l] then al[l] = al[l] + n else hero = hero + n end
   end
-  for l = 1, 3 do
+  for l = 1, 5 do
     local f = S.foes[l]
     if f and f.intent then
       local it = f.intent
@@ -26,8 +26,7 @@ local function incoming(S)
           if it.volley then for m = 1, 3 do hit(m, n) end
           elseif it.pierce then hero = hero + n
           else
-            local t = l
-            if it.k == 'charge' then t = it.lane or 2 end
+            local t = it.lane or (l <= 3 and l) or 2
             for m = math.max(1, t - 1), math.min(3, t + 1) do if m ~= t and S.allies[m] and S.allies[m].guard then t = m break end end
             hit(t, n)
           end
@@ -51,10 +50,10 @@ function value(S)
   local extra = math.max(0, h.ward - inc)
   v = v + math.min(extra, 6) * .12
   local nf = 0
-  for l = 1, 3 do if S.foes[l] then nf = nf + 1 end end
-  for l = 1, 3 do
+  for l = 1, 5 do if S.foes[l] and not S.foes[l].down then nf = nf + 1 end end
+  for l = 1, 5 do
     local f = S.foes[l]
-    if f then
+    if f and not f.down then
       local bl = math.min(f.hp, f.blot * (f.blot + 1) / 2)
       v = v - (f.hp + (f.block or f.ward or 0) * .6) * .75 - 9 + bl * .55 + math.min(f.faded, 4) * 2.2 + math.min(f.torn, 3) * 2.4 - (f.gilded or 0) * 2.5
       if f.boss or f.elite then v = v - 2 end
@@ -135,19 +134,19 @@ function smart_turn(S)
         local d = D.def(c)
         if d.target == 'none' then try('card', i, nil)
         elseif d.target == 'lane' then for l = 1, 3 do try('card', i, l) end
-        else local tg = C.targets(S, i) or {}; for l = 1, 3 do if tg[l] then try('card', i, l) end end end
+        else local tg = C.targets(S, i) or {}; for l = 1, 5 do if tg[l] then try('card', i, l) end end end
       end
     end
     if C.power_ok(S) then
       local t = C.hero_def(S).power.target
       if t == 'none' then try('power', nil, nil)
-      else for l = 1, 3 do if (t == 'foe' and S.foes[l]) or (t == 'empty' and not S.allies[l]) then try('power', nil, l) end end end
+      else for l = 1, 5 do if (t == 'foe' and C.reach(S, l)) or (t == 'empty' and l <= 3 and not S.allies[l]) then try('power', nil, l) end end end
     end
     for v = 1, #S.vials do
       if C.vial_ok(S, v) then
         local t = D.VIALS[S.vials[v]].target
         if t == 'none' then try('vial', v, nil)
-        else for l = 1, 3 do if (t == 'foe' and S.foes[l]) or (t == 'empty' and not S.allies[l]) then try('vial', v, l) end end end
+        else for l = 1, 5 do if (t == 'foe' and C.reach(S, l)) or (t == 'empty' and l <= 3 and not S.allies[l]) then try('vial', v, l) end end end
       end
     end
     if not act then break end

@@ -38,16 +38,20 @@ RU.NODE = NODE
 -- leaf itself
 local HEAD = 38
 local function head(X, skip)
-  local x = 10 + K.text(10, 7, 'Vol. ' .. RU.where(X), 20, { bold = true }) + 16
+  local wide = (X.volume or 1) == 3 or X.leaf > 99                         -- a full bar stands a little closer
+  local x = 10 + K.text(10, 7, 'Vol. ' .. RU.where(X), 20, { bold = true }) + (wide and 10 or 14)
   local function item(icon, t)
-    L.sprite(icon, x, 10); x = x + 20
-    x = x + K.text(x, 8, t, 18) + 14
+    L.sprite(icon, x, icon == 'b_relic' and 9 or 10); x = x + (icon == 'b_relic' and 24 or 20)
+    x = x + K.text(x, 8, t, 18) + (wide and 9 or 12)
   end
   item('i_heart', X.hp .. '/' .. X.max)
   if not skip then item('i_leaf', tostring(X.leaf)) end
   local vx = x
   item('i_vial', #X.vials .. '/' .. D.VIAL_SLOTS)
   K.hit(vx - 6, 0, x - vx, HEAD, function() S.rv = { kind = 'relics' } end)
+  local rx = x
+  item('b_relic', tostring(#X.relics))
+  K.hit(rx - 6, 0, x - rx, HEAD, function() S.rv = { kind = 'relics' } end, nil, 'Relics')
   local dx = x
   item('i_deck', tostring(#X.deck))
   K.hit(dx - 6, 0, x - dx, HEAD, function() S.rv = { kind = 'deck', mode = 'view', page = 1 } end)
@@ -239,7 +243,7 @@ function RU.enter(X, id)
       S.fight = X.fight
       S.sel, S.view, S.vsel = nil, nil, nil
       if X.fight.kind == 'boss' then
-        for l = 3, 1, -1 do if X.fight.foes[l] then S.view = { kind = 'foe', lane = l } end end
+        S.view = { kind = 'foe', lane = 4 }
       end
     end
   end
@@ -728,10 +732,7 @@ local function draw_runmenu(X)
   K.button(90, 442, 300, 50, 'Save and leave', function() S.rv = nil; RU.save(); S.screen = 'title' end)
   local sure = S.abandon
   K.button(90, 540, 300, 50, sure and 'Tap again to abandon' or 'Abandon this run', function()
-    if S.abandon then
-      S.abandon, S.rv, S.fight, S.view = nil, nil, nil, nil
-      if X.phase == 'chapter' or (X.floor == 0 and (X.volume or 1) == 1) then RU.forget(); S.run = nil; S.screen = 'title'
-      else X.phase = 'dead'; X.fight = nil; X.quit = true; S.endpage = nil; M.finish(X); RU.forget() end
+    if S.abandon then RU.abandon(X)
     else S.abandon = true end
   end, sure, 20)
   K.rich(40, 610, 'The run is saved after every page and every move in a fight. Leaving keeps it; Continue on the title picks it up.', 18, 400, 'center', 21)
@@ -897,9 +898,19 @@ function RU.saved()
   local ok, d = pcall(function() return ctx.storage:read('run') end)
   if not ok or type(d) ~= 'string' or d == '' then return nil end
   local ok2, X = pcall(function() return require('ser').decode(d) end)
-  if ok2 and type(X) == 'table' and X.map then return X end
+  if ok2 and type(X) == 'table' and X.map then
+    if X.fight then C.migrate(X.fight) end
+    return X
+  end
   return nil
 end
+-- end a run now: one that has not begun is only put away, any other is counted and ends on its last page
+function RU.abandon(X)
+  S.abandon, S.rv, S.fight, S.view = nil, nil, nil, nil
+  if X.phase == 'chapter' and (X.volume or 1) == 1 or (X.floor == 0 and (X.volume or 1) == 1) then RU.forget(); S.run = nil; S.screen = 'title'
+  else X.phase = 'dead'; X.fight = nil; X.quit = true; S.endpage = nil; M.finish(X); RU.forget() end
+end
+function RU.abandon_saved() if RU.resume() then RU.abandon(S.run) else RU.forget() end end
 
 function RU.new_run(hero, second, fixed)
   local seed = (S.seed * 48271 + (K.clock() % 9973)) % 2147483647
@@ -952,7 +963,7 @@ function RU.draw_heroes()
     local y = 184 + K.rich(X - 24, 184, Lore.SEALED[h.key], 20, 204, nil, 23) + 16
     K.text(X - 24, y, 'To break the seal', 20, { bold = true })
     K.rich(X - 24, y + 26, M.HERO_FEAT[h.key], 20, 204, nil, 23)
-    K.rich(20, 560, 'Three heroes are sealed when the book is new. Each seal breaks for something you do in a run.', 20, 440, 'center', 24)
+    K.rich(20, 560, 'Three heroes are sealed when the book is new. Each seal breaks for something you do in a run, and no run breaks more than one.', 20, 440, 'center', 24)
     return
   end
   L.sprite(h.key .. '_292', -6, 124)

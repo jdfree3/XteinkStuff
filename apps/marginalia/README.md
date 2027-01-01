@@ -10,6 +10,45 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.13.0 (after Josh's first finished run: bosses behind their lanes, a harder book)
+
+* **Bosses stand behind their lanes**, as the hero stands behind his. `S.foes` has five places: the three lanes, the boss in 4, the
+  Wyvern's second head in 5. An ally strikes the minion in its lane, or the boss where the lane is open. Cards, powers and Vials
+  reach the boss only while a lane is open (`C.reach`); Blot and Burn already at work go on behind held lanes. The left lane leads to
+  the Wyvern's left head, the right lane to the right head, the middle to the one with less health (`C.behind`). Minions act first, then
+  the boss: it strikes at a lane it picked a turn ahead, guards itself or calls minions into open lanes, and a boss with two lanes open
+  calls first, never twice in a row. The fight ends when the boss falls.
+* **Minions:** Gryphlet, Cutpurse, Grimbert, Belly Hound, Coil, Hatchling, Small Drips, the beasts of the Bestiarist, and Blanks. Seven new
+  foes with pictures (`art/ink/kin13.py`) and a line in the Bestiary (47 foes).
+* **The Blot lies still when it falls and gets up in its own turn**, which is that whole turn. Nothing tells of it before: the map, the
+  foe page, the challenge list and the name of a relic (now the Backward Quill) no longer do. The Unwriter writes your fallen allies back
+  as Blanks (`S.lost`), then Small Drips.
+* **The Unwriter is drawn anew:** a skull with its jaw open leaning out of a black page, four fingers of each hand over the edge.
+* **The page comes undone** once it is there (`draw_undone`, `U.fading` in `ui.lua`), a little more each turn for four turns: ink
+  runs from the lines, smudges and thumb prints lie on pictures, lines break, letters slip or drop out of names. Numbers, rules
+  and bars stay whole and no tap area moves.
+* **Fight page of a boss** (`draw_boss_lanes`): the boss leans over the line, minions and allies are a picture, a name and one line each.
+* **Harder, and steeper from Volume to Volume.** Target for the bot of `tests/balance.py`: 15, 30 and 50 percent of the runs that
+  reach a Volume end in it. The last check of 800 runs:
+  15, 35 and 48 percent, 29 percent won (75 percent in 0.11.0), heroes between 22 and 36. Foes of every Volume hit harder, elites and bosses
+  most of all. No boss opens with a Volley.
+* **Heroes:** Sir Escargot 90 health and Shell Up 7 Ward (80 and 5), Thistle 84 (72), Mother Cinnabar 74 and heals 2 a foe (78 and
+  3), Brother Gloss 72 (74), the Scraper 82 (84).
+* **One hero a run:** the first seal to break is the only one (`X.unsealed`); the other feats count again in the next run.
+* **Rarity on every card**, between the seal and the ink: one, two or three diamonds, a hollow one on a starter.
+* **Relics have a button** in the bar of a fight and of every run page; the deck opens from the bar of a fight too. A full Vial is solid
+  ink, an empty place a faint dotted shape.
+* **Title page:** the book is the whole screen. With a run saved, Abandon run stands under the plaques (two taps, and it counts like
+  any other).
+* **Data file:** the letters of the pictures follow each other without gaps, 819 KB for 1,096 pictures (944 KB for 1,007). A fight
+  saved by 0.12.0 opens: its boss steps back from its lane (`C.migrate`).
+* **Speed** (Lua steps, 0.12.0 in brackets): select a card 57,200 (58,000), Strike a foe 114,500 (118,400), place an ally 146,400 (149,500), End
+  Turn 131,300 (133,100), next step 122,700 (108,300; another fight, as the foes hit harder). In a boss fight: place an ally 124,200, a
+  step 64,100 to 138,300. With the page fully undone: place an ally 148,000, open the fight 289,700. The painter skips the white half of a
+  wide picture (`src/layer.lua`).
+* **Tests:** `tests/bossfuzz.py` plays every boss with random taps; `tests/rules.py` has 75 checks of the new rules; `tests/layout.py` looks at
+  every boss, move, minion and Blank and every stage of the undone page; `tests/meta.py` at the one hero rule and the title button.
+
 ## 0.12.0 (Josh's first evening with 0.11.0)
 
 * **The Reliquary has a picture:** a house shaped shrine with three saints, its roof open and shining; shut once it is empty.
@@ -457,7 +496,7 @@ firmware font. The sections below about versions before 0.5.0 describe grey pict
 | `tools/make_sprites.py`, `svgkit.py`, `art_new.py`, `art_mockup.json`, `cover.py` | art to `art/gen/spritedata.lua` and `artdata.lua` (needs playwright with chromium); `--only cover` re-renders one sprite; then `tools/pack_sprites.py` packs the sprites into `data/sprites.txt` |
 | `tools/tone_proc.py`, `proc.py` | hero engravings to four tone PNGs (`art/four_tone`) (engravings of the versions before 0.5.0, not used now) |
 | `art/heroes_src` | Josh's hero engravings |
-| `tests/` | `runwalk.py` every run page, `runfuzz.py` whole runs with saves, `runbot.py` run balance, `steps.py` 0.1.6 art, stepped End Turn and fallbacks, `shots.py` screens, `bosses.py`, `board.py` a set board, `fuzz.py` click fuzzer, `enginebot.py` balance bot |
+| `tests/` | `runwalk.py` every run page, `runfuzz.py` whole runs with saves, `runbot.py` run balance, `steps.py` 0.1.6 art, stepped End Turn and fallbacks, `shots.py` screens, `bosses.py`, `bossfuzz.py` every boss under random taps, `board.py` a set board, `fuzz.py` click fuzzer, `layout.py` words over words on every page, `rules.py` every rule against its text, `balance.py` the strong bot and the difficulty targets, `cost.py` the steps of each tap, `enginebot.py` balance bot |
 
 ## Build and test
 
@@ -467,6 +506,10 @@ python3 apps/marginalia/tests/steps.py /tmp/steps
 python3 apps/marginalia/tests/shots.py /tmp/mshots
 python3 apps/marginalia/tests/fuzz.py 4000
 python3 apps/marginalia/tests/enginebot.py 600
+python3 apps/marginalia/tests/rules.py
+python3 apps/marginalia/tests/layout.py
+python3 apps/marginalia/tests/bossfuzz.py 40
+python3 apps/marginalia/tests/balance.py 100
 ```
 
 ## Notes for milestone 3 (Volume II boss art)

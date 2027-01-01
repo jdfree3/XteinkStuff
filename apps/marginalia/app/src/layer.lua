@@ -112,21 +112,23 @@ end
 local reader = nil
 L.reads, L.read_ms, L.read_fail = 0, 0, 0
 local function read_sprite(d)
+  local pay = SD._pay
+  local first, off = d[3] // pay, d[3] % pay             -- the record its letters start in, and where in it
   for attempt = 1, 2 do
     if not reader then
       local ok, r = pcall(function() return ctx.package:open_text(SD._file, { max_line_bytes = 512 }) end)
       if not ok or r == nil or type(r) == 'string' then L.read_fail = L.read_fail + 1 return nil end
       reader = r
     end
-    local parts, good = {}, pcall(function() reader:seek(d[3] * SD._stride) end)
+    local parts, good = {}, pcall(function() reader:seek(first * SD._stride) end)
     if good then
-      for i = 0, d[4] - 1 do
+      for i = 0, (off + d[4] - 1) // pay do
         local ok, l = pcall(function() return reader:read_line() end)
-        if not ok or type(l) ~= 'string' or l:sub(2, 4) ~= marker(d[3] + i) then good = false break end
-        parts[i + 1] = l
+        if not ok or type(l) ~= 'string' or l:sub(2, 4) ~= marker(first + i) then good = false break end
+        parts[i + 1] = l:sub(i == 0 and 5 + off or 5, 4 + pay)
       end
     end
-    if good then return table.concat(parts) end
+    if good then return table.concat(parts):sub(1, d[4]) end
     pcall(function() reader:close() end); reader = nil
   end
   L.read_fail = L.read_fail + 1
@@ -432,14 +434,18 @@ local function paint(bits, first, x, iy, bw, h, W, y0)
         local lo = s + 32
         for _ = 1, n4 // 2 do
           local a, b, c, d, e, f, u, v = unpack(f8, bits, q)
-          if a | b | c | d | e | f | u | v ~= 0 then
-            local i2, i3, i4, i5, i6, i7, i8 = idx - NW, idx - 2 * NW, idx - 3 * NW, idx - 4 * NW, idx - 5 * NW, idx - 6 * NW, idx - 7 * NW
-            W[idx] = W[idx] | a << s; W[i2] = W[i2] | b << s
-            W[i3] = W[i3] | c << s; W[i4] = W[i4] | d << s
-            W[i5] = W[i5] | e << s; W[i6] = W[i6] | f << s
-            W[i7] = W[i7] | u << s; W[i8] = W[i8] | v << s
-            if s < 0 then
-              idx, i2, i3, i4, i5, i6, i7, i8 = idx + 1, i2 + 1, i3 + 1, i4 + 1, i5 + 1, i6 + 1, i7 + 1, i8 + 1
+          local z = a | b | c | d | e | f | u | v
+          if z ~= 0 then
+            if z << s ~= 0 then                               -- and nothing for the half of them that is white (0.13.0)
+              local i2, i3, i4, i5, i6, i7, i8 = idx - NW, idx - 2 * NW, idx - 3 * NW, idx - 4 * NW, idx - 5 * NW, idx - 6 * NW, idx - 7 * NW
+              W[idx] = W[idx] | a << s; W[i2] = W[i2] | b << s
+              W[i3] = W[i3] | c << s; W[i4] = W[i4] | d << s
+              W[i5] = W[i5] | e << s; W[i6] = W[i6] | f << s
+              W[i7] = W[i7] | u << s; W[i8] = W[i8] | v << s
+            end
+            if s < 0 and z << lo ~= 0 then
+              idx = idx + 1
+              local i2, i3, i4, i5, i6, i7, i8 = idx - NW, idx - 2 * NW, idx - 3 * NW, idx - 4 * NW, idx - 5 * NW, idx - 6 * NW, idx - 7 * NW
               W[idx] = W[idx] | a << lo; W[i2] = W[i2] | b << lo
               W[i3] = W[i3] | c << lo; W[i4] = W[i4] | d << lo
               W[i5] = W[i5] | e << lo; W[i6] = W[i6] | f << lo

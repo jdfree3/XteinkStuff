@@ -180,6 +180,8 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
   972 KB (worked) to 1.06 MB and no picture from it showed at all. 0.4.1 splits it into two files of
   627 KB and 433 KB; to be confirmed on the device. `tools/build_app.py` refuses a data file of 1 MiB
   or more.
+  With a file of 944 KB (Marginalia 0.12.0, `sprites.txt`) Josh finished a run and reported no missing picture (Jan 1, 2027,
+  firmware build not noted).
 * **Marginalia 0.4.1 (Dec 14 2026, Josh's photo):** after the split, the 1 bit `d_` hero heads (read
   from both art files, drawn into the paper layer) showed on hero select, so the split brought the
   reads back; the 196 x 274 four tone portrait (an 8 bit BMP of about 54 KB) still did not show.

@@ -25,7 +25,7 @@ function bot_turn(S)
     if not S.pending and C.power_ok(S) then
       local p = C.hero_def(S).power
       local lane = nil
-      for l = 1, 3 do if (p.target == 'foe' and S.foes[l]) or (p.target == 'empty' and not S.allies[l]) then lane = l break end end
+      for l = 1, 5 do if (p.target == 'foe' and C.reach(S, l)) or (p.target == 'empty' and l <= 3 and not S.allies[l]) then lane = l break end end
       local ok_hp = not (S.hero.key == 'cinnabar' and S.hero.hp * 100 < S.hero.max * 30)
       if ok_hp and (p.target ~= 'none' or C.preview(S).loss > 0 or S.hero.key == 'gloss') then C.power(S, lane) end
     end
@@ -42,7 +42,7 @@ function bot_turn(S)
         elseif d.type == 'charm' then score = 40
         elseif d.target == 'foe' or d.target == 'unwrite' then
           local tg = C.targets(S, i)
-          local lo = 999 for l = 1, 3 do local f = S.foes[l] if f and f.hp < lo and (not tg or tg[l]) then lo = f.hp lane = l end end
+          local lo = 999 for l = 1, 5 do local f = S.foes[l] if f and f.hp < lo and (not tg or tg[l]) then lo = f.hp lane = l end end
           score = 30
         elseif d.target == 'ally' then for l = 1, 3 do if S.allies[l] then lane = l break end end; if lane then score = 20 end
         elseif d.target == 'empty' then for l = 1, 3 do if not S.allies[l] then lane = l break end end; if lane then score = 45 end
@@ -57,7 +57,7 @@ function bot_turn(S)
     if not acted and C.power_ok(S) then
       local p = C.hero_def(S).power
       local lane = nil
-      for l = 1, 3 do if (p.target == 'foe' and S.foes[l]) or (p.target == 'empty' and not S.allies[l]) then lane = l break end end
+      for l = 1, 5 do if (p.target == 'foe' and C.reach(S, l)) or (p.target == 'empty' and l <= 3 and not S.allies[l]) then lane = l break end end
       local ok_hp = not (S.hero.key == 'cinnabar' and S.hero.hp * 100 < S.hero.max * 30)
       if ok_hp and (p.target ~= 'none' or C.preview(S).loss > 0 or S.hero.key == 'gloss') and C.power(S, lane) then acted = true end
     end
@@ -65,7 +65,7 @@ function bot_turn(S)
       for v = 1, #S.vials do
         local vd = D.VIALS[S.vials[v]]
         local lane = nil
-        for l = 1, 3 do if (vd.target == 'foe' and S.foes[l]) or (vd.target == 'empty' and not S.allies[l]) then lane = l break end end
+        for l = 1, 5 do if (vd.target == 'foe' and C.reach(S, l)) or (vd.target == 'empty' and l <= 3 and not S.allies[l]) then lane = l break end end
         if C.vial_ok(S, v) and C.use_vial(S, v, lane) then acted = true break end
       end
     end

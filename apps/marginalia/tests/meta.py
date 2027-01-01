@@ -19,7 +19,7 @@ def new():
 h = new(); ev = h.L.eval; do = h.L.execute
 check('title', ev('S.screen') == 'title')
 # sealed heroes on a new device, and no challenge open
-h.tap(256, 445); h.draw(); check('heroes page', ev('S.screen') == 'heroes')
+h.press('Begin a Run'); h.draw(); check('heroes page', ev('S.screen') == 'heroes')
 h.tap(240, 74); shot(h, 'heroes_sealed'); h.tap(310, 747); h.draw(); check('sealed hero cannot be chosen', ev('S.screen') == 'heroes')
 h.tap(48, 74); shot(h, 'heroes_open')
 h.press('Challenges'); shot(h, 'challenges_locked')
@@ -31,7 +31,7 @@ shot(h, 'seed_typed'); h.tap(240, 757); h.draw(); check('seed', ev('S.pick_seed'
 h.press('Begin'); shot(h, 'chapter_escargot_1'); check('chapter', ev('S.run.phase') == 'chapter'); check('seed used', ev('S.run.seed') == 124)
 check('challenges in the run', ev('S.run.ch.thick_hides and S.run.ch.dry_well and S.run.ch.second_author') is True)
 # leave from the chapter page and come back
-h.back(); h.draw(); shot(h, 'chapter_menu'); h.press('Save and leave'); h.draw(); check('title again', ev('S.screen') == 'title'); h.tap(256, 445); h.draw(); check('back on the chapter', ev('S.run.phase') == 'chapter')
+h.back(); h.draw(); shot(h, 'chapter_menu'); h.press('Save and leave'); h.draw(); check('title again', ev('S.screen') == 'title'); h.press('Continue'); h.draw(); check('back on the chapter', ev('S.run.phase') == 'chapter')
 h.press('Turn'); shot(h, 'map1'); check('map', ev('S.run.phase') == 'map')
 # news between pages
 do("S.run.stats.top_spells=4; S.run.stats.quick=true; M.check(S.run)"); shot(h, 'news_hero'); h.press('Continue'); shot(h, 'map_after_news')
@@ -52,6 +52,14 @@ check('seals', ev("M.get().seals.escargot.second_author") is True); check('level
 h.tap(240, 755); shot(h, 'news_level'); n = 0
 while ev('S.screen') == 'news' and n < 20: h.tap(240, 757); h.draw(); n += 1; shot(h, 'news_%02d' % n) if n < 6 else None
 check('news end on the title', ev('S.screen') == 'title'); check('news told', n >= 5)
+# one hero a run (0.13.0): a run that does all three feats opens one of them, the next run another
+do("M.reset({v=1,pages={}}); M.get(); M.news={}; local X=Run.new(8,'thistle',nil,{}); X.volume=3; X.stats.bosses=2; X.stats.top_spells=5; M.check(X); M.check(X)")
+check('one hero', ev('M.count(M.get().heroes)') == 3); do("M.news={}; local X=Run.new(9,'thistle',nil,{}); X.volume=3; M.check(X)"); check('another with the next run', ev('M.count(M.get().heroes)') == 4)
+do("M.news={}")
+# abandon a run from the title: two taps, and it is counted
+h.L.execute("A.RU.new_run('thistle',nil,5); S.run.phase='map'; S.run.floor=4; A.RU.save(); S.run=nil; S.screen='title'; S.tsure=nil"); shot(h, 'title_run'); nr = ev('M.get().runs')
+h.press('Abandon run'); shot(h, 'title_sure'); check('asks first', ev("store.run") is not None); h.press('Practice'); h.draw(); h.back(); h.draw(); check('asks again', ev('S.tsure') is None)
+h.press('Abandon run'); h.draw(); h.press('Tap again'); shot(h, 'title_abandoned'); check('abandoned from the title', ev('S.screen') == 'run' and ev('M.get().runs') == nr + 1 and ev("store.run") is None)
 # a loss
 h.L.execute("S.run=nil; A.RU.new_run('gloss','verm',5); S.run.phase='dead'; S.run.floor=7; S.run.stats.fights=5; S.run.stats.turns=31; S.endpage=nil; A.RU.save()"); shot(h, 'loss_results')
 h.tap(240, 690); n = 0
@@ -62,7 +70,7 @@ check('new run goes to the heroes', ev('S.screen') == 'heroes')
 h.L.execute("A.RU.new_run('gloss','verm',5); S.run.phase='map'; S.run.floor=4; S.run.at=nil"); h.draw(); h.back(); h.draw(); h.tap(240, 565); h.draw(); h.tap(240, 565); shot(h, 'abandoned'); check('abandoned counts', ev('M.get().hist[1].quit') is True); check('run gone', ev("store.run") is None); h.tap(240, 755); h.draw()
 do("S.screen='title'; S.run=nil; M.news={}")
 # the Library
-h.draw(); h.tap(256, 520); shot(h, 'library')
+h.draw(); h.press('The Library'); shot(h, 'library')
 do("local t=M.get(); for k in pairs(D.CARDS) do t.cards[k]=true end t.cards.phoenix=nil; for _,k in ipairs(A.LB.foe_list()) do t.foes[k]=true end t.foes.editor=nil; for k in pairs(D.RELICS) do if #k%4~=0 then t.relics[k]=true end end t.colo.escargot=4; t.wins.escargot=4")
 def lib(p, extra=''): do("S.screen='library'; S.lib={page='%s',n=1%s}" % (p, extra))
 lib('heroes'); shot(h, 'lib_hero'); h.tap(240, 670); shot(h, 'lib_colophon'); h.back(); h.draw(); h.tap(395, 757); shot(h, 'lib_hero2'); h.tap(395, 757); shot(h, 'lib_hero_sealed')

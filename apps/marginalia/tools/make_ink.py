@@ -23,6 +23,7 @@ from spells3 import S3
 from allies3 import A3
 from notes_ink import NOTES, SEALS, LIB
 from brawl4 import BRAWL                    # after notes_ink: it redraws two of the Notes
+import kin13 as K13                         # the minions, the looming bosses, the Unwriter (0.13.0)
 
 FIRST = 'badger great_stag raven rat_clerk reliquary_guard ash_wyrm cathedral lectern bonfire long_night inkpot regret'.split()
 CARDS = FIRST + list(Y.CARD) + A2 + S2 + A3 + S3
@@ -58,13 +59,46 @@ def node_ring():
     for i in range(16):
         a = np.pi * 2 * i / 16; cv2.circle(I, (int((27 + np.cos(a) * 25) * S), int((27 + np.sin(a) * 25) * S)), int(S * (1.15 + .2 * R.rand())), 255, -1)
     return np.where(cv2.resize(I, (54, 54), interpolation=cv2.INTER_AREA) > 120, 0, 255).astype(np.uint8)
+COVER = (263, 276, 97)                      # the medallion: middle and size (ui.lua puts the five inks in it)
+PLAQUES = ((103, 438, 320, 76), (103, 530, 320, 56), (103, 602, 155, 50), (268, 602, 155, 50))
 def cover():
-    a = cv2.imread(os.path.join(INKDIR, 'cover0.png'), 0); a[150:374, 70:446] = 255; a = inkline(a, 'coverwet')
-    e = wet('s_emblem_wet', 376, 224, 93, .82, cy=115, runs=0); yy, xx = np.mgrid[0:224, 0:376]
-    for cx, cy in Y.CC: e[(xx - 188 - cx * 93) ** 2 + (yy - 115 - cy * 93) ** 2 < 23.0 ** 2] = 255      # the five inks go here
-    a[150:374, 70:446] = np.minimum(a[150:374, 70:446], e)
-    a[367:374, 124:392] = 255; a[642:667, 104:408] = 255                                               # room for the words
-    return drips(a, ((372, 480, 11, 1.6), (133, 608, 17, 1.7), (352, 672, 24, 1.8), (361, 672, 11, 1.4)))
+    """the title page (0.13.0): the book is the whole screen. Spine on the left, a tooled frame, the medallion, the plaques"""
+    Z = 2; W, H_ = 480, 800; a = np.full((H_ * Z, W * Z), 255, np.uint8); q = lambda *p: np.array([[int(x * Z), int(y * Z)] for x, y in p], np.int32)
+    ln = lambda x0, y0, x1, y1, w=1.5: cv2.line(a, (int(x0 * Z), int(y0 * Z)), (int(x1 * Z), int(y1 * Z)), 0, max(1, int(round(w * Z))))
+    ln(44, 0, 44, 800, 3); ln(50, 0, 50, 800, 1)
+    for y in range(6, 800, 9): ln(54, y, 54, y + 4, 1)                                                     # stitches
+    for y in (34, 196, 358, 520, 682):                                                                     # raised bands, hatched at an angle
+        cv2.fillPoly(a, [q((0, y + 7), (43, y), (43, y + 22), (0, y + 29))], 255)
+        for x in range(-30, 44, 6):
+            p0, p1 = (x, y + 29 - x * .163), (x + 15, y - (x + 15) * .163 + 7)
+            if p0[0] < 0: t = -p0[0] / (p1[0] - p0[0]); p0 = (0, p0[1] + (p1[1] - p0[1]) * t)
+            if p1[0] > 43: t = (43 - p0[0]) / (p1[0] - p0[0]); p1 = (43, p0[1] + (p1[1] - p0[1]) * t)
+            if p1[0] > p0[0]: ln(*p0, *p1, 1.2)
+        ln(0, y + 7, 43, y, 2); ln(0, y + 29, 43, y + 22, 2)
+    for y in (124, 286, 448, 610, 750): cv2.polylines(a, [q((22, y - 13), (31, y - 1), (22, y + 13), (13, y + 1))], True, 0, 3); cv2.fillPoly(a, [q((22, y - 5), (25, y), (22, y + 5), (19, y))], 0)
+    for x0, y0, x1, y1, w in ((100, 14, 426, 14, 2), (100, 20, 426, 20, 1), (100, 786, 426, 786, 2), (100, 780, 426, 780, 1), (64, 52, 64, 748, 2), (70, 52, 70, 748, 1), (464, 52, 464, 748, 2), (458, 52, 458, 748, 1)): ln(x0, y0, x1, y1, w)
+    c0 = cv2.imread(os.path.join(INKDIR, 'cover0.png'), 0)[22:62, 62:102]; c = np.where(cv2.resize(c0, None, fx=Z * 1.0, fy=Z * 1.0, interpolation=cv2.INTER_CUBIC) < 140, 0, 255).astype(np.uint8); n = c.shape[0]
+    for X, Y_, g in ((60, 10, c), (468, 10, c[:, ::-1]), (60, 790, c[::-1]), (468, 790, c[::-1, ::-1])):
+        x, y = X * Z if X < 200 else X * Z - n, Y_ * Z if Y_ < 200 else Y_ * Z - n; a[y:y + n, x:x + n] = np.minimum(a[y:y + n, x:x + n], g)
+    for i, (x, y, w, h) in enumerate(PLAQUES):
+        for d_, t, r_ in ((0, 3 if i == 0 else 2, 6), (6, 1, 3)):
+            x0, y0, x1, y1 = x + d_, y + d_, x + w - d_, y + h - d_
+            cv2.polylines(a, [q((x0 + r_, y0), (x1 - r_, y0), (x1, y0 + r_), (x1, y1 - r_), (x1 - r_, y1), (x0 + r_, y1), (x0, y1 - r_), (x0, y0 + r_))], True, 0, int(t * Z))
+        for u in (x + 13, x + w - 13):
+            for v in (y + 13, y + h - 13): cv2.circle(a, (u * Z, v * Z), int(2.3 * Z), 0, -1)
+    a = np.where(cv2.resize(a, (W, H_), interpolation=cv2.INTER_AREA) < 150, 0, 255).astype(np.uint8); a = inkline(a, 'coverwet')
+    cx, cy, R = COVER; e = wet('s_emblem_wet', 400, 250, R, .82, cy=125, runs=0); yy, xx = np.mgrid[0:250, 0:400]
+    for u, v in Y.CC: e[(xx - 200 - u * R) ** 2 + (yy - 125 - v * R) ** 2 < (23.0 * R / 93) ** 2] = 255      # the five inks go here
+    a[cy - 125:cy + 125, cx - 200:cx + 200] = np.minimum(a[cy - 125:cy + 125, cx - 200:cx + 200], e)
+    yy, xx = np.mgrid[0:H_, 0:W]                                                                           # the right corners are rounded; the table is dark
+    for X, Y_ in ((461, 18), (461, 781)): a[(xx > X) & ((yy < Y_) if Y_ < 400 else (yy > Y_)) & ((xx - X) ** 2 + (yy - Y_) ** 2 > 18.5 ** 2)] = 0
+    a[:2, :] = 0; a[-2:, :] = 0; a[:, -2:] = 0
+    return drips(a, ((392, 514, 11, 1.6), (140, 652, 17, 1.7), (381, 586, 12, 1.5), (302, 786, 9, 1.5)))
+def ribbon_bar():
+    """the ribbon at the foot of the title page, 320 x 40"""
+    Z = 4; a = np.full((40 * Z, 320 * Z), 255, np.uint8); q = np.array([[3, 2], [317, 2], [302, 20], [317, 38], [3, 38], [18, 20]]) * Z
+    cv2.polylines(a, [q.astype(np.int32)], True, 0, int(1.9 * Z)); cv2.line(a, (14 * Z, 7 * Z), (306 * Z, 7 * Z), 0, Z); cv2.line(a, (14 * Z, 33 * Z), (306 * Z, 33 * Z), 0, Z)
+    return inkline(np.where(cv2.resize(a, (320, 40), interpolation=cv2.INTER_AREA) < 150, 0, 255).astype(np.uint8), 'rib')
 
 def sealed(k):
     """a hero not yet open: the outline of the picture, filled with angled hatching"""
@@ -161,13 +195,25 @@ def jobs():
     J['page_art'] = lambda: wet('pg_art', 226, 304, 91, .80, cy=168, runs=2)
     J['page_scene'] = lambda: wet('pg_scene', 456, 240, 100, .80, runs=0)
     for k in Y.NODE: J['node_' + k] = lambda k=k: node(k)
-    J['node_ring'] = node_ring; J['cover'] = cover
+    J['node_ring'] = node_ring; J['cover'] = cover; J['ribbon_bar'] = ribbon_bar
+    # bosses behind their lanes (0.13.0): minions 120 x 66, portraits that lean over the page, what the Unwriter does to your allies
+    for k in K13.KIN: J['lane_' + k] = lambda k=k: lane(k); J['big_' + k] = lambda k=k: K13.big_kin(k)
+    for k in K13.MINI: J['mini_' + k] = lambda k=k: wet('f_' + k, 120, 66, 27.5, 1.0, runs=0)
+    for k in K13.LOOM: J['loom_' + k] = lambda k=k: K13.loom(k)
+    J['band_unwriter'], J['big_unwriter'], J['lane_unwriter'] = K13.unwriter_band, K13.unwriter_big, K13.unwriter_lane
+    for k in ALLIES: J['blank_' + k] = lambda k=k: K13.hollow(k, 112, 62, 25)
+    J['lane_blank'] = lambda: K13.hollow('boar', 112, 76, 31); J['big_blank'] = lambda: K13.hollow('boar', 220, 200, 84, 1.1, 2.4)
+    J['mini_fallen'] = lambda: wet('fallen_foe', 120, 66, 29, .95, runs=0); J['mini_ally_fallen'] = lambda: wet('ally_fallen', 104, 54, 23, 1.05, runs=0)
+    for k in K13.UNDONE: J['un_' + k] = K13.UNDONE[k]
+    for n_, k in enumerate('scur'): J['rar_%s0' % k] = lambda n_=n_: K13.rarity(n_, 0); J['rar_%s1' % k] = lambda n_=n_: K13.rarity(n_, 1)
+    J['b_relic'] = K13.relic_mark
     for n in ('plate', 'slip', 'slip_wide', 'rule300', 'gutter', 'lane_open', 'title_frame'): J[n] = lambda n=n: inkline(base(n), n)
     for n in ('wordmark', 'wordmark_cover'): J[n] = lambda n=n: inkline(base(n), n, .36, .62, 3)
     for k in I_:
         if I_[k]: J['i_' + k] = lambda k=k: icon(k, 22 if k == 'plus' else 16)
-    for k in ('heart', 'leaf', 'deck', 'menu', 'vial', 'vial_empty'): J['b_' + k] = lambda k=k: icon(k, 22)
-    for n in ('pip_on', 'pip_off', 'pip_cap', 'rar_c13', 'rar_u13', 'rar_r13', 'rar_c20', 'rar_u20', 'rar_r20', 'seal28', 'ribbon', 'falls_bar'): J[n] = lambda n=n: marks()[n]
+    for k in ('heart', 'leaf', 'deck', 'menu'): J['b_' + k] = lambda k=k: icon(k, 22)
+    J['b_vial'] = lambda: K13.vial_mark(True); J['b_vial_empty'] = lambda: K13.vial_mark(False)
+    for n in ('pip_on', 'pip_off', 'pip_cap', 'seal28', 'ribbon', 'falls_bar'): J[n] = lambda n=n: marks()[n]
     return J
 
 def one(n): cv2.imwrite(os.path.join(OUT, n + '.png'), JOBS[n](), [cv2.IMWRITE_PNG_BILEVEL, 1]); return n

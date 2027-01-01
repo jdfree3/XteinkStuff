@@ -4,6 +4,9 @@
 -- (not on the turn they are played), foes act left to right, a multi hit attack resolves hit by
 -- hit, Guard pulls attacks from the lanes beside (for allies and foes alike), Volley hits every
 -- lane, Pierce goes past allies to the hero.
+-- Bosses stand behind their lanes as the hero stands behind his (0.13.0). S.foes holds the three lanes in 1 to 3 and
+-- what stands behind them in 4 and 5: the boss in 4, and the Wyvern's second head in 5. An ally strikes the minion in
+-- its lane, or the boss where the lane is open; cards, powers and Vials reach the boss only while a lane is open.
 local D = require('data')
 local R = require('rng')
 local C = {}
@@ -91,7 +94,7 @@ local function draw(S, n)
       if #S.draw == 0 then
         if #S.discard == 0 then return end
         S.draw, S.discard = S.discard, {}
-        if has(S, 'unwriters_quill') then S.draw[#S.draw + 1] = newcard(S, 'stain'); log(S, "The Unwriter's Quill leaves a Stain in the shuffle.") end
+        if has(S, 'unwriters_quill') then S.draw[#S.draw + 1] = newcard(S, 'stain'); log(S, 'The Backward Quill leaves a Stain in the shuffle.') end
         R.shuffle(S.rng, S.draw)
       end
       c = table.remove(S.draw)
@@ -118,23 +121,56 @@ function C.charm(S, k)
 end
 
 ------------------------------------------------------------------ lanes
--- a foe with span 2 (the Leviathan) sits in one lane and covers the lane to its right as well
-local function covered(S, m)
-  local p = m > 1 and S.foes[m - 1]
-  return p and p.span == 2 or false
-end
-C.covered = covered
-local function lane_free(S, m) return not S.foes[m] and not covered(S, m) end
+local ALL = 5                                     -- three lanes and two places behind them
+local LANE = { 'left', 'middle', 'right' }
+local function lane_free(S, m) return not S.foes[m] end
 C.lane_free = lane_free
 local function free_lanes(S)
   local out = {}
   for m = 1, 3 do if lane_free(S, m) then out[#out + 1] = m end end
   return out
 end
+-- is there a boss behind the lanes (a Blot that has fallen and not yet risen counts)
+local function has_boss(S) return (S.foes[4] or S.foes[5]) and true or false end
+C.has_boss = has_boss
+-- what an open lane leads to: of the Wyvern's heads the left one from the left lane, the right one from the right lane,
+-- and from the middle the one with less health. nil when nothing there can be struck
+function C.behind(S, l)
+  local a, b = S.foes[4], S.foes[5]
+  if a and a.down then a = nil end
+  if b and b.down then b = nil end
+  if a and b then
+    if l == 1 then return 4 elseif l == 3 then return 5 end
+    return b.hp < a.hp and 5 or 4
+  end
+  return a and 4 or (b and 5) or nil
+end
+-- can a card, a power or a Vial reach foe t now: any foe in a lane, and a boss while a lane that leads to it is open
+function C.reach(S, t)
+  local f = S.foes[t]
+  if not f or f.down then return false end
+  if t <= 3 then return true end
+  for l = 1, 3 do
+    if not S.foes[l] and (l == 2 or C.behind(S, l) == t) then return true end
+  end
+  return false
+end
+local function reachable(S)
+  local out = {}
+  for t = 1, ALL do if C.reach(S, t) then out[#out + 1] = t end end
+  return out
+end
+C.reachable = reachable
+-- the way from foe t to the hero's lanes, for the arrows: the lane a boss can be struck through (nil: none is open)
+function C.way(S, t)
+  if t <= 3 then return t end
+  for _, l in ipairs({ 2, 1, 3 }) do if not S.foes[l] and (l == 2 or C.behind(S, l) == t) then return l end end
+  return nil
+end
 
 ------------------------------------------------------------------ damage
 local function check_win(S)
-  for l = 1, 3 do if S.foes[l] then return end end
+  for l = 1, ALL do if S.foes[l] then return end end
   if not S.over then S.over = 'win'; log(S, 'The page is clear.') end
 end
 
@@ -174,23 +210,28 @@ end
 
 local function foe_dies(S, l)
   local f = S.foes[l]
-  S.foes[l] = false
   log(S, f.name .. ' is blotted out.')
-  if not f.phase2 then fallen(S, 'foe', l, f.name) end
-  -- Mother Cinnabar: each foe blotted out heals her 3
+  -- the Blot stays where it fell until its own turn comes (C.step), and the page is not clear while it lies there
+  if f.phase2 then
+    f.down, f.hp, f.block, f.blot, f.faded, f.torn = true, 0, 0, 0, 0, 0
+    f.intent = { k = 'down' }
+  else
+    S.foes[l] = false
+    if l <= 3 then fallen(S, 'foe', l, f.name) end
+  end
+  -- Mother Cinnabar: each foe blotted out heals her 2 (3 before her foes brought minions)
   if trait(S, 'cinnabar') and S.hero.hp > 0 and S.hero.hp < S.hero.max then
-    S.hero.hp = math.min(S.hero.max, S.hero.hp + 3); log(S, 'Burning Hand: you heal 3.')
+    S.hero.hp = math.min(S.hero.max, S.hero.hp + 2); log(S, 'Burning Hand: you heal 2.')
   end
   -- the Scraper: the fallen foe's Blot moves to the nearest foe
-  if trait(S, 'scraper') and f.blot > 0 then
+  if trait(S, 'scraper') and f.blot > 0 and l <= 3 then
+    local m = nil
     for d = 1, 2 do
-      local m = (l - d >= 1 and S.foes[l - d]) and l - d or ((l + d <= 3 and S.foes[l + d]) and l + d or nil)
-      if m then
-        local g = S.foes[m]
-        if not g.noblot then g.blot = g.blot + f.blot; log(S, 'Its Blot spreads to ' .. g.name .. ': ' .. f.blot .. '.') end
-        break
-      end
+      m = m or (l - d >= 1 and S.foes[l - d] and l - d) or (l + d <= 3 and S.foes[l + d] and l + d) or nil
     end
+    m = m or C.behind(S, l)
+    local g = m and S.foes[m]
+    if g and not g.noblot then g.blot = g.blot + f.blot; log(S, 'Its Blot spreads to ' .. g.name .. ': ' .. f.blot .. '.') end
   end
   -- things that feed on a fallen foe
   if has(S, 'angels_trumpet') then
@@ -205,23 +246,20 @@ local function foe_dies(S, l)
     local a = S.allies[m]
     if a and (a.carrion or 0) > 0 then a.atk = a.atk + a.carrion; a.hp = a.hp + a.carrion; a.max = a.max + a.carrion; log(S, a.name .. ' feeds.') end
   end
-  if f.boss and S.stolen and S.stolen > 0 then log(S, 'You take back ' .. S.stolen .. ' leaf.'); S.stolen = 0 end
+  if f.boss and not f.phase2 and S.stolen and S.stolen > 0 then log(S, 'You take back ' .. S.stolen .. ' leaf.'); S.stolen = 0 end
   if not f.boss and not f.elite and not f.summoned then S.slain[#S.slain + 1] = f.key end
   -- the Wyvern Twins: the head that is left rages
   if f.twin then
-    for m = 1, 3 do
+    for m = 4, ALL do
       local o = S.foes[m]
       if o and o.twin then o.gilded = o.gilded + 4; log(S, o.name .. ' rages: Gilded 4.'); fx(S, { k = 'foe', l = m, note = 'Gilded 4' }) end
     end
   end
-  -- the Blot rises again as the Unwriter
-  if f.phase2 then
-    local g = new_foe(S, f.phase2)
-    S.foes[l] = g
-    roll_intent(S, g)
-    log(S, 'The ink gathers itself: ' .. g.name .. ' rises.')
-    fx(S, { k = 'foe', l = l, summon = true })
-    return
+  -- with the boss gone its minions scatter, and the page is clear
+  if l > 3 and not has_boss(S) then
+    local n = 0
+    for m = 1, 3 do if S.foes[m] then S.foes[m] = false; n = n + 1 end end
+    if n > 0 then log(S, n == 1 and 'The last of its kin runs.' or 'Its kin scatter.') end
   end
   check_win(S)
 end
@@ -229,7 +267,7 @@ end
 -- the lane a card or ally attack aimed at lane l lands on: a foe with Guard beside it takes it
 local function foe_guard(S, l)
   local f = S.foes[l]
-  if f and f.guard then return l end
+  if l > 3 or f and f.guard then return l end
   for _, k in ipairs({ l - 1, l + 1 }) do
     local g = k >= 1 and k <= 3 and S.foes[k]
     if g and g.guard then return k end
@@ -241,7 +279,7 @@ C.foe_guard = foe_guard
 -- damage to a foe; returns the damage dealt to its health and the amount blocked
 local function hit_foe(S, l, n)
   local f = S.foes[l]
-  if not f then return 0, 0 end
+  if not f or f.down then return 0, 0 end
   if f.torn > 0 then n = n * 3 // 2 end
   local b = math.min(f.block, n)
   f.block = f.block - b
@@ -305,7 +343,12 @@ local function ally_leaves(S, l, how, keep)
     else S.discard[#S.discard + 1] = a.card end
   end
   log(S, a.name .. (how or ' is blotted out.'))
-  if not keep then fallen(S, 'ally', l, a.name) end
+  if not keep then
+    fallen(S, 'ally', l, a.name)
+    S.lost = S.lost or {}                                     -- the Unwriter writes them back, empty
+    S.lost[#S.lost + 1] = { key = a.key, name = a.name, atk = a.atk, hp = a.max }
+    if #S.lost > 6 then table.remove(S.lost, 1) end
+  end
   if a.lastword and a.lastword > 0 then draw(S, a.lastword) end
   if (a.lw_ward or 0) > 0 then ward_hero(S, a.lw_ward) end
   if (a.lw_burn or 0) > 0 then burn_add(S, a.lw_burn) end
@@ -333,9 +376,14 @@ local function hit_ally(S, l, n)
   if a.hp <= 0 then ally_leaves(S, l) end
 end
 
--- the foe lane an ally in lane l strikes: across, or the nearest (left first)
+-- the foe an ally in lane l strikes: across, through an open lane the boss, or else the nearest (left first)
 function C.strike_target(S, l)
   if S.foes[l] then return foe_guard(S, l) end
+  local b = C.behind(S, l)
+  if b then
+    local g = foe_guard(S, l)
+    return S.foes[g] and g or b
+  end
   for d = 1, 2 do
     if l - d >= 1 and S.foes[l - d] then return foe_guard(S, l - d) end
     if l + d <= 3 and S.foes[l + d] then return foe_guard(S, l + d) end
@@ -349,7 +397,7 @@ local function strike(S, l)
   local targets = {}
   local fv = C.fervor(S)
   if a.sweep or (a.fervor_sweep and fv) then
-    for k = 1, 3 do if S.foes[k] then targets[#targets + 1] = k end end
+    targets = reachable(S)
   else
     targets[1] = C.strike_target(S, l)
   end
@@ -412,10 +460,15 @@ end
 -- the next move: random among the foe's moves, never the same move twice in a row; the Questing
 -- Beast always charges the turn after it aims, and the Green Man summons only into a free lane
 function roll_intent(S, f)
+  if f.down then f.intent = { k = 'down' } return end
   local p = D.FOES[f.key].pattern
   local pick = nil
   if f.aim then
     for i, e in ipairs(p) do if e.k == 'charge' then pick = i end end
+  end
+  -- a boss that stands bare calls for help first, but never twice in a row
+  if not pick and f.back and #free_lanes(S) >= 2 then
+    for i, e in ipairs(p) do if e.k == 'summon' and i ~= f.last then pick = i end end
   end
   if not pick then
     local free = #free_lanes(S) > 0
@@ -423,6 +476,7 @@ function roll_intent(S, f)
     for i, e in ipairs(p) do
       local ok = e.k ~= 'charge' and not (e.k == 'summon' and not free)
       if ok and #p > 1 and i == f.last then ok = false end
+      if ok and f.back and S.turn == 0 and e.volley then ok = false end      -- no boss opens with a Volley
       if ok then opts[#opts + 1] = i end
     end
     if #opts == 0 then for i, e in ipairs(p) do if e.k ~= 'charge' and e.k ~= 'summon' then opts[#opts + 1] = i end end end
@@ -431,7 +485,14 @@ function roll_intent(S, f)
   end
   f.last = pick
   f.intent = deepcopy(p[pick])
-  if f.intent.k == 'charge' then f.intent.lane = f.aim or 2 end
+  local it = f.intent
+  if it.k == 'charge' then it.lane = f.aim or 2
+  elseif f.back and it.dmg and not it.volley and not it.pierce then
+    -- a boss strikes at a lane it has picked; a head of the Wyvern reaches the two lanes beside it
+    local a, b = 1, 3
+    if S.foes[4] and S.foes[5] then if f.back == 4 then b = 2 else a = 2 end end
+    it.lane = R.int(S.rng, a, b)
+  end
 end
 
 C._roll = roll_intent   -- for the tests
@@ -446,10 +507,40 @@ function new_foe(S, k, hp)
               boss = fd.boss or false, elite = fd.elite or false, escape = fd.escape or false,
               gild_half = fd.gild_half or false, gild_done = false, aim = false,
               last = nil, spellhalf = fd.spellhalf or false, hop = fd.hop or false, split = fd.split or false,
-              noblot = fd.noblot or false, twin = fd.twin or false, span = fd.span or false,
+              noblot = fd.noblot or false, twin = fd.twin or false, back = false, down = false, art = false,
               phase2 = fd.phase2 or false, rage = fd.rage or 0, summoned = false }
   if k == 'unwriter' and ch(S, 'second_author') then f.phase2 = 'editor' end
+  if S.met then S.met[k] = true end                         -- for the Bestiary
   return f
+end
+
+-- a foe called into lane m by f: one named in it.foe, or one of the list it.kin
+local function call_foe(S, f, it, m)
+  local key, hp, lost = it.foe, it.hp, nil
+  if it.kin then key = it.kin[R.int(S.rng, 1, #it.kin)] end
+  if key == 'vol2' then key = D.VOL2_COMMONS[R.int(S.rng, 1, #D.VOL2_COMMONS)]; hp = D.FOES[key].hp * (it.pct or 67) // 100
+  elseif key == 'slain' then
+    local pool = S.index_pool
+    key = (#pool > 0) and pool[R.int(S.rng, 1, #pool)] or 'inkling'
+    hp = math.max(4, D.FOES[key].hp // 3)
+  elseif key == 'blank' then
+    -- an ally of yours that fell in this fight; a Small Drip once there is none left
+    if S.lost and #S.lost > 0 then lost = table.remove(S.lost, R.int(S.rng, 1, #S.lost)) else key = 'drip_small' end
+  end
+  local g = new_foe(S, key, hp)
+  if lost then
+    local fd = D.FOES.blank
+    g.name = 'Blank ' .. lost.name
+    g.art = 'blank_' .. lost.key
+    g.atk = math.max(fd.atk, math.min(fd.atk * 3, lost.atk))
+    g.hp = math.max(fd.hp, math.min(fd.hp * 3, lost.hp)); g.max = g.hp
+  end
+  g.summoned = true
+  S.foes[m] = g
+  roll_intent(S, g)
+  fx(S, { k = 'foe', l = m, summon = true })
+  log(S, f.name .. (lost and ' writes ' or ' calls ') .. g.name .. ' into the ' .. LANE[m] .. ' lane.')
+  return g
 end
 
 -- opts: deck (list of { key, up }), foes (3 keys or false), seed, hero ({ hp, max }), relics (set),
@@ -464,18 +555,21 @@ function C.new(opts)
                        ward = 0, ink = 0, inkmax = 5, power = false, faded = 0, blot = 0 },
               ch = opts.ch or nil, found_leaf = 0, spells_fight = 0, maxspells = 0,
               charmn = {}, burn = 0, spells_turn = 0, myturn = false, erased_n = 0, ink_next = 0, free_spell = false,
-              draw = {}, hand = {}, discard = {}, erased = {}, foes = { false, false, false }, allies = { false, false, false } }
+              draw = {}, hand = {}, discard = {}, erased = {}, met = {}, foes = { false, false, false, false, false }, allies = { false, false, false } }
   for _, c in ipairs(opts.deck) do
     local key, up = c, false
     if type(c) == 'table' then key, up = c.key, c.up end
     S.draw[#S.draw + 1] = newcard(S, key, up)
   end
   R.shuffle(S.rng, S.draw)
-  for l = 1, 3 do
+  for l = 1, ALL do
     local k = opts.foes[l]
-    if k then S.foes[l] = new_foe(S, k) end
+    if k then
+      S.foes[l] = new_foe(S, k)
+      if l > 3 then S.foes[l].back = l elseif opts.foes[4] then S.foes[l].summoned = true end
+    end
   end
-  for l = 1, 3 do if S.foes[l] then roll_intent(S, S.foes[l]) end end
+  for l = 1, ALL do if S.foes[l] then roll_intent(S, S.foes[l]) end end
   S.ink_bonus = 0
   for _, k in ipairs(D.INK_RELICS) do if has(S, k) then S.ink_bonus = S.ink_bonus + 1 end end
   -- Fierce Margins: each elite has one of three buffs
@@ -489,7 +583,7 @@ function C.new(opts)
       end
     end
   end
-  for l = 1, 3 do
+  for l = 1, ALL do
     local f = S.foes[l]
     if f then
       if has(S, 'oak_gall') and not f.noblot then f.blot = f.blot + 2 end
@@ -525,9 +619,9 @@ function C.start_turn(S)
   if (S.burn or 0) > 0 then
     local b = S.burn
     S.burn = C.charm(S, 'wildfire') > 0 and b // 2 or 0
-    for l = 1, 3 do
-      if S.foes[l] and not S.over then
-        local f = S.foes[l]
+    for l = 1, ALL do
+      local f = S.foes[l]
+      if f and not f.down and not S.over then
         local dealt = hit_foe(S, l, b)
         log(S, f.name .. ' burns for ' .. dealt .. '.')
       end
@@ -645,16 +739,12 @@ function C.playable(S, i)
     for l = 1, 3 do if S.allies[l] then any = true end end
     if not any then return false, 'Needs an ally on the board.' end
   end
-  if d.target == 'foe' then
-    local any = false
-    for l = 1, 3 do if S.foes[l] then any = true end end
-    if not any then return false, 'No foe to target.' end
-  end
+  if d.target == 'foe' and #reachable(S) == 0 then return false, 'No foe to target.' end
   if d.fx == 'redraft' and #S.discard == 0 then return false, 'Your discard is empty.' end
   if d.fx == 'ibid' and not S.last_play then return false, 'No spell to repeat this turn.' end
   if d.target == 'unwrite' then
     local any = false
-    for l = 1, 3 do local f = S.foes[l]; if f and (f.hp <= 15 or f.blot >= f.hp) then any = true end end
+    for _, l in ipairs(reachable(S)) do local f = S.foes[l]; if f.hp <= 15 or f.blot >= f.hp then any = true end end
     if not any then return false, 'No foe is weak enough.' end
   end
   if d.target == 'empty' then
@@ -665,19 +755,20 @@ function C.playable(S, i)
   return true
 end
 
--- lanes a card can be played on: kind is 'foe', 'ally' or 'lane'; nil for untargeted cards
+-- where a card can be played: kind is 'foe' (lanes 1 to 3, and 4 and 5 behind them), 'ally' or 'lane'; nil for untargeted cards
 function C.targets(S, i)
   local d = D.def(S.hand[i])
   return C.targets_for(S, d.target)
 end
 function C.targets_for(S, target)
   local out = {}
+  for _, l in ipairs((target == 'foe' or target == 'unwrite') and reachable(S) or {}) do
+    if target == 'foe' or S.foes[l].hp <= 15 or S.foes[l].blot >= S.foes[l].hp then out[l] = true end
+  end
   for l = 1, 3 do
-    if target == 'foe' and S.foes[l] then out[l] = true end
     if target == 'ally' and S.allies[l] then out[l] = true end
     if target == 'lane' then out[l] = true end
     if target == 'empty' and not S.allies[l] then out[l] = true end
-    if target == 'unwrite' and S.foes[l] and (S.foes[l].hp <= 15 or S.foes[l].blot >= S.foes[l].hp) then out[l] = true end
   end
   if target == 'none' or target == nil then return nil end
   return out, (target == 'empty' and 'lane') or (target == 'unwrite' and 'foe') or target
@@ -688,16 +779,19 @@ function ward_hero(S, n) ward(S, n) end
 function burn_add(S, n) if has(S, 'ember_jar') then n = n + 2 end S.burn = (S.burn or 0) + n; log(S, 'Burn ' .. S.burn .. ' waits for your next turn.') end
 function blot_foe(S, l, n)
   local f = S.foes[l]
-  if not f then return end
+  if not f or f.down then return end
   if f.noblot then log(S, f.name .. ' is all ink: Blot does not stick.') return end
   f.blot = f.blot + n + (has(S, 'black_feather') and 1 or 0)
 end
 function blot_all(S, n)
-  for l = 1, 3 do blot_foe(S, l, n) end
-  log(S, 'Every foe takes ' .. n .. ' Blot.')
+  for _, l in ipairs(reachable(S)) do blot_foe(S, l, n) end
+  log(S, (has_boss(S) and not C.behind_open(S) and 'Every foe in a lane takes ' or 'Every foe takes ') .. n .. ' Blot.')
 end
+-- is anything behind the lanes within reach
+function C.behind_open(S) return C.reach(S, 4) or C.reach(S, 5) end
+-- every foe in a lane, and the boss if a lane stood open when it began
 local function deal_all(S, n, what)
-  for l = 1, 3 do
+  for _, l in ipairs(reachable(S)) do
     local f = S.foes[l]
     if f and not S.over then
       local m = f.spellhalf and n // 2 or n
@@ -707,8 +801,7 @@ local function deal_all(S, n, what)
   end
 end
 function random_foe(S)
-  local ls = {}
-  for l = 1, 3 do if S.foes[l] then ls[#ls + 1] = l end end
+  local ls = reachable(S)
   return #ls > 0 and ls[R.int(S.rng, 1, #ls)] or nil
 end
 local function lose_hp(S, n, what)
@@ -975,7 +1068,7 @@ function FX.bleed(S, l, d)
   blot_foe(S, t, d.n)
   local f = S.foes[t]
   if f and f.blot > 0 then
-    for k = 1, 3 do if k ~= t and S.foes[k] then blot_foe(S, k, f.blot) end end
+    for _, k in ipairs(reachable(S)) do if k ~= t then blot_foe(S, k, f.blot) end end
     log(S, 'The Blot of ' .. f.name .. ' bleeds through: ' .. f.blot .. '.')
   end
 end
@@ -1011,7 +1104,8 @@ function FX.ibid(S, l, d)
   if lane then
     local side = (e.target == 'ally') and S.allies or S.foes
     if e.target == 'empty' then side = nil end
-    if side and not side[lane] then lane = nil for k = 1, 3 do if side[k] then lane = lane or k end end end
+    if side == S.foes then if not C.reach(S, lane) then lane = reachable(S)[1] end
+    elseif side and not side[lane] then lane = nil for k = 1, 3 do if side[k] then lane = lane or k end end end
     if e.target == 'empty' and S.allies[lane] then lane = nil for k = 1, 3 do if not S.allies[k] then lane = lane or k end end end
     if e.target == 'unwrite' and lane and not (C.targets_for(S, 'unwrite') or {})[lane] then lane = nil end
     if not lane then log(S, nm(d) .. ' finds nothing left to repeat on.') return end
@@ -1146,7 +1240,7 @@ function play_card(S, i, l)
   local lect = S.spells_turn == 1 and C.charm(S, 'lectern') > 0
   local bell = has(S, 'echo_bell') and not S.echo_used
   if d.type == 'spell' and (lect or bell) and not S.pending and not S.over then
-    if not (d.target == 'foe' and not S.foes[l]) and not (d.target == 'ally' and not S.allies[l]) and not (d.target == 'empty' and S.allies[l]) and d.target ~= 'unwrite' then
+    if not (d.target == 'foe' and not C.reach(S, l)) and not (d.target == 'ally' and not S.allies[l]) and not (d.target == 'empty' and S.allies[l]) and d.target ~= 'unwrite' then
       if not lect then S.echo_used = true end
       log(S, (lect and 'The Lectern' or 'The Echo Bell') .. ' repeats ' .. D.card_name(c) .. '.')
       FX[d.fx](S, l, d)
@@ -1180,9 +1274,7 @@ function C.power_ok(S)
   local p = hero(S).power
   if S.over or S.pending or S.hero.power or S.hero.ink < p.cost or has(S, 'silent_bell') then return false end
   if p.target == 'foe' then
-    local any = false
-    for l = 1, 3 do if S.foes[l] then any = true end end
-    if not any then return false end
+    if #reachable(S) == 0 then return false end
   elseif p.target == 'empty' then
     local any = false
     for l = 1, 3 do if not S.allies[l] then any = true end end
@@ -1199,7 +1291,7 @@ function C.power(S, l)
   S.hero.ink = S.hero.ink - p.cost
   S.hero.power = true
   local k = S.hero.key or 'escargot'
-  if k == 'escargot' then ward(S, 5); log(S, 'Shell Up: 5 Ward.')
+  if k == 'escargot' then ward(S, 7); log(S, 'Shell Up: 7 Ward.')
   elseif k == 'thistle' then place(S, l, 'kit', nil); log(S, 'Warren Call: a Kit runs into the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane.')
   elseif k == 'cinnabar' then attack_foe(S, l, 5, 'Red Letter', false); lose_hp(S, 1, 'Red Letter')
   elseif k == 'gloss' then ward(S, 4); log(S, 'Annotate: 4 Ward, Proofread 2, then draw 1.'); proofread(S, 2, 1)
@@ -1233,9 +1325,7 @@ function C.vial_ok(S, slot)
   if not v or S.over or S.pending then return false, '' end
   local vd = D.VIALS[v]
   if vd.target == 'foe' then
-    local any = false
-    for l = 1, 3 do if S.foes[l] then any = true end end
-    if not any then return false, 'No foe to target.' end
+    if #reachable(S) == 0 then return false, 'No foe to target.' end
   elseif vd.target == 'empty' then
     local any = false
     for l = 1, 3 do if not S.allies[l] then any = true end end
@@ -1327,8 +1417,6 @@ local function guard_target(S, l)
 end
 C.guard_target = guard_target
 
-local LANE = { 'left', 'middle', 'right' }
-
 -- one hit of n at lane l (nil = the hero only); returns nothing
 local function hit_lane(S, f, fl, n, t, it)
   if t then
@@ -1356,9 +1444,30 @@ end
 
 local attack_with
 
+-- a boss that fell with more of the story in it gets up again: this is its whole turn
+local function rise(S, l)
+  local old = S.foes[l]
+  local g = new_foe(S, old.phase2)
+  g.back = old.back
+  g.intent = { k = 'rise' }                                    -- its first move is picked when the phase ends
+  S.foes[l] = g
+  log(S, g.key == 'editor' and 'A red pen is uncapped. ' .. g.name .. ' has read enough.' or 'The ink gathers itself and stands up. ' .. g.name .. ' has come.')
+  fx(S, { k = 'foe', l = l, summon = true, rise = true })
+  if g.key == 'unwriter' then S.undone = S.turn end            -- from here on the page itself comes apart (ui.lua)
+  for _, e in ipairs(D.FOES[g.key].pattern) do
+    if e.k == 'summon' then
+      local fr = free_lanes(S)
+      R.shuffle(S.rng, fr)
+      for i = 1, math.min(D.RISE_CALLS, #fr) do call_foe(S, g, e, fr[i]) end
+      for i, q in ipairs(D.FOES[g.key].pattern) do if q.k == 'summon' then g.last = i end end
+    end
+  end
+end
+
 local function foe_act(S, l)
   local f = S.foes[l]
   local it = f.intent
+  if f.down then rise(S, l) return end
   -- the Sciapod hops to a random open lane (or stays) before it acts
   if f.hop then
     local fr = free_lanes(S)
@@ -1388,12 +1497,12 @@ local function foe_act(S, l)
     S.tax_next = (S.tax_next or 0) + it.n
     fx(S, { k = 'hero', note = 'Card cursed' })
     log(S, f.name .. ' curses your next hand: a card will cost 1 more.')
-    if it.dmg then attack_with(S, f, l, { k = 'attack', dmg = it.dmg }) end
+    if it.dmg then attack_with(S, f, l, { k = 'attack', dmg = it.dmg, lane = it.lane }) end
   elseif it.k == 'errata' then
     S.errata_next = (S.errata_next or 0) + it.n
     fx(S, { k = 'hero', note = 'Errata' })
     log(S, f.name .. ' marks an erratum: a card in your next hand becomes a Stain.')
-    if it.dmg then attack_with(S, f, l, { k = 'attack', dmg = it.dmg }) end
+    if it.dmg then attack_with(S, f, l, { k = 'attack', dmg = it.dmg, lane = it.lane }) end
   elseif it.k == 'erase' then
     local t = strongest(S)
     if t then
@@ -1435,21 +1544,13 @@ local function foe_act(S, l)
     log(S, f.name .. ' fades your hero.')
   elseif it.k == 'summon' then
     local fr = free_lanes(S)
-    if it.one and #fr > 1 then fr = { fr[R.int(S.rng, 1, #fr)] } end
-    for _, m in ipairs(fr) do
-      local key, hp = it.foe, it.hp
-      if key == 'vol2' then key = D.VOL2_COMMONS[R.int(S.rng, 1, #D.VOL2_COMMONS)]; hp = D.FOES[key].hp * 2 // 3
-      elseif key == 'slain' then
-        local pool = S.index_pool
-        key = (#pool > 0) and pool[R.int(S.rng, 1, #pool)] or 'inkling'
-        hp = math.max(4, D.FOES[key].hp // 3)
-      end
-      local g = new_foe(S, key, hp)
-      g.summoned = true
-      S.foes[m] = g
-      roll_intent(S, g)
-      fx(S, { k = 'foe', l = m, summon = true })
-      log(S, f.name .. ' calls ' .. g.name .. ' into the ' .. ({ 'left', 'middle', 'right' })[m] .. ' lane.')
+    local n = it.one and 1 or it.n or 3
+    if #fr > n then R.shuffle(S.rng, fr); while #fr > n do table.remove(fr) end; table.sort(fr) end
+    for _, m in ipairs(fr) do call_foe(S, f, it, m) end
+    if #fr == 0 then                                          -- no lane left to fill
+      f.block = f.block + (it.else_block or 8)
+      fx(S, { k = 'foe', l = l, block = it.else_block or 8 })
+      log(S, f.name .. ' finds every lane held and defends ' .. (it.else_block or 8) .. '.')
     end
   elseif it.k == 'steal' then
     S.stolen = S.stolen + it.n
@@ -1507,9 +1608,10 @@ function attack_with(S, f, l, it)
       hit_lane(S, f, l, dmg, S.allies[m] and m or nil, it)
     end
   else
+    local at = it.lane or (l <= 3 and l) or 2                -- a boss strikes at the lane it has picked
     for _ = 1, it.hits or 1 do
       if S.over or S.foes[l] ~= f then break end
-      hit_lane(S, f, l, dmg, (not pierce) and guard_target(S, l) or nil, it)
+      hit_lane(S, f, l, dmg, (not pierce) and guard_target(S, at) or nil, it)
     end
   end
 end
@@ -1528,8 +1630,10 @@ function C.begin(S, keep_i)
   for l = 1, 3 do
     local a = S.allies[l]
     if a then b.allies[#b.allies + 1] = { uid = a.uid, name = a.name, hp = a.hp } end
+  end
+  for l = 1, ALL do
     local f = S.foes[l]
-    if f then b.foes[#b.foes + 1] = { f = f, name = f.name, hp = f.hp } end
+    if f and not f.down then b.foes[#b.foes + 1] = { f = f, name = f.name, hp = f.hp } end
   end
   S.res.before = b
   return true
@@ -1550,13 +1654,14 @@ function C.summary(S)
   end
   for _, f0 in ipairs(r.before.foes) do
     local here = false
-    for l = 1, 3 do if S.foes[l] == f0.f then here = true end end
-    if not here then out[#out + 1] = { name = f0.name, from = f0.hp, gone = f0.f.hp <= 0 and 'blotted out' or 'gone' }
+    for l = 1, ALL do if S.foes[l] == f0.f then here = true end end
+    if f0.f.down then out[#out + 1] = { name = f0.name, from = f0.hp, gone = 'blotted out' }
+    elseif not here then out[#out + 1] = { name = f0.name, from = f0.hp, gone = f0.f.hp <= 0 and 'blotted out' or 'gone' }
     elseif f0.f.hp ~= f0.hp then out[#out + 1] = { name = f0.name, from = f0.hp, to = f0.f.hp } end
   end
-  for l = 1, 3 do
+  for l = 1, ALL do
     local f = S.foes[l]
-    if f then
+    if f and not f.down then
       local was = false
       for _, f0 in ipairs(r.before.foes) do if f0.f == f then was = true end end
       if not was then out[#out + 1] = { name = f.name, to = f.hp, new = true } end
@@ -1602,11 +1707,11 @@ function C.step(S)
     if has(S, 'cork_stopper') and S.hero.ink > 0 then S.ink_next = (S.ink_next or 0) + math.min(2, S.hero.ink) end
     if S.hero.faded > 0 then S.hero.faded = S.hero.faded - 1 end
     if S.over then r.stage = 9 return false end
-    for l = 1, 3 do local f = S.foes[l]; if f then f.block = 0 end end   -- block ends as their turn starts
+    for l = 1, ALL do local f = S.foes[l]; if f then f.block = 0 end end   -- block ends as their turn starts
     r.stage, r.l = 2, 0
   end
   if r.stage == 2 then                                   -- Blot on foes
-    for l = r.l + 1, 3 do
+    for l = r.l + 1, ALL do
       local f = S.foes[l]
       if f and f.blot > 0 then
         r.l = l
@@ -1622,7 +1727,7 @@ function C.step(S)
   end
   if r.stage == 3 then                                   -- Reynard runs at a quarter of his health
     r.stage = 4
-    for l = 1, 3 do
+    for l = 1, ALL do
       local f = S.foes[l]
       if f and f.escape and f.hp * 4 <= f.max then
         log(S, f.name .. ' escapes with ' .. S.stolen .. ' of your leaf.')
@@ -1634,7 +1739,7 @@ function C.step(S)
       end
     end
     r.order = {}
-    for l = 1, 3 do if S.foes[l] then r.order[#r.order + 1] = S.foes[l] end end
+    for l = 1, ALL do if S.foes[l] then r.order[#r.order + 1] = S.foes[l] end end      -- the lanes first, then the boss
     r.i = 0
   end
   if r.stage == 4 then                                   -- each foe acts, left to right
@@ -1642,18 +1747,18 @@ function C.step(S)
       local f = r.order[i]
       r.i = i
       if S.over then break end
-      for l = 1, 3 do
+      for l = 1, ALL do
         if S.foes[l] == f then
           foe_act(S, l)
           local at = l
-          for m = 1, 3 do if S.foes[m] == f then at = m end end   -- a Dash moves it
+          for m = 1, ALL do if S.foes[m] == f then at = m end end   -- a Dash moves it
           r.act = { 'foe', at, l }
           return true
         end
       end
     end
     if not S.over then
-      for l = 1, 3 do
+      for l = 1, ALL do
         local f = S.foes[l]
         if f then
           roll_intent(S, f)
@@ -1695,8 +1800,11 @@ end
 -- what the end of this turn would do, run on a copy: health the hero loses and which allies fall
 function C.preview(S, keep_i)
   if S.over or S.pending or S.res then return { loss = 0, falls = {}, arrows = {} } end
+  -- the last turn's story and what the preview never looks at are not copied
+  local kept = { S.lastturn, S.log, S.met, S.slain, S.index_pool, S.lost }
+  S.lastturn, S.log, S.met, S.slain, S.index_pool, S.lost = nil, {}, nil, {}, {}, nil
   local T = deepcopy(S)
-  T.log = {}
+  S.lastturn, S.log, S.met, S.slain, S.index_pool, S.lost = kept[1], kept[2], kept[3], kept[4], kept[5], kept[6]
   local uids = {}
   for l = 1, 3 do if T.allies[l] then uids[l] = T.allies[l].uid end end
   local hp, ward0 = T.hero.hp, T.hero.ward
@@ -1739,7 +1847,7 @@ function C.intent(f, S)
     local d = (it.vine and f.atk or it.dmg) + g
     local hits = it.hits or 1
     local t = hits > 1 and (num(d) .. '×' .. hits) or num(d)
-    local desc = 'Attack ' .. num(d) .. (hits > 1 and (' ' .. ({ 'once', 'twice', 'three times' })[hits]) or '')
+    local desc = 'Attack ' .. num(d) .. (hits > 1 and (' ' .. ({ 'once', 'twice', 'three times' })[hits]) or '') .. (it.lane and ' at the ' .. LANE[it.lane] .. ' lane' or '')
     if it.volley then return 'volley', t, (it.tidal and 'Tidal ' or '') .. 'Volley ' .. num(d) .. ': hits every lane' .. (it.blot and (' with Blot ' .. it.blot) or '') end
     if it.pierce then return 'pierce', t, (it.lance and 'Lance: ' or (it.dive and 'Dive: ' or '')) .. 'Pierce ' .. num(d) .. ': hits your hero past any ally' end
     if it.blot then desc = desc .. ' with Blot ' .. it.blot end
@@ -1753,24 +1861,67 @@ function C.intent(f, S)
     return 'hex', n > 1 and (n .. ' Stain') or 'Stain', 'Adds ' .. (n == 1 and 'a Stain' or (n .. ' Stains')) .. ' to your ' .. (it.into == 'draw' and 'draw pile' or 'discard')
   elseif it.k == 'fade' then return 'faded', num(it.n), 'Faded ' .. num(it.n) .. ' on your hero'
   elseif it.k == 'summon' then
-    if it.foe == 'vol2' then return 'summon', 'Page', 'Reads a page: a Volume II beast joins in an empty lane, at two thirds of its health' end
+    if it.foe == 'vol2' then return 'summon', 'Beasts', 'Reads a page: beasts of Volume II join in up to ' .. (it.n or 1) .. ' open lanes, at ' .. (it.pct or 67) .. ' percent of their health' end
     if it.foe == 'slain' then return 'summon', 'Copy', 'Calls a copy of a foe you have beaten, at a third of its health' end
-    local nm = D.FOES[it.foe].name
+    if it.foe == 'blank' then return 'summon', 'Blanks', 'Writes your fallen allies back, empty, into ' .. (it.n == 1 and 'an open lane' or 'up to ' .. (it.n or 3) .. ' open lanes') end
+    local nm = it.says or D.FOES[it.foe or it.kin[1]].name
+    if it.n then return 'summon', it.word or 'Kin', 'Calls ' .. nm .. ' into ' .. (it.n == 1 and 'an open lane' or 'up to ' .. it.n .. ' open lanes') end
     return 'summon', it.foe:find('drip') and 'Drips' or 'Vines', 'Summons a ' .. nm .. ' in each empty lane'
   elseif it.k == 'steal' then return 'steal', num(it.n), 'Steals ' .. num(it.n) .. ' leaf and shuffles your allies one lane right'
   elseif it.k == 'aim' then return 'aim', 'Aim', 'Picks a lane to charge next turn'
   elseif it.k == 'charge' then
     local l = it.lane or 2
-    return 'charge', num(it.dmg + g) .. ' ' .. ({ 'L', 'M', 'R' })[l], 'Charge ' .. num(it.dmg + g) .. ' at the ' .. LANE[l] .. ' lane: the ally there, or your hero'
+    return 'charge', num(it.dmg + g) .. ' ' .. ({ 'L', 'M', 'R' })[l], 'Charge ' .. num(it.dmg + g) .. (it.lane and ' at the ' .. LANE[l] .. ' lane: the ally there, or your hero' or ' at the lane it aimed at')
   elseif it.k == 'bays' then return 'hex', num(it.smudge), 'Bays: ' .. num(it.smudge) .. ' Smudges into your draw pile'
   elseif it.k == 'gaze' then return 'torn', num(it.n), 'Gaze: Torn ' .. num(it.n) .. ' on the ally across (it takes half again as much damage)'
   elseif it.k == 'tax' then
-    return 'hex', it.dmg and ('Cur ' .. num(it.dmg + g)) or 'Curse', 'Curses a card in your next hand (it costs 1 more this fight)' .. (it.dmg and (', then Attack ' .. num(it.dmg + g)) or '')
+    return 'hex', it.dmg and ('Cur ' .. num(it.dmg + g)) or 'Curse', 'Curses a card in your next hand (it costs 1 more this fight)' .. (it.dmg and (', then Attack ' .. num(it.dmg + g) .. (it.lane and ' at the ' .. LANE[it.lane] .. ' lane' or '')) or '')
   elseif it.k == 'errata' then
-    return 'hex', it.dmg and ('Err ' .. num(it.dmg + g)) or 'Err', 'Erratum: a card in your next hand becomes a Stain' .. (it.dmg and (', then Attack ' .. num(it.dmg + g)) or '')
+    return 'hex', it.dmg and ('Err ' .. num(it.dmg + g)) or 'Err', 'Erratum: a card in your next hand becomes a Stain' .. (it.dmg and (', then Attack ' .. num(it.dmg + g) .. (it.lane and ' at the ' .. LANE[it.lane] .. ' lane' or '')) or '')
   elseif it.k == 'erase' then return 'steal', 'Erase', 'Erases your strongest ally from the page'
+  elseif it.k == 'rise' then return 'drop', '', 'It looks up from the page'
+  elseif it.k == 'down' then return 'drop', '', 'Nothing. But the ink is not dry'
   elseif it.k == 'mimic' then return 'diamond', 'Mimic', 'Mimics the last spell you played, aimed back at you' end
   return 'diamond', '?', '?'
+end
+
+-- what stands on a boss's plate (0.13.0): icon, a number or a word, and a few words under it
+function C.plate(f, S)
+  local it = f.intent
+  local ic, t = C.intent(f, S)
+  local at = it.lane and ('at the ' .. LANE[it.lane] .. ' lane') or ''
+  if it.k == 'attack' then
+    if it.volley then return ic, t, 'at every lane' end
+    if it.pierce then return ic, t, 'past your allies' end
+    return ic, t, at .. (it.blot and ', with Blot' or '')
+  elseif it.k == 'charge' then return 'charge', (t:gsub(' %a$', '')), 'at the ' .. LANE[it.lane or 2] .. ' lane'
+  elseif it.k == 'defend' then return ic, t, 'guards itself'
+  elseif it.k == 'summon' then return ic, t, it.foe == 'blank' and 'your fallen, written back' or 'into open lanes'
+  elseif it.k == 'steal' then return ic, t, 'leaf, and moves your allies'
+  elseif it.k == 'aim' then return ic, t, 'picks a lane to charge'
+  elseif it.k == 'erase' then return ic, t, 'your strongest ally'
+  elseif it.k == 'errata' and it.dmg then return 'sword', (t:gsub('^Err ', '')), at .. ', and a Stain'
+  elseif it.k == 'rise' then return nil, '', 'It looks up from the page.'
+  elseif it.k == 'down' then return nil, '', 'The ink lies still. It is not dry.' end
+  return ic, t, ''
+end
+
+-- a fight saved before 0.13.0 has its boss in a lane: it steps back behind them
+function C.migrate(S)
+  for l = 4, ALL do if S.foes[l] == nil then S.foes[l] = false end end
+  for l = 1, 3 do
+    local f = S.foes[l]
+    if f then
+      f.back = false
+      if f.boss then
+        local t = f.key == 'wyvern_right' and 5 or 4
+        S.foes[t], S.foes[l] = f, false
+        f.back = t
+        if f.intent and f.intent.k == 'attack' and not f.intent.volley and not f.intent.pierce then f.intent.lane = l end
+      end
+    end
+  end
+  return S
 end
 
 function C.lane_name(l) return ({ 'Left', 'Middle', 'Right' })[l] end

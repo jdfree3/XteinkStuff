@@ -54,9 +54,9 @@ local function foe_list()
   if FOES then return FOES end
   FOES = { 'margin_snail', 'pipe_monkey', 'hooded_hare', 'creeping_vine', 'paper_wasp', 'inkling',
     'mitred_fox', 'faithful_goose', 'toll_troll', 'clerk_troll', 'snail_squire', 'hedge_knight', 'green_man',
-    'gryphon', 'reynard', 'questing_beast', 'blemmye', 'sciapod', 'manticore_cub', 'basilisk_chick', 'bonnacon', 'cloister_shade',
-    'mad_abbot', 'leucrota', 'bestiarist', 'leviathan', 'wyvern_left', 'wyvern_right', 'drip', 'drip_small', 'ink_hound', 'strikethrough',
-    'erratum', 'the_unwritten', 'the_smear', 'corrector', 'index', 'blot', 'unwriter', 'editor' }
+    'gryphon', 'gryphlet', 'reynard', 'grimbert', 'cutpurse', 'questing_beast', 'belly_hound', 'blemmye', 'sciapod', 'manticore_cub', 'basilisk_chick', 'bonnacon', 'cloister_shade',
+    'mad_abbot', 'leucrota', 'bestiarist', 'leviathan', 'coil', 'wyvern_left', 'wyvern_right', 'hatchling', 'drip', 'drip_small', 'ink_hound', 'strikethrough',
+    'erratum', 'the_unwritten', 'the_smear', 'corrector', 'index', 'blot', 'unwriter', 'blank', 'editor' }
   return FOES
 end
 LB.foe_list = foe_list

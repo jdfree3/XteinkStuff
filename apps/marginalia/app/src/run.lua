@@ -240,10 +240,11 @@ function Run.choose_ink(X, ink)
   return true
 end
 
+Run.TURN_HEAL = 75
 -- the next Volume: a new map and boss; the hero heals 75 percent of the health they are missing
 function Run.next_volume(X)
   X.volume = X.volume + 1
-  local h = Run.heal(X, (X.max - X.hp) * 3 // 4)
+  local h = Run.heal(X, (X.max - X.hp) * Run.TURN_HEAL // 100)
   X.map = Run.gen_map(X)
   X.boss = pick(X, D.BOSSES[X.volume])
   X.at, X.floor, X.path, X.phase = nil, 0, {}, 'map'
@@ -257,7 +258,7 @@ local function fight(X, foes, kind, name, deck)
   X.stats.fights = X.stats.fights + 1
   X.fight = C.new({ deck = deck or X.deck, foes = foes, seed = R.next(X.rng), hero = { hp = X.hp, max = X.max }, hero_key = X.hero,
                     relics = relic_set(X), vials = X.vials, kind = kind, name = name, slain = X.slain, ch = X.ch })
-  for l = 1, 3 do if X.fight.foes[l] then see('foe', X.fight.foes[l].key) end end
+  for l = 1, 5 do if X.fight.foes[l] then see('foe', X.fight.foes[l].key) end end
   X.phase = 'combat'
 end
 
@@ -385,7 +386,7 @@ function Run.after_fight(X)
   X.vials = F.vials
   X.stats.turns = X.stats.turns + F.turn
   X.stats.top_spells = math.max(X.stats.top_spells or 0, F.maxspells or 0)
-  for l = 1, 3 do if F.foes[l] then see('foe', F.foes[l].key) end end
+  for k in pairs(F.met or {}) do see('foe', k) end
   for _, k in ipairs(F.slain or {}) do see('foe', k) end
   -- foes beaten this run, for the Index (each kind once)
   X.slain = X.slain or {}
