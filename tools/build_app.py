@@ -39,9 +39,25 @@ def minify(path):
     return len(t)
 
 
+def int32_check(path):
+    """The device's Lua has 32 bit integers (seen Dec 31 2026). Names code that needs more: string.pack sizes over 4
+    bytes, shifts of 32 or more and whole numbers over 2147483647 that are not written in hexadecimal."""
+    bad = []
+    for n, l in enumerate(open(path, encoding='latin-1').read().split('\n'), 1):
+        code = re.sub(r'--.*', '', l)
+        if len(code) > 4000: continue                                   # generated data, not code
+        if re.search(r"""['"][<>=!]?[^'"]*[iI]([5-9]|1[0-6])\b[^'"]*['"]""", code) and re.search('pack|rep', code): bad.append((n, 'pack size over 4 bytes', l))
+        if re.search(r'(<<|>>)\s*(3[2-9]|[4-6][0-9])\b', code): bad.append((n, 'shift of 32 or more', l))
+        for d in re.findall(r'(?<![\w.])\d{10,}(?![\w.])', re.sub(r"""'[^']*'|"[^"]*\"""", '', code)):
+            if int(d) > 2147483647: bad.append((n, 'number over 2^31', l))
+    for n, why, l in bad: print('32 BIT: index.lua:%d %s: %s' % (n, why, l.strip()[:110]))
+    if bad: raise SystemExit('code that needs 64 bit integers does not run on the device')
+    print('32 bit integers: ok')
+
+
 def lua55_check(path):
     try:
-        from lupa import lua55
+        from lua32 import lua55          # the device's integer size
     except ImportError:
         print('WARNING: lupa.lua55 not installed, Lua 5.5 compile check skipped (pip install lupa)')
         return False
@@ -51,6 +67,7 @@ def lua55_check(path):
     if err:
         raise SystemExit('Lua 5.5 compile failed: ' + str(err))
     print('Lua 5.5 compile %s: ok' % name)
+    int32_check(path)
     return True
 
 

@@ -2,7 +2,8 @@
 plays it on each target, resolves any choice and ends a few turns. Reports engine errors.
 python3 tests/cards.py"""
 import os
-from lupa import lua55
+import sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools'))
+from lua32 import lua55
 HERE = os.path.dirname(os.path.abspath(__file__))
 L = lua55.LuaRuntime(unpack_returned_tuples=True)
 L.execute("package.path='%s/../app/src/?.lua;'..package.path" % HERE)

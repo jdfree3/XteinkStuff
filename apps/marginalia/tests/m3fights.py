@@ -2,7 +2,8 @@
 in the engine for many seeds, then each one drawn turn by turn in the harness with the stepped end
 of turn. python3 apps/marginalia/tests/m3fights.py OUTDIR"""
 import sys, os
-from lupa import lua55
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools'))
+from lua32 import lua55
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'tools'))
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/m3fights'

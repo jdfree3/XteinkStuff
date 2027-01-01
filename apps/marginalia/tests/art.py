@@ -2,7 +2,8 @@
 asset list exists at its size. python3 apps/marginalia/tests/art.py"""
 import csv, os, sys
 import cv2
-from lupa import lua55
+import sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools'))
+from lua32 import lua55
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); bad = []
 L = lua55.LuaRuntime(); L.execute("package.path='%s/app/src/?.lua;'..package.path; D=require('data'); I=require('spriteindex')" % R)
 have = lambda n: L.eval("I['%s'] ~= nil" % n)

@@ -1,7 +1,7 @@
 # Testing on the PC
 
 Every build goes through the PC harness before it goes to the reader. The harness runs the real
-`build/index.lua` under **Lua 5.5** (lupa) with a fake host, so logic, crashes, layouts and draw
+`build/index.lua` under **Lua 5.5 with 32 bit integers**, as on the device (`tools/lua32.py`), with a fake host, so logic, crashes, layouts and draw
 counts are checked in seconds. What it cannot prove (an image format, a host call, speed) still
 needs the device.
 

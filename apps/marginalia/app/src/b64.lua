@@ -53,9 +53,10 @@ end
 
 -- rows stored as the change from the row above (kind 1 in the sprite index) -> plain rows
 function M.unrow(s, bw, h)
-  local words, rest = bw // 8, bw % 8
-  local fmt = '>' .. string.rep('i8', words) .. string.rep('B', rest)
-  local nv = words + rest
+  -- four bytes at a time: the device's integers have 32 bits
+  local words, rest = bw // 4, bw % 4
+  local fmt = '>' .. string.rep('I4', words) .. (rest > 0 and 'I' .. rest or '')
+  local nv = words + (rest > 0 and 1 or 0)
   local prev = { unpack(fmt, s, 1) }
   local out = { s:sub(1, bw) }
   for y = 1, h - 1 do

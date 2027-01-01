@@ -11,6 +11,7 @@ local LB = require('library')
 
 local U = {}
 local VERSION = (function() local ok, v = pcall(require, 'version'); return ok and v or '?' end)()
+U.VERSION = VERSION
 local W, H = 480, 800
 
 -- app state
@@ -341,7 +342,7 @@ end
 
 -- everything but the frames around it is the same wherever the card lies, so it is painted once and kept
 local function card_face(d, card, v)
-  local x, y = 6, 6
+  local x, y = 4, 6            -- the kept picture starts at the frame: in the hand at 0, 120, 240 and 360, whole bytes (0.9.1)
   local frame = 'hand_' .. d.ink .. '_' .. v
   L.sprite(frame, x - 4, y - 4)
   ink_mark(d.ink, x + 50, y - 2, 18)
@@ -373,7 +374,7 @@ end
 local function hand_card(x, y, card, opts)
   local d = D.def(card)
   local v = (card.id or 1) % 2 + 1
-  L.stamp('card ' .. card.key .. (card.up and '+' or '') .. v, x - 6, y - 6, 128, 152, function()
+  L.stamp('card ' .. card.key .. (card.up and '+' or '') .. v, x - 4, y - 6, 128, 152, function()
     card_face(d, card, v)
     L.forget_sprite('handpic_' .. (d.ckey or d.pic))       -- it is in the finished card now: room for more cards
   end)

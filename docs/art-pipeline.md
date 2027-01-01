@@ -84,7 +84,7 @@ The firmware draws text only in its own font, and allows about 1000 draw command
 images. Marginalia sets its own font (IM Fell English SC) another way: `tools/make_font.py`
 renders each glyph to 1 bit rows, `tools/make_sprites.py` renders SVG art to 1 bit sprites (in `art/gen/`, packed into the data section by `tools/pack_sprites.py` since Marginalia 0.3.4)
 (zero runs packed), and `src/layer.lua` ORs glyphs and sprites into one 480 x 800 1 bit BMP in
-Lua, 32 rows at a time with 24 bit words (safe with 32 bit integers). The screen draws that image
+Lua, 32 rows at a time with 32 bit words (the device's integers are 32 bit; never 64 bit words). The screen draws that image
 first, then pictures and vector frames on top. A full combat screen is about 30 draw commands.
 The image is rebuilt only when its contents change. On the device (0.1.0, Dec 2026) the full
 screen 1 bit BMP decodes and draws fine, and a text heavy screen takes about 600 ms to build in Lua

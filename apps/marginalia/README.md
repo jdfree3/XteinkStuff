@@ -10,6 +10,20 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.9.1 (0.9.0 showed a blank page on the device)
+
+* **Cause:** the reader's Lua has 32 bit integers and the painter of 0.5.0 and 0.9.0 read 8 bytes at a time
+  (`string.unpack('i8')`), so neither version could draw a page. The PC tests ran on a 64 bit Lua and passed.
+* **Fix:** `src/layer.lua` and `src/b64.lua` work in 32 bit words. Every staged screen is pixel for pixel the same as
+  0.9.0 (272 compared; only the version number differs).
+* **Tests** now run on a 32 bit Lua 5.5 (`tools/lua32.py`), where 0.9.0 fails with the message in Josh's photo; the
+  build refuses 8 byte packing and wide shifts.
+* **Faults show more:** if the painter fails, the page comes up as plain text in the reader's own font and not blank.
+  The error box shows the version and the whole message; a tap on it puts it away (`tests/int32.py`).
+* **Speed** (Lua steps, `tests/cost.py`; 0.9.0 on the 64 bit Lua in brackets): select a card 40,600, Strike a foe
+  130,200 (116,500), place an ally 145,000 (138,500), End Turn 99,100 (104,900), next step 147,600 (149,400), open a
+  fight 516,300 (528,900). Changing a Library card page takes 165,500, a whole new page of nine pictures.
+
 ## 0.9.0 (milestones 4, 5 and 6 in one: Pages and the Library, the full set, endings)
 
 * **Cards: 180** (32 for each ink, 20 neutral), 78 of them new, in `app/src/cards4.lua`. 4 new cards of each ink and
@@ -50,7 +64,7 @@ device test page (grey ramps, font sizes, layer build time).
 * Tests: `tests/rules.py` checks 150 card, relic and challenge rules against their text and takes every choice of every
   Note; `tests/meta.py` stages 202 pages; `tests/balance.py` as above.
 
-## 0.5.0 (every picture redrawn in wet ink)
+## 0.5.0 (every picture redrawn in wet ink; could not draw on the device, see 0.9.1)
 
 * **Art:** all 320 rows of the asset list are drawn again as marks written with a broad nib in wet ink, pure black
   and white: 107 cards (hand and card view), 36 allies, every foe and boss (lane and large), the five heroes, inks,
@@ -406,7 +420,7 @@ fills (320 px wide); fallback is the square portrait across both lanes with plai
 
 ## Open points
 
-* 0.9.0 is tested on the PC only. To check on the device: the Library pages and how fast card pages turn, the records
-  (`meta`) after leaving and coming back, a run saved by 0.5.0, long pages of text, solid seals and ghosting.
+* 0.9.1 is tested on the PC only. To check on the device: the Library pages and how fast card pages turn, the records
+  (`meta`) after leaving and coming back, a run saved by 0.4.3 (the last version that could run), long pages of text, solid seals and ghosting.
 * 1.0 waits for a device play test, and for Josh's word on how hard Volumes II and III feel.
 * `Marginalia art asset list` files list the pictures of 0.5.0; the 345 of 0.9.0 are not in them yet.

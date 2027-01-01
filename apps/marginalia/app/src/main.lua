@@ -4,6 +4,7 @@
 local U = require('ui')
 
 local ERR = nil
+local err_y = 760       -- top of the error box while there is one
 local down_at = nil     -- time and place of the last pointer down, to tell a hold from a tap
 local held = false
 
@@ -20,11 +21,19 @@ function on_draw(c, gg)
   end)
   if not ok then ERR = tostring(e) end
   if U.err then ERR = U.err; U.err = nil end
+  local L = require('layer')
+  if L.err then ERR = L.err; L.err = nil end
   if ERR then
+    -- the whole message in short lines, so a photo shows all of it; a tap on the box puts it away
     pcall(function()
-      gg:rect(0, 760, 480, 40, { fill = true, color = 0 })
-      gg:rect(0, 760, 480, 40, { line_width = 1 })
-      gg:text(6, 768, 'ERR ' .. ERR:sub(1, 200), { font = ctx.fonts.small })
+      local s = (U.VERSION and ('v' .. U.VERSION .. ' ') or '') .. ERR:gsub('%[string "index%.lua"%]', 'index.lua')
+      local lines = {}
+      for i = 1, math.min(#s, 176), 44 do lines[#lines + 1] = s:sub(i, i + 43) end
+      local h = #lines * 24 + 12
+      err_y = 800 - h
+      gg:rect(0, err_y, 480, h, { fill = true, color = 0 })
+      gg:rect(0, err_y, 480, h, { line_width = 1 })
+      for i, l in ipairs(lines) do gg:text(6, err_y + 6 + (i - 1) * 24, l, { font = ctx.fonts.small }) end
     end)
   end
 end
@@ -56,6 +65,8 @@ function on_input(c, ev)
         down_at = { x = x, y = y, t = now() }; held = false
       elseif ph == 'hold' then
         if not held then held = true; handled = U.long(x, y) end
+      elseif ERR and y >= err_y and (ph == 'up' or ev.gesture) then
+        ERR = nil; down_at = nil; held = false; U.light = true; handled = true
       elseif ph == 'up' or ev.gesture then
         local g = ev.gesture
         if held then held = false

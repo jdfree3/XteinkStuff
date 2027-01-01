@@ -19,14 +19,18 @@ local SD = require('spriteindex')
 
 local L = {}
 local SW, SH = 480, 800
-local NW <const> = 10                    -- words of 48 bits per row (0.5.0: were 20 of 24)
-local WM <const> = (1 << 48) - 1
+-- 15 words of 32 bits per row. The device's Lua has 32 bit integers (0.5.0 and 0.9.0 used 48 bit words
+-- and could not draw a page on it); shifts work on the bits whatever the sign. On a 64 bit Lua the
+-- words are cut to 32 bits before they are packed (trim).
+local NW <const> = 15
+local WIDE = string.packsize('j') > 4
 local BAND = 32
 local NB = SH // BAND                    -- 25 bands of 32 rows
 local BLANK = string.rep('\0', SW // 8 * BAND)
-local PACK_BAND = '>' .. string.rep('I6', NW * BAND)
+local PACK_BAND = '>' .. string.rep('I4', NW * BAND)
 local ZERO = {}
 for i = 1, BAND * NW do ZERO[i] = 0 end
+local function trim(W) for i = 1, BAND * NW do W[i] = W[i] & 0xFFFFFFFF end end
 
 ------------------------------------------------------------------ fonts
 local fonts = {}
@@ -264,31 +268,31 @@ local function clear_row(W, base, x0, x1)
   if x0 < 0 then x0 = 0 end
   if x1 > SW - 1 then x1 = SW - 1 end
   if x1 < x0 then return end
-  for wi = x0 // 48, x1 // 48 do
-    local a = wi * 48
+  for wi = x0 // 32, x1 // 32 do
+    local a = wi * 32
     local lo = x0 > a and x0 - a or 0
-    local hi = x1 < a + 47 and x1 - a or 47
+    local hi = x1 < a + 31 and x1 - a or 31
     local idx = base + wi + 1
-    W[idx] = W[idx] & ~(((1 << (hi - lo + 1)) - 1) << (47 - hi))
+    W[idx] = W[idx] & ~(((1 << (hi - lo + 1)) - 1) << (31 - hi))
   end
 end
 
--- the 45 degree hatching of a row as one word: dots where (x + phase) divides by the step; steps divide 48
+-- the 45 degree hatching of a row as one word: dots where (x + phase) divides by the step
 local HP = {}
 local function hatch_word(st, phase)
   local k = st * 64 + phase
   local w = HP[k]
   if not w then
     w = 0
-    for i = 0, 47 do if (i + phase) % st == 0 then w = w | 1 << (47 - i) end end
+    for i = 0, 31 do if (i + phase) % st == 0 then w = w | 1 << (31 - i) end end
     HP[k] = w
   end
   return w
 end
 
--- string.unpack formats: a column of 1 to 6 bytes from one row, or from four rows of bw bytes at once
+-- string.unpack formats: a column of 1 to 4 bytes from one row, or from four rows of bw bytes at once
 local PART, FOUR = {}, {}
-for n = 1, 6 do PART[n] = '>I' .. n end
+for n = 1, 4 do PART[n] = '>I' .. n end
 local function four(n, bw)
   local k = bw * 8 + n
   local f = FOUR[k]
@@ -296,6 +300,14 @@ local function four(n, bw)
     f = '>I' .. n .. (string.rep('x', bw - n) .. 'I' .. n):rep(3)
     FOUR[k] = f
   end
+  return f
+end
+
+-- a column of n bytes from eight rows of bw bytes at once, for pictures wider than one word (0.9.1)
+local EIGHT = {}
+local function eight(n, bw)
+  local f = '>I' .. n .. (string.rep('x', bw - n) .. 'I' .. n):rep(7)
+  EIGHT[bw * 8 + n] = f
   return f
 end
 
@@ -307,7 +319,7 @@ local function paint(bits, first, x, iy, bw, h, W, y0)
   if iy + h - 1 < yb then yb = iy + h - 1 end
   if yb < ya then return end
   local top = (y0 + BAND - 1 - ya) * NW          -- the word before the first painted row
-  -- six bytes at a time, column by column (the word and the shift are the same for every row), four rows
+  -- four bytes at a time, column by column (the word and the shift are the same for every row), four rows
   -- with one string.unpack (0.5.0)
   local unpack = string.unpack
   local rows = yb - ya + 1
@@ -315,19 +327,46 @@ local function paint(bits, first, x, iy, bw, h, W, y0)
   local n1 = rows - n4 * 4
   local o = first + (ya - iy) * bw
   local bw4 = bw * 4
-  for g = 0, bw - 1, 6 do
+  for g = 0, bw - 1, 4 do
     local p = x + g * 8
     if p >= SW then break end
-    if p > -48 then
+    if p > -32 then
       local nb = bw - g
-      if nb > 6 then nb = 6 end
+      if nb > 4 then nb = 4 end
       local f1, f4 = PART[nb], FOUR[bw * 8 + nb] or four(nb, bw)
-      local wi = p // 48
-      local s = 48 - nb * 8 - p + wi * 48        -- shift left into the word (negative: right)
+      local wi = p // 32
+      local s = 32 - nb * 8 - p + wi * 32        -- shift left into the word (negative: right)
       local q, idx = o + g, top + wi + 1
-      if p < 0 or p - wi * 48 + nb * 8 > 48 then
+      local n4 = n4
+      if bw > 4 and n4 > 1 and p >= 0 and (s >= 0 or wi < NW - 1) then
+        -- a wide picture: eight rows with one string.unpack, and nothing to do where all eight are white
+        local f8 = EIGHT[bw * 8 + nb] or eight(nb, bw)
+        local bw8 = bw * 8
+        local lo = s + 32
+        for _ = 1, n4 // 2 do
+          local a, b, c, d, e, f, u, v = unpack(f8, bits, q)
+          if a | b | c | d | e | f | u | v ~= 0 then
+            local i2, i3, i4, i5, i6, i7, i8 = idx - NW, idx - 2 * NW, idx - 3 * NW, idx - 4 * NW, idx - 5 * NW, idx - 6 * NW, idx - 7 * NW
+            W[idx] = W[idx] | a << s; W[i2] = W[i2] | b << s
+            W[i3] = W[i3] | c << s; W[i4] = W[i4] | d << s
+            W[i5] = W[i5] | e << s; W[i6] = W[i6] | f << s
+            W[i7] = W[i7] | u << s; W[i8] = W[i8] | v << s
+            if s < 0 then
+              idx, i2, i3, i4, i5, i6, i7, i8 = idx + 1, i2 + 1, i3 + 1, i4 + 1, i5 + 1, i6 + 1, i7 + 1, i8 + 1
+              W[idx] = W[idx] | a << lo; W[i2] = W[i2] | b << lo
+              W[i3] = W[i3] | c << lo; W[i4] = W[i4] | d << lo
+              W[i5] = W[i5] | e << lo; W[i6] = W[i6] | f << lo
+              W[i7] = W[i7] | u << lo; W[i8] = W[i8] | v << lo
+              idx = idx - 1
+            end
+          end
+          q = q + bw8; idx = idx - 8 * NW
+        end
+        n4 = n4 % 2
+      end
+      if p < 0 or s < 0 then
         -- over two words, or cut at an edge of the screen
-        local lo = s + 48
+        local lo = s + 32
         local left, right = wi >= 0, wi < NW - 1
         for _ = 1, n4 do
           local a, b, c, d = unpack(f4, bits, q)
@@ -337,15 +376,15 @@ local function paint(bits, first, x, iy, bw, h, W, y0)
             W[i3] = W[i3] | c << s; W[i4] = W[i4] | d << s
           end
           if right then
-            W[idx + 1] = W[idx + 1] | a << lo & WM; W[i2 + 1] = W[i2 + 1] | b << lo & WM
-            W[i3 + 1] = W[i3 + 1] | c << lo & WM; W[i4 + 1] = W[i4 + 1] | d << lo & WM
+            W[idx + 1] = W[idx + 1] | a << lo; W[i2 + 1] = W[i2 + 1] | b << lo
+            W[i3 + 1] = W[i3 + 1] | c << lo; W[i4 + 1] = W[i4 + 1] | d << lo
           end
           q = q + bw4; idx = i4 - NW
         end
         for _ = 1, n1 do
           local a = unpack(f1, bits, q)
           if left then W[idx] = W[idx] | a << s end
-          if right then W[idx + 1] = W[idx + 1] | a << lo & WM end
+          if right then W[idx + 1] = W[idx + 1] | a << lo end
           q = q + bw; idx = idx - NW
         end
       else
@@ -365,10 +404,43 @@ local function paint(bits, first, x, iy, bw, h, W, y0)
   end
 end
 
+-- a line of text that is painted again in a later frame is made into one small picture first (0.9.1): four
+-- bytes at a time instead of letter by letter. Most taps repaint lines that did not change.
+L.builds = 0                -- pages built so far
+local T = {}
+local function bake(r)
+  local x0, x1 = 0, 0
+  for i = 1, #r, 2 do
+    local a = r[i]
+    local b = a + r[i + 1].w
+    if a < x0 then x0 = a end
+    if b > x1 then x1 = b end
+  end
+  if r.h > BAND or x1 - x0 > SW then r.seen = -1 return end      -- too large: stays letters
+  local nw = (x1 - x0 + 31) // 32
+  table.move(ZERO, 1, BAND * NW, 1, T)
+  for i = 1, #r, 2 do
+    local g = r[i + 1]
+    paint(g.bits, 6, r[i] - x0, g.y - r.y, g.bw, g.h, T, 0)
+  end
+  if WIDE then trim(T) end
+  local fmt, rows, pack, unpack = '>' .. string.rep('I4', nw), {}, string.pack, table.unpack
+  for y = 0, r.h - 1 do
+    local a = (BAND - 1 - y) * NW
+    rows[y + 1] = pack(fmt, unpack(T, a + 1, a + nw))
+  end
+  r.bits, r.bw, r.x0 = table.concat(rows), nw * 4, x0
+  for i = #r, 1, -1 do r[i] = nil end
+end
+
 -- paints one item into W, a band of BAND rows starting at y0 with its LAST row first, as the BMP wants it
 local function apply(it, W, y0)
   local r = it.run
   if r then
+    if not r.bits and r.seen ~= L.builds then
+      if r.seen and r.seen >= 0 then bake(r) else r.seen = r.seen or L.builds end
+    end
+    if r.bits then return paint(r.bits, 1, it.x + r.x0, it.y, r.bw, r.h, W, y0) end
     local x, y = it.x, it.top
     for i = 1, #r, 2 do
       local g = r[i + 1]
@@ -389,14 +461,14 @@ local function apply(it, W, y0)
   if it.kind == 'hatch' then
     local st, x0, x1 = it.step, math.max(it.x, 0), math.min(it.x + it.w - 1, SW - 1)
     if x1 < x0 then return end
-    for wi = x0 // 48, x1 // 48 do
-      local a = wi * 48
+    for wi = x0 // 32, x1 // 32 do
+      local a = wi * 32
       local lo = x0 > a and x0 - a or 0
-      local hi = x1 < a + 47 and x1 - a or 47
-      local mask = ((1 << (hi - lo + 1)) - 1) << (47 - hi)
+      local hi = x1 < a + 31 and x1 - a or 31
+      local mask = ((1 << (hi - lo + 1)) - 1) << (31 - hi)
       for ry = ya, yb do
         local idx = top - (ry - ya) * NW + wi + 1
-        W[idx] = W[idx] | hatch_word(st, ry % st) & mask
+        W[idx] = W[idx] | hatch_word(st, (ry + a) % st) & mask
       end
     end
   end
@@ -414,11 +486,12 @@ function L.stamp(name, x, y, w, h, fn)
     local items = Q
     Q, K, kn = q0, k0, kn0
     local bw, W, rows = w // 8, {}, {}
-    local nw = (bw + 5) // 6
-    local fmt = '>' .. string.rep('I6', nw)
+    local nw = (bw + 3) // 4
+    local fmt = '>' .. string.rep('I4', nw)
     for y0 = 0, h - 1, BAND do
       table.move(ZERO, 1, BAND * NW, 1, W)
       for i = 1, #items do apply(items[i], W, y0) end
+      if WIDE then trim(W) end
       for r = 0, math.min(BAND, h - y0) - 1 do
         local a = (BAND - 1 - r) * NW
         rows[#rows + 1] = string.pack(fmt, table.unpack(W, a + 1, a + nw)):sub(1, bw)
@@ -485,6 +558,7 @@ function L.compose()
       else
         table.move(ZERO, 1, BAND * NW, 1, W)
         for k = 1, #list do apply(list[k], W, b * BAND) end
+        if WIDE then trim(W) end
         c = { key = bk, rows = string.pack(PACK_BAND, table.unpack(W, 1, BAND * NW)) }
         slot[2] = slot[1]; slot[1] = c                         -- keep this and the one before
       end
@@ -497,7 +571,6 @@ end
 ------------------------------------------------------------------ drawing
 L.mode = 'image'            -- 'image', or 'native' when the device refused the image
 L.last_ms = 0               -- time the last build took (shown on the device test screen)
-L.builds = 0
 local img, img_key, old = nil, nil, {}
 
 local function now() local ok, t = pcall(function() return ctx.clock:millis() end); return ok and tonumber(t) or 0 end
@@ -512,8 +585,12 @@ function L.flush(gg)
     if img then pcall(function() img:release() end); img = nil end
     pcall(function() ctx.budget:extend() end)
     local t0 = now()
-    local bytes = L.compose()
-    local ok, im = pcall(function() return ctx.image:decode(bytes) end)
+    -- a fault in the painting must not leave a blank page: the firmware font takes over and the text of
+    -- the fault is kept (main.lua writes it on the page)
+    local made, bytes = pcall(L.compose)
+    if not made then L.err = tostring(bytes); cache = {} end
+    local ok, im = false, nil
+    if made then ok, im = pcall(function() return ctx.image:decode(bytes) end) end
     bytes = nil
     L.built = true                           -- U.draw frees memory once at the end of the frame
     L.last_ms = now() - t0

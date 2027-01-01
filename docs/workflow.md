@@ -10,6 +10,11 @@ pip install lupa cryptography pillow numpy      # add --break-system-packages on
 `lupa` must provide `lupa.lua55`: the device runs **Lua 5.5**, and testing under 5.4 misses errors
 that crash the app at launch (see device-notes.md, "Lua 5.5").
 
+The device's integers are **32 bit** and pip's lupa is 64 bit, so tests run on `tools/lua32.py`: the same lupa built
+with 32 bit numbers. The first use builds it into `~/.cache/xteink-lua32` (about a minute, needs a C compiler). In a
+test script write `from lua32 import lua55`, never `from lupa import lua55`. `XT_LUA=64` runs on the normal lupa, to
+compare only, never as the last test before handing over.
+
 ## 2. Plan the app
 
 * Read `docs/device-notes.md` first. The screen is 480x800, the drawing primitives are black and

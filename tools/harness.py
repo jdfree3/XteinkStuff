@@ -15,7 +15,7 @@ check those on the device.
 """
 import os, sys
 from io import BytesIO
-from lupa import lua55
+from lua32 import lua55              # 32 bit integers, as on the device
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = next((p for p in ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',

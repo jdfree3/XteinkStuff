@@ -2,7 +2,8 @@
 events) to measure fight lengths, health lost and how often a run clears Volume I.
 python3 tests/runbot.py [runs] [seed]"""
 import sys, os
-from lupa import lua55
+import sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools'))
+from lua32 import lua55
 HERE = os.path.dirname(os.path.abspath(__file__))
 L = lua55.LuaRuntime(unpack_returned_tuples=True)
 L.execute("package.path='%s/../app/src/?.lua;'..package.path" % HERE)

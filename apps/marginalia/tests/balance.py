@@ -2,6 +2,7 @@
 decks holding each card do. python3 apps/marginalia/tests/balance.py [runs per hero] [seed] [cards]
 OPTS='{ ch = { dry_well = true }, lv = {} }' in the environment plays with challenges, or with every ink at level 0."""
 import os, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'tools'))
 from collections import defaultdict
 from multiprocessing import Pool
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -9,7 +10,7 @@ L = None
 HEROES = ['escargot', 'thistle', 'cinnabar', 'gloss', 'scraper']
 def init():
     global L
-    from lupa import lua55
+    from lua32 import lua55
     L = lua55.LuaRuntime(unpack_returned_tuples=True)
     L.execute("package.path='%s/../app/src/?.lua;'..package.path" % HERE)
     L.execute(open(os.path.join(HERE, 'bot.lua')).read()); L.execute(open(os.path.join(HERE, 'smart.lua')).read())
@@ -47,7 +48,7 @@ def main():
     for k in sorted(F, key=lambda k: (k[-1], k)): f = F[k]; print('  %-10s %5d fights, %4.1f turns, lost %5.1f health, %4.1f%% deaths' % (k, f[0], f[2] / f[0], f[1] / f[0], 100 * f[3] / f[0]))
     print('  deadliest: ' + ', '.join('%s %.0f%%' % (k, 100 * v[1] / v[0]) for k, v in sorted(K.items(), key=lambda q: -q[1][1] / q[1][0])[:14]))
     if len(sys.argv) > 3:
-        from lupa import lua55
+        from lua32 import lua55
         l = lua55.LuaRuntime(); l.execute("package.path='%s/../app/src/?.lua;'..package.path" % HERE); D = l.eval("(require('data'))")
         by = defaultdict(list)
         for c, (m, w) in C.items():

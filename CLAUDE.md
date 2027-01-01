@@ -10,6 +10,7 @@ date) and keep `docs/apps.md` current.
   `python3 tools/build_app.py PROJECT`; never hand edit `build/` or `index.lua`.
 * Every build must pass the Lua 5.5 compile check and stay under 512 KB of code. Never assign to a
   for loop variable.
+* The device's Lua has 32 bit integers. Every test runs on `tools/lua32.py` (the harness does), never on plain lupa.
 * Test in the harness (`tools/harness.py`) before handing over: screenshots of changed screens,
   draw counts under about 1000, a click fuzzer for anything with many screens.
 * Always optimize for tap responsiveness and screen refreshes, on every build (`docs/workflow.md`, step 7).
