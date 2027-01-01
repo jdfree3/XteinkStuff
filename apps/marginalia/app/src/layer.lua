@@ -9,6 +9,8 @@
 --   L.sprite(name, x, y)              a generated sprite (data/sprites.txt, read when first drawn)
 --   L.clear(x, y, w, h)               white out a box (for things drawn over others)
 --   L.hatch(x, y, w, h, step)         45 degree hatching
+--   L.fill, L.invert, L.wipe, L.gray  areas of ink (see area)
+--   sizes: 16 to 32 small capitals, 'r18' 'r20' 'r22' lower case, 'i18' 'i20' italic (0.10.0)
 --   L.flush(gg)                       build if changed, draw at 0, 0
 --   L.width(s, size, bold), L.wrap(s, size, maxw, bold), L.lh(size), L.sprite_size(name)
 local B = require('b64')
@@ -137,9 +139,9 @@ function L.close() if reader then pcall(function() reader:close() end); reader =
 local sprites, order, held = {}, {}, 0
 local CACHE_MAX = 128 * 1024
 local bigs, BIG_KEEP = {}, 3
-local function remember(name, s)
+local function remember(name, s, piece)           -- piece: a finished piece (L.stamp) always stays with the small ones
   local n = #s.bits
-  if n > 6000 then
+  if n > 6000 and not piece then
     table.insert(bigs, 1, { name = name, s = s })
     bigs[BIG_KEEP + 1] = nil
     return
@@ -285,8 +287,42 @@ function L.hatch(x, y, w, h, step)
   q({ kind = 'hatch', x = math.floor(x), y = math.floor(y), w = math.floor(w), h = math.floor(h), step = step or 4 })
 end
 
+-- areas of ink (0.10.0). op: 1 black, 2 turned over (black to white and white to black), 3 clear, 4 gray (every second dot goes).
+-- shape: nil a box; 'slab' laid down with a broad brush, edges a little uneven (seed picks how); 'tag' a price tag with its
+-- point to the left
+local function area(op, x, y, w, h, shape, seed)
+  if w <= 0 or h <= 0 then return end
+  x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
+  key('a' .. op .. ',' .. x .. ',' .. y .. ',' .. w .. ',' .. h .. (shape and ',' .. shape .. (seed or 0) or ''))
+  q({ kind = 'area', op = op, x = x, y = y, w = w, h = h, shape = shape, seed = seed or 0 })
+end
+function L.fill(x, y, w, h, shape, seed) area(1, x, y, w, h, shape, seed) end
+function L.invert(x, y, w, h, shape, seed) area(2, x, y, w, h, shape, seed) end
+function L.wipe(x, y, w, h, shape, seed) area(3, x, y, w, h, shape, seed) end
+function L.gray(x, y, w, h) area(4, x, y, w, h) end
+
 ------------------------------------------------------------------ composing
-local function clear_row(W, base, x0, x1)
+-- one row of an area: see L.fill
+local function area_row(W, base, x0, x1, op, y)
+  if x0 < 0 then x0 = 0 end
+  if x1 > SW - 1 then x1 = SW - 1 end
+  if x1 < x0 then return end
+  local chk = y % 2 == 0 and 0xAAAA or 0x5555
+  chk = chk << 16 | chk
+  for wi = x0 // 32, x1 // 32 do
+    local a = wi * 32
+    local lo = x0 > a and x0 - a or 0
+    local hi = x1 < a + 31 and x1 - a or 31
+    local mask = ((1 << (hi - lo + 1)) - 1) << (31 - hi)
+    local idx = base + wi + 1
+    if op == 1 then W[idx] = W[idx] | mask
+    elseif op == 2 then W[idx] = W[idx] ~ mask
+    elseif op == 3 then W[idx] = W[idx] & ~mask
+    else W[idx] = W[idx] & (chk | ~mask) end
+  end
+end
+-- the whole words wa to wb, and no more than the dots from x0 to x1, for n rows down from row y: column by column
+local function area_box(W, top, x0, x1, n, op, y)
   if x0 < 0 then x0 = 0 end
   if x1 > SW - 1 then x1 = SW - 1 end
   if x1 < x0 then return end
@@ -294,9 +330,34 @@ local function clear_row(W, base, x0, x1)
     local a = wi * 32
     local lo = x0 > a and x0 - a or 0
     local hi = x1 < a + 31 and x1 - a or 31
-    local idx = base + wi + 1
-    W[idx] = W[idx] & ~(((1 << (hi - lo + 1)) - 1) << (31 - hi))
+    local mask = ((1 << (hi - lo + 1)) - 1) << (31 - hi)
+    local i0 = top + wi + 1
+    local i1 = i0 - (n - 1) * NW
+    if op == 1 then for i = i0, i1, -NW do W[i] = W[i] | mask end
+    elseif op == 2 then for i = i0, i1, -NW do W[i] = W[i] ~ mask end
+    elseif op == 3 then mask = ~mask for i = i0, i1, -NW do W[i] = W[i] & mask end
+    else
+      local m1, m2 = 0xAAAAAAAA | ~mask, 0x55555555 | ~mask
+      if y % 2 == 1 then m1, m2 = m2, m1 end
+      for i = i0, i1, -2 * NW do W[i] = W[i] & m1 end
+      for i = i0 - NW, i1, -2 * NW do W[i] = W[i] & m2 end
+    end
   end
+end
+-- how far a row r of h is set in from the left and the right
+local WAVE = { 0, 0, 1, 1, 2, 1, 0, 0, 1, 2, 2, 1, 1, 0, 1, 1 }
+local function inset(shape, r, w, h, seed)
+  if shape == 'tag' then return math.abs(2 * r - h + 1) * 9 // (h - 1), 0 end
+  local a = WAVE[(r // 3 + seed) % 16 + 1]
+  local b = WAVE[(r // 4 + seed * 5 + 7) % 16 + 1]
+  local e = r < h - 1 - r and r or h - 1 - r          -- rows from the nearer edge
+  if e < 4 then
+    a, b = a + (4 - e) // 2, b + (4 - e) // 2
+    -- the first row covers a part of the width, as where the brush was set down
+    if e == 0 then a, b = a + (seed * 37 + r) % (w // 3 + 1), b + (seed * 23 + r * 3) % (w // 4 + 1)
+    elseif e == 1 then a = a + (seed * 11 + r) % (w // 5 + 1) end
+  end
+  return a, b
 end
 
 -- the 45 degree hatching of a row as one word: dots where (x + phase) divides by the step
@@ -473,12 +534,31 @@ local function apply(it, W, y0)
   end
   if it.bits then return paint(it.bits, 1, it.x, it.y, it.bw, it.h, W, y0) end
   local iy, ya, yb = it.y, y0, y0 + BAND - 1
+  local iy0 = iy
   if iy > ya then ya = iy end
   if iy + it.h - 1 < yb then yb = iy + it.h - 1 end
   if yb < ya then return end
   local top = (y0 + BAND - 1 - ya) * NW          -- the word before the first painted row
   if it.kind == 'clear' then
-    for ry = ya, yb do clear_row(W, top - (ry - ya) * NW, it.x, it.x + it.w - 1) end
+    area_box(W, top, it.x, it.x + it.w - 1, yb - ya + 1, 3, ya)
+    return
+  end
+  if it.kind == 'area' then
+    local op, shape = it.op, it.shape
+    if not shape then area_box(W, top, it.x, it.x + it.w - 1, yb - ya + 1, op, ya) return end
+    -- the words in the middle of a slab are full in every row but the first two and the last two
+    local x1 = it.x + it.w - 1
+    local ma, mb = (it.x + 35) // 32 * 32, (x1 - 2) // 32 * 32 - 1
+    local ra, rb = math.max(ya, iy0 + 2), math.min(yb, iy0 + it.h - 3)
+    local mid = shape == 'slab' and mb > ma and ma >= 0 and mb < SW and rb >= ra
+    if mid then area_box(W, top - (ra - ya) * NW, ma, mb, rb - ra + 1, op, ra) end
+    for ry = ya, yb do
+      local a, b = inset(shape, ry - iy0, it.w, it.h, it.seed)
+      local base = top - (ry - ya) * NW
+      if mid and ry >= ra and ry <= rb then
+        area_row(W, base, it.x + a, ma - 1, op, ry); area_row(W, base, mb + 1, x1 - b, op, ry)
+      else area_row(W, base, it.x + a, x1 - b, op, ry) end
+    end
     return
   end
   if it.kind == 'hatch' then
@@ -521,11 +601,18 @@ function L.stamp(name, x, y, w, h, fn)
       end
     end
     s = { w = w, h = h, bw = bw, bits = table.concat(rows) }
-    if L.missed == m0 then remember(name, s) end
+    if L.missed == m0 then remember(name, s, true) end
   end
   x, y = math.floor(x), math.floor(y)
   key('s' .. name .. ',' .. x .. ',' .. y)
   q({ x = x, y = y, h = h, bw = s.bw, bits = s.bits })
+end
+
+-- the same for a piece anywhere on the page: it is painted from a whole word on, which halves the work. fn gets the x to
+-- draw at (0 to 31); y is 0 (0.10.0)
+function L.piece(name, x, y, w, h, fn)
+  local o = x % 32
+  L.stamp(name .. '/' .. o, x - o, y, (o + w + 7) // 8 * 8, h, function() fn(o) end)
 end
 
 function L.stamped(name) return sprites[name] ~= nil end
@@ -630,8 +717,8 @@ function L.flush(gg)
     -- fallback: the firmware font, no sprites
     for _, s in ipairs(K) do
       if s:sub(1, 1) == 't' then
-        local x, y, size, _b, rest = s:match('^t(%-?%d+),(%-?%d+),(%d+)([bnt])(.*)$')
-        local n = tonumber(size)
+        local x, y, size, _b, rest = s:match('^t(%-?%d+),(%-?%d+),([ri]?%d+)([bnt])(.*)$')
+        local n = tonumber((size:gsub('%a', '')))
         local f = ctx.fonts and (n >= 30 and ctx.fonts.large or n >= 24 and ctx.fonts.medium or ctx.fonts.small)
         pcall(function() gg:text(tonumber(x), tonumber(y), rest, { font = f }) end)
       end

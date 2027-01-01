@@ -13,6 +13,9 @@ def long(x, y):
     h._later()
     G.on_input(G.ctx, L.table(type='pointer', phase='down', x=x, y=y))
     G.on_input(G.ctx, L.table(type='pointer', phase='up', gesture='long', x=x, y=y))
+def button(rnd):                # any tap area on the page, by its middle
+    T = [t for t in h.L.eval('__TEST.api.U.hits()').values() if t.tap]
+    if T: t = rnd.choice(T); h.tap(t.x + t.w // 2, t.y + t.h // 2)
 maxops, screens, fights, wins, losses = 0, {}, 0, 0, 0
 last_fight = None
 for i in range(steps):
@@ -36,7 +39,8 @@ for i in range(steps):
     elif r < 0.35: h.tap(rnd.choice([60, 180, 300, 420]), rnd.choice([580, 720]))
     elif r < 0.55: h.tap(rnd.choice([80, 240, 400]), rnd.choice([120, 290]))
     elif r < 0.62: h.tap(400, 432)
-    elif r < 0.66: h.tap(430, 484)
+    elif r < 0.66: h.tap(150, 484)
+    elif r < 0.76: button(rnd)
     else: h.tap(rnd.randrange(480), rnd.randrange(800))
 print('steps %d max draw commands %d fights %d wins %d losses %d' % (steps, maxops, fights, wins, losses))
 print('screens', {k: v for k, v in screens.items() if not k.startswith('_')})

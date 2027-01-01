@@ -20,22 +20,22 @@ h = new(); ev = h.L.eval; do = h.L.execute
 check('title', ev('S.screen') == 'title')
 # sealed heroes on a new device, and no challenge open
 h.tap(256, 445); h.draw(); check('heroes page', ev('S.screen') == 'heroes')
-h.tap(8 + 2 * 94 + 40, 100); shot(h, 'heroes_sealed'); h.tap(240, 668); h.draw(); check('sealed hero cannot be chosen', ev('S.screen') == 'heroes')
-h.tap(40, 100); h.draw(); h.tap(240, 668); h.draw(); h.tap(240, 150); shot(h, 'inks')
-h.tap(320, 735); shot(h, 'challenges_locked')
+h.tap(240, 74); shot(h, 'heroes_sealed'); h.tap(310, 747); h.draw(); check('sealed hero cannot be chosen', ev('S.screen') == 'heroes')
+h.tap(48, 74); h.draw(); h.press('Choose'); h.draw(); h.tap(150, 150); shot(h, 'inks')
+h.press('Challenges'); shot(h, 'challenges_locked')
 do("for _,k in ipairs({'thick_hides','dry_well','heavy_tome','fierce_margins','wounded_start','second_author'}) do M.get().ch[k]=true end"); h.draw()
 h.tap(240, 120); h.draw(); h.tap(240, 94 + 57 * 2 + 20); h.draw(); h.tap(240, 94 + 57 * 9 + 20); shot(h, 'challenges')
 check('three on', ev('M.count(S.pick_ch)') == 3); h.tap(240, 694); shot(h, 'seed_pad')
 for x, y in ((136, 240), (240, 240), (136, 330)): h.tap(x, y); h.draw()
 shot(h, 'seed_typed'); h.tap(240, 757); h.draw(); check('seed', ev('S.pick_seed') == 124); h.tap(240, 757); shot(h, 'inks_ready')
-h.tap(240, 668); shot(h, 'chapter_escargot_1'); check('chapter', ev('S.run.phase') == 'chapter'); check('seed used', ev('S.run.seed') == 124)
+h.press('Begin'); shot(h, 'chapter_escargot_1'); check('chapter', ev('S.run.phase') == 'chapter'); check('seed used', ev('S.run.seed') == 124)
 check('challenges in the run', ev('S.run.ch.thick_hides and S.run.ch.dry_well and S.run.ch.second_author') is True)
 # leave from the chapter page and come back
-h.back(); h.draw(); shot(h, 'chapter_menu'); h.tap(240, 467); h.draw(); check('title again', ev('S.screen') == 'title'); h.tap(256, 445); h.draw(); check('back on the chapter', ev('S.run.phase') == 'chapter')
-h.tap(240, 757); shot(h, 'map1'); check('map', ev('S.run.phase') == 'map')
+h.back(); h.draw(); shot(h, 'chapter_menu'); h.press('Save and leave'); h.draw(); check('title again', ev('S.screen') == 'title'); h.tap(256, 445); h.draw(); check('back on the chapter', ev('S.run.phase') == 'chapter')
+h.press('Turn'); shot(h, 'map1'); check('map', ev('S.run.phase') == 'map')
 # news between pages
-do("S.run.stats.top_spells=4; S.run.stats.quick=true; M.check(S.run)"); shot(h, 'news_hero'); h.tap(240, 757); shot(h, 'map_after_news')
-do("M.get().ch={}; M.check(S.run)"); shot(h, 'news_challenge'); h.tap(240, 757); h.draw()
+do("S.run.stats.top_spells=4; S.run.stats.quick=true; M.check(S.run)"); shot(h, 'news_hero'); h.press('Continue'); shot(h, 'map_after_news')
+do("M.get().ch={}; M.check(S.run)"); shot(h, 'news_challenge'); h.press('Continue'); h.draw()
 # every chapter heading and ending
 do('M.open_all()')
 for hero in ('escargot', 'thistle', 'cinnabar', 'gloss', 'scraper'):
@@ -75,7 +75,7 @@ do('S.lib.n=1'); h.draw(); h.tap(60, 130); shot(h, 'lib_card'); h.tap(60, 130); 
 lib('foes'); shot(h, 'lib_foes'); h.tap(395, 757); shot(h, 'lib_foes2'); h.tap(395, 757); shot(h, 'lib_foes3')
 for k in ('margin_snail', 'gryphon', 'leviathan', 'wyvern_left', 'blot', 'editor', 'corrector'): do("S.lib.foe='%s'" % k); shot(h, 'lib_foe_' + k)
 lib('relics')
-for i in range(1, 7): do('S.lib.n=%d' % i); shot(h, 'lib_relics_%d' % i)
+for i in range(1, 9): do('S.lib.n=%d' % i); shot(h, 'lib_relics_%d' % i)
 lib('runs'); shot(h, 'lib_runs'); h.tap(240, 130); shot(h, 'lib_run_sel'); h.tap(340, 757); h.draw(); check('seed played again', ev('S.run and S.run.phase') == 'chapter' and ev('S.run.seed') == ev('M.get().hist[1].seed'))
 do("S.run=nil; S.screen='title'; A.RU.forget()")
 # every Marginal Note, choosing and the result

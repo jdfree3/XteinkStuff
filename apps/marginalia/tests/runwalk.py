@@ -36,9 +36,9 @@ lua('__TEST.api.M.open_all()')                    # nothing new opens here (test
 lua('__TEST.api.D.AMBUSH = 0')                    # events stay events here; ambushes are tested below
 shot('title')
 h.tap(256, 445); shot('heroes')                    # Begin a Run: choose a hero
-h.tap(240, 668); shot('inks')                      # Choose a second ink
-h.tap(240, 150); shot('ink_chosen'); h.tap(240, 668)   # the first ink, then Begin the run
-shot('chapter1'); h.tap(240, 757)                    # the chapter heading
+h.press('Choose'); shot('inks')                      # Choose a second ink
+h.tap(150, 150); shot('ink_chosen'); h.press('Begin')   # the first ink, then Begin the run
+shot('chapter1'); h.press('Turn')                    # the chapter heading
 shot('map')
 assert ev('__TEST.api.S.screen') == 'run'
 
@@ -78,18 +78,18 @@ h.tap([80, 240, 400][fl - 1], 120); shot('vial_used')
 lua('local F = RX().fight; F.hero.ink = 9')
 win(); h.draw(); lua('if RX().reward then RX().reward.vial = nil end')   # the cards sit lower when a Vial is offered
 shot('reward')
-h.tap(240, 220); shot('reward_card_sel')            # middle card
-h.tap(300, 757); shot('reward_taken')
-h.tap(240, 757); shot('map2')
+h.tap(240, 340); shot('reward_card_sel')            # middle card
+h.press('Take '); shot('reward_taken')
+h.press('Continue'); shot('map2')
 
-go_type('T'); shot('chest'); h.tap(400, 195); shot('chest_taken'); h.tap(240, 757)
+go_type('T'); shot('chest'); h.press('Take'); shot('chest_taken'); h.press('Continue')
 go_type('C'); shot('candle')
-h.tap(400, 362); shot('revise_deck')               # Revise
-h.tap(60, 110); shot('revise_sel'); h.tap(397, 757); shot('candle_done'); h.tap(240, 757)
+h.press('Revise'); shot('revise_deck')               # Revise
+h.tap(60, 110); shot('revise_sel'); h.press('Revise'); shot('candle_done'); h.press('Continue')
 go_type('P'); lua('RX().leaf = 600'); shot('pedlar')
-h.tap(60, 140); shot('pedlar_sel'); h.tap(355, 715); shot('pedlar_bought')
-h.tap(240, 512); h.tap(355, 715); shot('remove_deck'); h.tap(60, 110); h.tap(397, 757); shot('pedlar_removed')
-h.tap(125, 715)                                       # Leave
+h.tap(75, 240); shot('pedlar_sel'); h.press('Buy'); shot('pedlar_bought')
+h.tap(400, 410); h.press('Choose a card'); shot('remove_deck'); h.tap(60, 110); h.press('Strike'); shot('pedlar_removed')
+h.press('Leave')                                       # Leave
 for key in ['monk', 'misprint', 'spring', 'cage', 'margin']:
     go_type('N', '\n RX().seen = {} ; for _, k in ipairs(__TEST.api.D.EVENT_POOL) do if k ~= "%s" then RX().seen[k] = true end end' % key)
     shot('event_' + key)
@@ -111,7 +111,7 @@ lua('__TEST.api.D.AMBUSH = 100')
 lua('local X = RX(); for i = #X.relics, 1, -1 do if X.relics[i] == "reading_lamp" then table.remove(X.relics, i) end end')
 go_type('N'); shot('ambush')
 if ev('RX().phase') != 'combat': bad.append('no ambush at 100 percent')
-win(); h.draw(); h.tap(95, 757)
+win(); h.draw(); h.press('Skip')
 lua('table.insert(RX().relics, "reading_lamp")')
 go_type('N'); shot('lamp_event')
 if ev('RX().phase') != 'event': bad.append('Reading Lamp did not stop the ambush')
@@ -120,9 +120,9 @@ lua('__TEST.api.D.AMBUSH = 0')
 # the duel
 go_type('N', '\n RX().seen = {} ; for _, k in ipairs(__TEST.api.D.EVENT_POOL) do if k ~= "duel" then RX().seen[k] = true end end')
 lua('__TEST.api.Run.choose(RX(), "duel"); __TEST.api.S.fight = RX().fight')
-shot('duel'); win(); shot('duel_reward'); h.tap(95, 757)
+shot('duel'); win(); shot('duel_reward'); h.press('Skip')
 # the run menu, deck and relics
-h.draw(); h.tap(460, 16); shot('menu'); h.tap(240, 281); shot('deck'); h.back(); h.tap(460, 16); h.tap(240, 343); shot('relics'); h.tap(240, 757)
+h.draw(); h.tap(460, 16); shot('menu'); h.press('Your deck'); shot('deck'); h.back(); h.tap(460, 16); h.press('Relics'); shot('relics'); h.press('Close')
 # save, read back in a fresh harness, resume
 lua('__TEST.api.RU.save()')
 saved = ev('store.run')
@@ -135,28 +135,28 @@ if h2.L.eval('__TEST.api.S.run.floor') != ev('RX().floor'): bad.append('resume f
 # the boss
 lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == X.map.floors then X.at = id end end; X.floor = X.map.floors')
 go_type('B'); shot('boss_intro'); lua('__TEST.api.S.view = nil'); shot('boss')
-win(); shot('boss_reward'); h.tap(400, 200); shot('boss_relic_taken')
-h.tap(95, 757); h.draw()                              # Skip the card
+win(); shot('boss_reward'); h.press('Take'); shot('boss_relic_taken')
+h.press('Skip'); h.draw()                              # Skip the card
 shot('cleared')
 if ev('RX().phase') != 'cleared': bad.append('not cleared')
 if ev('store.run') is None: bad.append('no save between Volumes')
 # milestone 3: Volume II and III, the Blot and its second phase, the win
-h.tap(240, 668); shot('chapter2'); h.tap(240, 757); shot('vol2_map')                   # Turn to Volume II
+h.press('Turn'); shot('chapter2'); h.press('Turn'); shot('vol2_map')                   # Turn to Volume II
 if ev('RX().volume') != 2: bad.append('not Volume II')
-go_type('S'); shot('vol2_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
-go_type('E'); shot('vol2_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
+go_type('S'); shot('vol2_skirmish'); win(); h.draw(); h.press('Skip'); h.draw(); h.tap(240, 757)
+go_type('E'); shot('vol2_elite'); win(); h.draw(); h.press('Skip'); h.draw(); h.tap(240, 757)
 for boss in ('bestiarist', 'leviathan', 'wyvern_twins'):
     lua('local X = RX(); X.boss = "%s"; for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == X.map.floors then X.at = id end end; X.floor = X.map.floors' % boss)
     shot('map_' + boss)
     go_type('B'); shot('intro_' + boss); lua('__TEST.api.S.view = nil'); shot('boss_' + boss)
     if boss != 'wyvern_twins':
         lua('local X = RX(); X.fight = nil; X.phase = "map"; __TEST.api.S.fight = nil')
-win(); h.draw(); h.tap(400, 200); h.draw(); h.tap(95, 757); h.draw()
+win(); h.draw(); h.press('Take'); h.draw(); h.press('Skip'); h.draw()
 shot('cleared2')
-h.tap(240, 668); shot('chapter3'); h.tap(240, 757); shot('vol3_map')
+h.press('Turn'); shot('chapter3'); h.press('Turn'); shot('vol3_map')
 if ev('RX().volume') != 3: bad.append('not Volume III')
-go_type('S'); shot('vol3_skirmish'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
-go_type('E'); shot('vol3_elite'); win(); h.draw(); h.tap(95, 757); h.draw(); h.tap(240, 757)
+go_type('S'); shot('vol3_skirmish'); win(); h.draw(); h.press('Skip'); h.draw(); h.tap(240, 757)
+go_type('E'); shot('vol3_elite'); win(); h.draw(); h.press('Skip'); h.draw(); h.tap(240, 757)
 lua('local X = RX(); for _, id in ipairs(X.map.order) do if X.map.nodes[id].f == X.map.floors then X.at = id end end; X.floor = X.map.floors')
 go_type('B'); shot('intro_blot'); lua('__TEST.api.S.view = nil'); shot('boss_blot')
 lua('local F = RX().fight; F.foes[2].hp = 5; F.vials = { "vermilion" }; __TEST.api.C.use_vial(F, 1, 2)')
@@ -168,7 +168,7 @@ if ev('store.run') is not None: bad.append('save not removed at the end')
 # a death
 h.tap(240, 757); shot('results'); h.tap(240, 690); shot('heroes_again')
 if ev('__TEST.api.S.screen') != 'heroes': bad.append('no new run after the results')
-h.tap(240, 668); h.draw(); h.tap(240, 150); h.draw(); h.tap(240, 668); h.draw(); h.tap(240, 757); shot('new_run_map')
+h.press('Choose'); h.draw(); h.tap(150, 150); h.draw(); h.press('Begin'); h.draw(); h.press('Turn'); shot('new_run_map')
 go_type('S'); lua('local F = RX().fight; F.hero.hp = 0; F.over = "lose"'); shot('dead')
 print('FAILED: ' + ', '.join(bad) if bad else 'all ok')
 sys.exit(1 if bad else 0)

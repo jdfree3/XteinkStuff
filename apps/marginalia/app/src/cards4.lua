@@ -128,7 +128,7 @@ return {
   fresh_sheet = { name = 'Fresh Sheet', ink = 'gall', type = 'spell', cost = 0, rar = 'c', lock = 1, target = 'none', n = 0, fx = 'fresh_sheet',
     text = 'Discard your hand, then draw that many.', key = K('New hand'), up = { n = 1, text = 'Discard your hand, then draw that many and 1 more.', key = K('New hand +1') } },
   parrot = { name = 'Parrot', ink = 'gall', type = 'ally', cost = 2, rar = 'c', lock = 1, target = 'lane', atk = 2, hp = 2, kw = {},
-    fw = 'gloss_draw', n = 2, text = '*First Word, Gloss:* draw 2.', key = K('Gloss: draw 2'), up = { atk = 3, hp = 3 } },
+    fw = 'gloss_draw', n = 2, text = '*First Word, Gloss:* draw 2.', key = K('Gloss: draw'), up = { atk = 3, hp = 3 } },
   rebuttal = { name = 'Rebuttal', ink = 'gall', type = 'spell', cost = 1, rar = 'u', lock = 2, target = 'foe', n = 6, m = 2, fx = 'rebuttal',
     text = 'Deal 6. *Gloss:* the foe is *Faded* 2.', key = KI('sword', '6, Gloss'), up = { n = 8, m = 3, text = 'Deal 8. *Gloss:* the foe is *Faded* 3.', key = KI('sword', '8, Gloss') } },
   concordance = { name = 'Concordance', ink = 'gall', type = 'spell', cost = 1, rar = 'u', lock = 2, target = 'none', n = 6, fx = 'draw_to',

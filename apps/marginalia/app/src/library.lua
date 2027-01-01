@@ -15,7 +15,7 @@ function LB.init(k) K = k; S = k.S; L = k.L; V = k.V end
 local function title(t, sub)
   K.center(0, W, 10, t, 32)
   L.sprite('rule300', 90, 54)
-  if sub then K.center(0, W, 71, sub, 18) end
+  if sub then K.say_center(0, W, 71, sub, 18) end
 end
 
 -- Prev, Back, Next along the foot of a page
@@ -97,7 +97,7 @@ local function draw_front(t)
     K.vec(function(gg) V.rect(gg, 30, y, 420, 84, 2); V.rect(gg, 35, y + 5, 410, 74, 1) end)
     L.sprite('lib_' .. r[3], 48, y + 14)
     K.text(118, y + 14, r[1], 25, { bold = true })
-    K.text(118, y + 46, r[2], 18)
+    K.say(118, y + 46, r[2], 18)
     K.hit(30, y, 420, 84, function() open(r[3]) end)
   end
   K.button(165, 730, 150, 54, 'Back', function() U_light(); S.lib = nil; S.screen = 'title' end, true, 20)
@@ -178,8 +178,8 @@ local function draw_inks(t, lb)
       K.text(40, y + 10, 'Level ' .. i, 20, { bold = true })
       K.text(440 - L.width(need .. ' Pages', 18), y + 12, need .. ' Pages', 18)
       local cards, relic = list_names(ink, i)
-      K.text(40, y + 38, on and cards or 'Two cards of this ink', 18)
-      K.text(40, y + 62, on and ('Relic: ' .. relic) or 'and a relic', 18)
+      K.say(40, y + 38, on and cards or 'Two cards of this ink', 18)
+      K.say(40, y + 62, on and ('Relic: ' .. relic) or 'and a relic', 18)
       y = y + 100
     end
     K.button(165, 730, 150, 54, 'Back', function() U_light(); lb.ink = nil end, true, 20)
@@ -194,12 +194,12 @@ local function draw_inks(t, lb)
     K.text(450 - L.width('Level ' .. lv .. ' of 5', 18), y + 14, 'Level ' .. lv .. ' of 5', 18)
     local from, to = M.LEVELS[lv] or 0, M.LEVELS[lv + 1]
     K.bar(80, y + 44, 370, 18, to and (p - from) / (to - from) or 1)
-    K.text(80, y + 70, to and (p .. ' Pages. Level ' .. (lv + 1) .. ' at ' .. to .. ': 2 cards, 1 relic.') or (p .. ' Pages. All of its cards are open.'), 18)
+    K.say(80, y + 70, to and (p .. ' Pages. Level ' .. (lv + 1) .. ' at ' .. to .. ': 2 cards, 1 relic.') or (p .. ' Pages. All of its cards are open.'), 18)
     K.vec(function(gg) V.line(gg, 30, y + 104, 450, y + 104, 1) end)
     local ik = ink
     K.hit(20, y, 440, 104, function() U_light(); lb.ink = ik end)
   end
-  K.center(0, W, 696, 'Tap an ink to see its levels.', 18)
+  K.say_center(0, W, 696, 'Tap an ink to see its levels.', 18)
   K.button(165, 730, 150, 54, 'Back', function() U_light(); S.lib = {} end, true, 20)
 end
 
@@ -262,7 +262,7 @@ local function draw_foes(t, lb)
     local k = lb.foe
     local f = D.FOES[k]
     K.center(0, W, 10, f.name, 25)
-    K.center(0, W, 42, (f.boss and 'Boss' or (f.elite and 'Elite' or 'Foe')) .. ', ' .. f.hp .. ' health', 18)
+    K.say_center(0, W, 42, (f.boss and 'Boss' or (f.elite and 'Elite' or 'Foe')) .. ', ' .. f.hp .. ' health', 18)
     local art = K.big_art(k)
     local w, h = L.sprite_size(art)
     L.sprite(art, (W - w) // 2, 72)
@@ -297,18 +297,21 @@ end
 local function draw_relics(t, lb)
   local R = relic_list()
   title('Relics')
-  local per = 10
+  local per = 8
   local pages = (#R + per - 1) // per
-  local y = 76
+  local y = 72
   for i = (lb.n - 1) * per + 1, math.min(#R, lb.n * per) do
     local k = R[i]
     local r = D.RELICS[k]
-    if t.relics[k] then K.rich(24, y, '*' .. r.name .. '* (' .. RAR[r.rar] .. '): ' .. r.text, 18, 432, nil, 20, 3)
+    if t.relics[k] then
+      if L.sprite_size('rl_' .. k) then L.sprite('rl_' .. k, 20, y + 4) end
+      K.rich(96, y + 2, '*' .. r.name .. '* (' .. RAR[r.rar] .. '): ' .. r.text, 18, 366, nil, 21, 3)
     else
       local lk = r.lock and M.level(r.lock[1]) < r.lock[2]
-      K.text(24, y, lk and ('Sealed: ' .. D.INK_NAME[r.lock[1]] .. ', level ' .. r.lock[2] .. '.') or ('Not found yet (' .. RAR[r.rar] .. ').'), 18)
+      L.sprite('i_lock', 42, y + 22)
+      K.say(96, y + 23, lk and ('Sealed: ' .. D.INK_NAME[r.lock[1]] .. ', level ' .. r.lock[2] .. '.') or ('Not found yet (' .. RAR[r.rar] .. ').'), 18)
     end
-    y = y + 62
+    y = y + 78
   end
   K.center(0, W, 702, 'Page ' .. lb.n .. ' of ' .. pages, 18)
   turner(lb.n, pages, function(n) lb.n = n end, function() S.lib = {} end)
@@ -329,7 +332,7 @@ local function draw_runs(t, lb)
     L.sprite('icon18_' .. D.INK_ICON[D.HEROES[r.hero].ink], ix, y + 11)
     if D.INK_ICON[r.second] then L.sprite('icon18_' .. D.INK_ICON[r.second], ix + 22, y + 11) end
     K.text(446 - L.width(tostring(r.score), 20, true), y + 8, tostring(r.score), 20, { bold = true })
-    K.text(34, y + 36, (r.won and 'Won' or ((r.quit and 'Left at Volume ' or 'Fell at Volume ') .. D.ROMAN[r.vol] .. ', floor ' .. r.floor)) .. (r.ch > 0 and (', ' .. r.ch .. (r.ch == 1 and ' challenge' or ' challenges')) or ''), 18)
+    K.say(34, y + 36, (r.won and 'Won' or ((r.quit and 'Left at Volume ' or 'Fell at Volume ') .. D.ROMAN[r.vol] .. ', floor ' .. r.floor)) .. (r.ch > 0 and (', ' .. r.ch .. (r.ch == 1 and ' challenge' or ' challenges')) or ''), 18)
     K.text(446 - L.width('seed ' .. r.seed, 16), y + 38, 'seed ' .. r.seed, 16)
     local ii = i
     K.hit(20, y, 440, 66, function() U_light(); lb.sel = lb.sel ~= ii and ii or nil end)
@@ -404,12 +407,12 @@ function LB.draw_challenges()
     if is then
       K.text(58, y + 5, c[2], 20, { bold = true })
       K.text(456 - L.width('+' .. c[4] .. '%', 20), y + 5, '+' .. c[4] .. '%', 20)
-      K.text(58, y + 29, c[3], L.width(c[3], 18) <= 400 and 18 or 16)
+      K.say(58, y + 29, c[3], L.width(c[3], 18) <= 400 and 18 or 16)
       K.hit(14, y, 452, 52, function() U_light(); S.pick_ch[key] = (not S.pick_ch[key]) or nil end)
     else
       L.sprite('i_lock', 26, y + 17)
       K.text(58, y + 5, c[2], 20)
-      K.text(58, y + 29, 'To open: ' .. c[5], 18)
+      K.say(58, y + 29, 'To open: ' .. c[5], 18)
     end
     y = y + 57
   end
@@ -453,7 +456,7 @@ function LB.draw_news(after)
     local y = 380
     for _, k in ipairs(cards) do y = y + K.rich(40, y, '*' .. D.CARDS[k].name .. ':* ' .. D.CARDS[k].text, 18, 400, nil, 21) + 10 end
     if relic then K.rich(40, y + 6, '*' .. D.RELICS[relic].name .. '* (relic): ' .. D.RELICS[relic].text, 18, 400, nil, 21) end
-    K.center(0, W, 690, 'They can turn up in any run from now on.', 18)
+    K.say_center(0, W, 690, 'They can turn up in any run from now on.', 18)
   end
   K.button(90, 730, 300, 54, label, go, true)
 end

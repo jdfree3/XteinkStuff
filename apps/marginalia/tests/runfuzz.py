@@ -15,6 +15,9 @@ def long(x, y):
     h._later()
     G.on_input(G.ctx, L.table(type='pointer', phase='down', x=x, y=y))
     G.on_input(G.ctx, L.table(type='pointer', phase='up', gesture='long', x=x, y=y))
+def button(rnd):                # any tap area on the page, by its middle
+    T = [t for t in h.L.eval('__TEST.api.U.hits()').values() if t.tap]
+    if T: t = rnd.choice(T); h.tap(t.x + t.w // 2, t.y + t.h // 2)
 maxops = maxpics = 0
 phases, runs, clears, deaths, loads = {}, 1, 0, 0, 0
 for i in range(steps):
@@ -54,7 +57,7 @@ for i in range(steps):
     elif r < 0.30: h.tap(rnd.choice([60, 180, 300, 420]), rnd.choice([110, 140, 240, 580, 720]))
     elif r < 0.45: h.tap(rnd.choice([80, 240, 400]), rnd.choice([120, 290]))
     elif r < 0.55: h.tap(400, 432)
-    elif r < 0.70: h.tap(rnd.choice([95, 240, 355, 397, 400]), rnd.choice([195, 290, 362, 715, 740, 757]))
+    elif r < 0.80: button(rnd)
     else: h.tap(rnd.randrange(480), rnd.randrange(800))
 print('steps %d max draw commands %d max pictures %d runs %d cleared %d died %d resumes %d' % (steps, maxops, maxpics, runs, clears, deaths, loads))
 print('pages', phases)

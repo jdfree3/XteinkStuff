@@ -10,6 +10,31 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.10.0 (the new look of the pages, after the approved mockups)
+
+* **Fights:** allies mirror the foes: health by the arrow, then the name, the figure and the action at the foot. An ally that
+  waits is gray with the hourglass on it. Foes and allies are larger, health bars are solid, effects stand in small boxes,
+  the last two lines of the fight are always on the page (tap them for the last turn; the Log button is gone).
+* **Cards** are torn leaves with a wax seal for the cost. The chosen card has its name in white on black. Rewards show large
+  cards with the whole rule; a rule of five or six lines gets the small picture so that nothing is cut off.
+* **Type:** rules, messages and stories are lower case IM Fell English (`r18`, `r20`, `r22`, italic `i18`, `i20`); titles, names and
+  buttons stay small capitals. `K.say` and `K.rich` set reading type, `K.text` small capitals.
+* **One solid black button a page** for the main action. Plain even lines between the parts of a page.
+* **Choose your hero:** all five faces in a row, the whole figure large, the starter ally beside it.
+* **The Pedlar** is a toad in a wizard's hat (`art/ink/stall.py`), with a line of his own each visit; prices are tags, wares
+  are pictures, the words of the chosen ware stand below. The bunting is torn swallowtail scraps with the five ink marks.
+* **Story pages** open with a drawn capital. The reward page shows the allies that held the lanes.
+* **Every relic has a picture** (`art/ink/relics3.py`, 64 x 58): rewards, chest, shop, your relics, the Library.
+* **Painting** (`src/layer.lua`): `L.fill`, `L.invert`, `L.wipe` and `L.gray` paint areas by whole words, column by column. `L.piece`
+  keeps a finished button, tag, bar or large card and starts it on a whole word. `src/b64.lua` decodes a picture in
+  less than half the steps; all 961 pictures come out the same as with the old decoder.
+* **Speed** (Lua steps, 0.9.2 in brackets): open the title 340,000 (522,000), open a fight 417,000 (520,000), select a card
+  58,000 (41,000), Strike a foe 118,000 (114,000), place an ally 149,000 (129,000), End Turn 133,000 (100,000), next step
+  108,000 (97,000), next page of cards 168,000 (167,000), choose a reward 57,000 (30,000), choose a ware 110,000 (32,000). Pages that open slower, as they hold more:
+  heroes 333,000 (257,000), rewards 357,000 (189,000), the shop 437,000 (319,000).
+* **Tests:** `tests/fit.py` checks all 185 cards, plain and Revised, small on four leaves and large (1,850 faces).
+  `tests/layout.py` is new: no words over other words, over an edge or under a button, on 1,123 pages. Buttons are tapped by their label (`h.press`).
+
 ## 0.9.2 (Josh's first look at 0.9.1 on the device)
 
 * **Taps that did not refresh the screen:** the reader can lose a redraw that is asked for while it is busy, and 0.9.1
@@ -436,7 +461,9 @@ fills (320 px wide); fallback is the square portrait across both lanes with plai
 
 ## Open points
 
-* 0.9.2 is tested on the PC only. To check on the device: that every tap refreshes the screen, the Library pages and how fast card pages turn, the records
+* 0.10.0 is tested on the PC only. To check on the device: how legible the lower case is at 18 px, the gray allies with the hourglass,
+  whether the black buttons leave a trace, how fast the shop and the heroes page open.
+* From 0.9.2, not yet confirmed on the device: that every tap refreshes the screen, the Library pages and how fast card pages turn, the records
   (`meta`) after leaving and coming back, a run saved by 0.4.3 (the last version that could run), long pages of text, solid seals and ghosting.
 * 1.0 waits for a device play test, and for Josh's word on how hard Volumes II and III feel.
-* `Marginalia art asset list` files list the pictures of 0.5.0; the 345 of 0.9.0 are not in them yet.
+* `Marginalia art asset list` files list the pictures of 0.5.0 at their old sizes; those of 0.9.0 and 0.10.0 are not in them yet.

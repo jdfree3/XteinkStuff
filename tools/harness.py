@@ -179,14 +179,23 @@ class Harness:
         return int(self.G.COST)
 
     def _later(self):
-        """A second later, and the frame that was asked for is out: an app may refuse a tap that comes sooner."""
-        self.G.fake = self.G.fake + 1000
+        """The frame that was asked for is out, and a second has passed: an app may refuse a tap that comes sooner."""
         if self.G.want: self.draw(kept=True)
+        self.G.fake = self.G.fake + 1000
 
     def tap(self, x, y):
         self._later()
         self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='down', x=x, y=y))
         self.G.on_input(self.G.ctx, self.L.table(type='pointer', phase='up', gesture='tap', x=x, y=y))
+
+    def press(self, label):
+        """Tap the button with this label (or whose label starts with it). Needs an app that keeps its tap areas
+        as __TEST.api.U.hits(), each with x, y, w, h and label."""
+        self._later()
+        for t in reversed(list(self.L.eval('__TEST.api.U.hits()').values())):
+            if t.label and (t.label == label or t.label.startswith(label)):
+                return self.tap(t.x + t.w // 2, t.y + t.h // 2)
+        raise AssertionError('no button ' + label + ' among ' + repr([t.label for t in self.L.eval('__TEST.api.U.hits()').values() if t.label]))
 
     def key(self, name):
         self._later()

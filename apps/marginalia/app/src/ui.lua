@@ -20,9 +20,10 @@ U.S = S
 
 ------------------------------------------------------------------ tap areas
 local HITS = {}
-local function hit(x, y, w, h, tap, long)
-  HITS[#HITS + 1] = { x = x, y = y, w = w, h = h, tap = tap, long = long }
+local function hit(x, y, w, h, tap, long, label)
+  HITS[#HITS + 1] = { x = x, y = y, w = w, h = h, tap = tap, long = long, label = label }
 end
+function U.hits() return HITS end
 local function find(x, y, kind)
   for i = #HITS, 1, -1 do
     local t = HITS[i]
@@ -43,9 +44,10 @@ local function lane_art(key) return 'lane_' .. (D.FOE_ART[key] or D.FOES[key].ar
 local function big_art(key) return 'big_' .. (D.FOE_BIG[key] or D.FOES[key].art or key) end
 
 -- rich text: *bold* segments, wrapped to maxw; returns the height used
-local function rich(x, y, s, size, maxw, align, lh, maxlines)
-  size = size or 20
-  lh = lh or L.lh(size)
+-- running text is set in the lower case book face; names, titles, labels and buttons keep the small capitals (0.10.0)
+local BOOK = { [16] = 'r18', [18] = 'r18', [20] = 'r20', [25] = 'r22' }
+-- the lines of a text with *bold* words; size is already a book size
+local function lay(s, size, maxw)
   local words, bold = {}, false
   -- a mark right after a bold word ("*Ward*.") is glued to it: no space, and never a line of its own
   local open_end = false
@@ -60,15 +62,24 @@ local function rich(x, y, s, size, maxw, align, lh, maxlines)
   end
   local sp = L.width(' ', size)
   local lines, line, lw = {}, {}, 0
-  for _, wd in ipairs(words) do
-    local ww = L.width(wd[1], size, wd[2])
+  for _, wd in ipairs(words) do wd[3] = L.width(wd[1], size, wd[2]) end
+  for i, wd in ipairs(words) do
+    local ww, all = wd[3], wd[3]
+    local j = i + 1
+    while words[j] and words[j][4] do all = all + words[j][3]; j = j + 1 end      -- what hangs on this word must fit too
     local glue = wd[4] and #line > 0
-    if not glue and #line > 0 and lw + sp + ww > maxw then lines[#lines + 1] = { line, lw }; line, lw = {}, 0 end
+    if not glue and #line > 0 and lw + sp + all > maxw then lines[#lines + 1] = { line, lw }; line, lw = {}, 0 end
     if glue then line[#line][4] = true end
     lw = lw + ((#line > 0 and not glue) and sp or 0) + ww
     line[#line + 1] = { wd[1], wd[2], ww }
   end
   if #line > 0 then lines[#lines + 1] = { line, lw } end
+  return lines, sp
+end
+local function rich(x, y, s, size, maxw, align, lh, maxlines)
+  size = BOOK[size or 20] or size
+  lh = lh or L.lh(size)
+  local lines, sp = lay(s, size, maxw)
   while maxlines and #lines > maxlines do table.remove(lines) end
   for i, ln in ipairs(lines) do
     local cx = x
@@ -82,11 +93,37 @@ local function rich(x, y, s, size, maxw, align, lh, maxlines)
 end
 U.rich = rich
 
+-- a line of running text
+local function say(x, y, s, size) return L.text(x, y, s, (BOOK[size or 18] or size)) end
+local function say_center(x, w, y, s, size) return L.text(x, y, s, (BOOK[size or 18] or size), { align = 'center', w = w }) end
+
+-- buttons (0.10.0). The main one of a page is solid ink with white words and a fine white line inside; the others are an
+-- inked outline that wavers a little, with a nail in each corner, like the plaques of the title page
+local function plaque(x, y, w, h, nails, seed)
+  local k = ((seed or x + y * 3) + w) % 5
+  local m = w * (4 + k) // 11
+  L.fill(x + 2, y + 2, m, 2); L.fill(x + m, y + 1 + k % 2, w - m - 2, 2)
+  L.fill(x + 2, y + h - 4, w - m, 2); L.fill(x + w - m, y + h - 4 + (k + 1) % 2, m - 2, 2)
+  local n = h * (3 + k) // 9
+  L.fill(x + 2, y + 2, 2, n); L.fill(x + 1 + k % 2, y + n, 2, h - n - 2)
+  L.fill(x + w - 4, y + 2, 2, h - n); L.fill(x + w - 4 + (k // 2) % 2, y + h - n, 2, n - 2)
+  if nails then
+    for _, q in ipairs({ { 8, 8 }, { w - 11, 8 }, { 8, h - 11 }, { w - 11, h - 11 } }) do L.fill(x + q[1], y + q[2], 3, 3) end
+  end
+end
 local function button(x, y, w, h, label, fn, strong, size)
-  if strong then vec(function(gg) V.double(gg, x, y, w, h) end) else vec(function(gg) V.rect(gg, x, y, w, h, 2) end) end
   size = size or 25
-  center(x, w, y + (h - L.lh(size)) // 2, label, size, strong)
-  hit(x, y, w, h, fn)
+  -- a finished button is kept as one picture, like a card
+  local seed = strong and x // 7 + y // 5 + w or x + y * 3
+  L.piece('b' .. label .. size .. (strong and 's' or 'n') .. w .. ',' .. h .. ',' .. seed % 80, x, y, w, h, function(x)
+    center(x, w, (h - L.lh(size)) // 2, label, size, strong)
+    if strong then
+      L.fill(x + 7, 5, w - 14, 1); L.fill(x + 7, h - 6, w - 14, 1)
+      L.fill(x + 6, 6, 1, h - 12); L.fill(x + w - 7, 6, 1, h - 12)
+      L.invert(x, 0, w, h, 'slab', seed)
+    else plaque(x, 0, w, h, h >= 44, seed) end
+  end)
+  hit(x, y, w, h, fn, nil, label)
 end
 
 local function icon_text(x, y, parts, size, bold)
@@ -107,11 +144,16 @@ local function icon_text_w(parts, size, bold)
   return w
 end
 
+-- a bar: solid for what is left, one clear line inside its outline
 local function hatch_bar(x, y, w, h, frac)
-  local fw = math.floor((w - 4) * math.max(0, math.min(1, frac)))
-  if fw > 0 then L.hatch(x + 2, y + 2, fw, h - 4, 4) end
-  vec(function(gg) V.rect(gg, x, y, w, h, 1) end)
+  local fw = math.floor((w - 4) * math.max(0, math.min(1, frac)) + 0.5)
+  L.piece('hb' .. w .. ',' .. h .. ',' .. fw, x, y, w, h, function(x)
+    L.fill(x, 0, w, h); L.wipe(x + 1, 1, w - 2, h - 2)
+    if fw > 0 then L.fill(x + 2, 2, fw, h - 4) end
+  end)
 end
+-- a plain even line between two parts of a page
+local function line(x, y, w, t) L.fill(x, y, w, t or 1) end
 
 ------------------------------------------------------------------ starting fights
 local function new_deck()
@@ -317,7 +359,7 @@ local function draw_encounters()
     hit(30, y, 420, 74, function() start_fight(idx) end)
     y = y + 84
   end
-  center(0, W, 676, 'Page ' .. S.encpage .. ' of ' .. pages .. '. Your deck: starter cards plus 6 random.', 18)
+  say_center(0, W, 676, 'Page ' .. S.encpage .. ' of ' .. pages .. '. Your deck: starter cards plus 6 random.', 18)
   if S.encpage > 1 then button(30, 710, 130, 50, 'Prev', function() S.encpage = S.encpage - 1 end) end
   button(170, 710, 140, 50, 'Back', function() S.screen = 'title' end)
   if S.encpage < pages then button(320, 710, 130, 50, 'Next', function() S.encpage = S.encpage + 1 end) end
@@ -328,27 +370,14 @@ local LANE_X = { 0, 160, 320 }
 local CARD_POS = {}
 for i = 1, 8 do
   local c, r = (i - 1) % 4, (i - 1) // 4
-  CARD_POS[i] = { 4 + c * 120, 510 + r * 148 }
-end
-
--- a hand size card (112 x 140) at x, y; a Revised card shows its revised numbers and a +
--- the ink's symbol from the title medallion on the top edge of a card (the frame's own mark when the
--- symbol cannot be read; neutral cards keep their diamond)
-local function ink_mark(ink, x, y, size)
-  local ic = D.INK_ICON[ink]
-  if not ic then return end
-  local nm = 'icon' .. size .. '_' .. ic
-  if L.ready(nm) then                       -- loaded: clear the frame mark, then draw it
-    L.clear(x, y, size, size)
-    L.sprite(nm, x, y)
-  end
+  CARD_POS[i] = { 4 + c * 120, 508 + r * 146 }
 end
 
 -- The line under the picture of a small card (0.9.2). It keeps inside the frame: KEY_W is the clear width between the
 -- frame lines of all twelve frames (tests/fit.py measures it). A line too long for one size up is set in two: on a
 -- spell below each other, on an ally the second one stands between its two numbers, where KEY_W2 is free.
-local KEY_W, KEY_W2, NAME_W = 82, 53, 88
-local MID = { [16] = 8, [18] = 9, [20] = 11 }        -- from the top of a line to the middle of its capitals
+local KEY_W, KEY_W2, NAME_W = 92, 46, 94
+local MID = { [16] = 8, [18] = 9, [20] = 11, [25] = 13 }        -- from the top of a line to the middle of its capitals
 local function key_w(parts, size)                     -- width of the ink
   local w = 0
   for i, p in ipairs(parts) do
@@ -380,16 +409,16 @@ local function key_split(key)
     local ic = p.i
     for w in (p.t or ''):gmatch('[^ ]+') do
       if w == '/' then cut = #words
-      else words[#words + 1] = { i = ic, t = w, p = pi }; ic = nil end
+      else words[#words + 1] = { i = ic, t = w, part = pi }; ic = nil end
     end
-    if ic then words[#words + 1] = { i = ic, p = pi } end
+    if ic then words[#words + 1] = { i = ic, part = pi } end
   end
   local function line(a, b)
     local out, last = {}, nil
     for k = a, b do
       local w = words[k]
-      if last and last.p == w.p then last.t = last.t .. ' ' .. w.t
-      else last = { i = w.i, t = w.t, p = w.p }; out[#out + 1] = last end
+      if last and last.part == w.part then last.t = last.t .. ' ' .. w.t
+      else last = { i = w.i, t = w.t, part = w.part }; out[#out + 1] = last end
     end
     if last and last.t then last.t = last.t:gsub('[,:]$', '') end
     return out
@@ -400,7 +429,7 @@ local function key_split(key)
     if not cut or cut == k then
       local a, b = line(1, k), line(k + 1, #words)
       local wa, wb = key_w(a, 18), key_w(b, 18)
-      local s = (wa > wb and wa or wb) - (words[k].p ~= words[k + 1].p and 40 or 0)
+      local s = (wa > wb and wa or wb) - (words[k].part ~= words[k + 1].part and 40 or 0)
       if not best or s < best then best, l1, l2 = s, a, b end
     end
   end
@@ -426,55 +455,78 @@ local function number_in(cx, cy, n, size)
   text(cx - (a + b + 1) // 2, cy - (t + u + 1) // 2, tostring(n), size, { bold = true })
 end
 
--- everything but the frames around it is the same wherever the card lies, so it is painted once and kept
-local function card_face(d, card, v)
-  local x, y = 4, 6            -- the kept picture starts at the frame: in the hand at 0, 120, 240 and 360, whole bytes (0.9.1)
-  local frame = 'hand_' .. d.ink .. '_' .. v
-  L.sprite(frame, x - 4, y - 4)
-  ink_mark(d.ink, x + 50, y - 2, 18)
-  number_in(x + 11, y + 11, d.cost, 20)
-  -- the name inside the banner: a size smaller when it is long, then with the letters closer
-  local nm = D.card_name(card)
+-- A small card (0.10.0), 114 x 142 at x, y: a leaf torn from the book with the wax seal of its cost, a name over a thin line,
+-- the picture, what it does, and on an ally its attack and health. Painted once and kept: the corner of the kept
+-- picture is 4 left and 6 above the card, whole bytes in the hand (x = 4, 124, 244, 364)
+local function card_name_at(x, y, w, nm)               -- one size smaller when it is long, then with the letters closer
   local ns, tight = 18, false
-  local a, b, t, u = L.ink(nm, 18)
-  if b - a >= NAME_W or u - t > 13 then ns = 16; a, b, t, u = L.ink(nm, 16) end
-  if b - a >= NAME_W then tight = true; a, b = L.ink(nm, 16, false, true) end
-  local ny = ns == 16 and 25 or 24
-  if ny + u > 41 then ny = 41 - u end                     -- the tail of a Q stays above the banner's edge
-  text(x + 57 - (a + b) // 2, y + ny, nm, ns, tight and { tight = true } or nil)
-  if u - t > 14 then L.clear(x + 14, y + 41, 86, 1) end    -- a large Q is one row too tall: its tail is cut short
-  -- the card's picture: allies 60 x 44 at x + 27, spells and charms 84 x 42 at x + 14
-  local ally = d.type == 'ally'
-  L.sprite('handpic_' .. (d.ckey or d.pic), x + (ally and 27 or 14), y + (ally and 47 or 48))
-  local ks, k1, k2 = key_fit(d.key, ally)
-  key_line(x + 58, y + (ally and 102 or k2 and 99 or 106), k1, ks)
-  if k2 then key_line(x + (ally and 56 or 58), y + (not ally and 115 or ks == 16 and 117 or 118), k2, ks) end
-  if ally then
-    L.clear(x + 5, y + 115, 22, 22); L.clear(x + 85, y + 115, 22, 22)
-    number_in(x + 16, y + 126, d.atk, 20)
-    number_in(x + 96, y + 125, d.hp, 20)
-  end
-  if d.retain then L.sprite('ribbon', x + 80, y - 4) end
-  -- rarity seal at the foot: open common, half uncommon, full rare (starters and tokens have none)
-  if (d.rar == 'c' or d.rar == 'u' or d.rar == 'r') and d.type ~= 'curse' and not d.token then
-    L.clear(x + 49, y + 127, 15, 15)
-    L.sprite('rar_' .. d.rar .. '13', x + 50, y + 128)
-  end
+  local a, b = L.ink(nm, 18)
+  if b - a >= w then ns = 16; a, b = L.ink(nm, 16) end
+  if b - a >= w then tight = true; a, b = L.ink(nm, 16, false, true) end
+  text(x - (a + b) // 2, y + (ns == 16 and 1 or 0), nm, ns, tight and { tight = true } or nil)
 end
-
+local function stats_at(x1, x2, y, atk, hp)            -- attack at the left, health at the right; y is their middle
+  L.sprite('n_sword', x1, y - 7); L.sprite('n_heart', x2 - 14, y - 7)
+  local a, b = L.ink(tostring(atk), 20, true)
+  number_in(x1 + 17 + (b - a + 1) // 2, y, atk, 20)
+  a, b = L.ink(tostring(hp), 20, true)
+  number_in(x2 - 17 - (b - a + 1) // 2, y, hp, 20)
+end
+local function card_face(d, card, v)
+  local x, y = 4, 6
+  L.sprite('leaf_' .. v, x - 3, y - 3)
+  number_in(x + 11, y + 11, d.cost, 20)
+  if D.INK_ICON[d.ink] then L.sprite('icon18_' .. D.INK_ICON[d.ink], x + 88, y + 6) end
+  card_name_at(x + 59, y + 24, NAME_W, D.card_name(card))
+  L.fill(x + 14, y + 45, 90, 1)
+  L.sprite('handpic_' .. (d.ckey or d.pic), x + 6, y + 47)
+  local ally = d.type == 'ally'
+  local ks, k1, k2 = key_fit(d.key, ally)
+  key_line(x + 59, y + (ally and (ks == 20 and 109 or 110) or k2 and 109 or 118), k1, ks)
+  if k2 then key_line(x + 59, y + (ally and 126 or 127), k2, ks) end
+  if ally then stats_at(x + 10, x + 106, y + 128, d.atk, d.hp) end
+  if d.retain then L.sprite('ribbon', x + 72, y - 3) end
+end
 U.card_face = card_face
+
 local function hand_card(x, y, card, opts)
   local d = D.def(card)
-  local v = (card.id or 1) % 2 + 1
+  local v = (card.id or 1) % 4 + 1
   L.stamp('card ' .. card.key .. (card.up and '+' or '') .. v, x - 4, y - 6, 128, 152, function()
     card_face(d, card, v)
     L.forget_sprite('handpic_' .. (d.ckey or d.pic))       -- it is in the finished card now: room for more cards
   end)
-  if d.type == 'ally' then
-    vec(function(gg) V.atk(gg, x + 4, y + 114, 24); V.hp(gg, x + 84, y + 114, 24) end)
-  end
+  -- the chosen one: a heavy edge, and its name in white on black
   if opts and opts.sel then
-    vec(function(gg) V.rect(gg, x - 6, y - 6, 124, 152, 3) end)
+    vec(function(gg) V.rect(gg, x - 3, y - 4, 120, 149, 3) end)
+    L.invert(x + 9, y + 21, 100, 24, 'slab', 9)
+  end
+end
+-- a large card (0.10.0), 150 x 276, with its whole rule on it: rewards. px: where it stands in the kept piece
+local function large_face(d, card, v, px)
+  local x, y = px or 8, 6
+  L.sprite('leafmid_' .. v, x - 3, y - 3)
+  number_in(x + 11, y + 11, d.cost, 20)
+  if D.INK_ICON[d.ink] then L.sprite('icon24_' .. D.INK_ICON[d.ink], x + 116, y + 7) end
+  local nm = D.card_name(card)
+  if L.width(nm, 20) <= 124 then center(x + 4, 146, y + 36, nm, 20) else card_name_at(x + 77, y + 38, 124, nm) end
+  L.fill(x + 20, y + 61, 116, 1)
+  -- a rule of five or six lines gets the small picture, so that it is always there in full
+  local pic, ty = 'mid_' .. (d.ckey or d.pic), 162
+  if #lay(d.text, 'r18', 130) > 4 then pic, ty = 'handpic_' .. (d.ckey or d.pic), 125 end
+  L.sprite(pic, x + (ty == 162 and 8 or 25), y + 66)
+  rich(x + 12, y + ty, d.text, 18, 130, 'center', 20)
+  if d.rar == 'c' or d.rar == 'u' or d.rar == 'r' then L.sprite('rar_' .. d.rar .. '20', x + 67, y + 246) end
+  if d.type == 'ally' then stats_at(x + 14, x + 138, y + 256, d.atk, d.hp) end
+  L.forget_sprite(pic)
+end
+U.large_face = large_face
+local function large_card(x, y, card, sel)
+  local v = (card.id or 1) % 4 + 1
+  L.piece('large ' .. card.key .. (card.up and '+' or '') .. v, x - 4, y - 6, 156, 288, function(o) large_face(D.def(card), card, v, o + 4) end)
+  if sel then
+    vec(function(gg) V.rect(gg, x - 4, y - 5, 158, 285, 4) end)
+    L.invert(x + 10, y + 32, 134, 28, 'slab', 4)
   end
 end
 U.hand_card = hand_card
@@ -492,7 +544,7 @@ function U.prepare(cards)
     while i <= #cards and n < 2 do
       local c = cards[i]
       i = i + 1
-      if not L.stamped('card ' .. c.key .. (c.up and '+' or '') .. (c.id or 1) % 2 + 1) then hand_card(0, 0, c, nil); n = n + 1 end
+      if not L.stamped('card ' .. c.key .. (c.up and '+' or '') .. (c.id or 1) % 4 + 1) then hand_card(0, 0, c, nil); n = n + 1 end
     end
     if i <= #cards then ctx:after(60, function() pcall(step) end) end
   end
@@ -508,15 +560,12 @@ local function chip(x, y, parts, h)
 end
 local function chip_w(parts) return icon_text_w(parts, 18) + 8 end
 
-local function pill(x, y, ic, t, h)
-  h = h or 28
-  local w = 9 + 18 + L.width(t, 20, true) + 9
-  L.sprite('i_' .. ic, x + 9, y + (h - 16) // 2)
-  L.text(x + 27, y + (h - 22) // 2, t, 20, { bold = true })
-  vec(function(gg) V.pill(gg, x, y, w, h, 2) end)
-  return w
+-- what a character does, 25 px: an icon and a number, no box
+local function act_w(t) return 24 + L.width(t, 25, true) end
+local function act_at(x, y, ic, t)
+  L.sprite('k_' .. ic, x, y + 3)
+  L.text(x + 24, y, t, 25, { bold = true })
 end
-local function pill_w(t) return 9 + 18 + L.width(t, 20, true) + 9 end
 
 local function foe_chips(f)
   local out = {}
@@ -529,8 +578,6 @@ local function foe_chips(f)
 end
 local function ally_chips(a)
   local out = {}
-  -- an ally played this turn waits: it first strikes at the end of your next turn
-  if a.wet then out[#out + 1] = { { t = 'Next turn' } } end
   if a.guard then out[#out + 1] = { { t = 'Guard' } } end
   if a.barbed > 0 then out[#out + 1] = { { i = 'thorn', t = tostring(a.barbed) } } end
   if a.flourish > 0 then out[#out + 1] = { { i = 'up', t = tostring(a.flourish) } } end
@@ -538,36 +585,38 @@ local function ally_chips(a)
   return out
 end
 
--- a row of one pill and chips, centred in a lane; drops chips that do not fit
-local function badge_row(x0, y, ic, t, chips, h)
-  local w = pill_w(t)
-  local list = {}
+-- the action of a character and its effects in boxes, centred in a lane; drops chips that do not fit. Returns where
+-- the action stands
+local function badge_row(x0, y, ic, t, chips)
+  local w0 = act_w(t)
+  local w, list = w0, {}
   for _, c in ipairs(chips) do
     local cw = chip_w(c)
-    if w + 4 + cw <= 156 then list[#list + 1] = c; w = w + 4 + cw end
+    if w + 5 + cw <= 156 then list[#list + 1] = c; w = w + 5 + cw end
   end
   local x = x0 + (160 - w) // 2
-  x = x + pill(x, y, ic, t, h) + 4
-  for _, c in ipairs(list) do x = x + chip(x, y + ((h or 28) - 24) // 2, c) + 4 end
+  act_at(x, y, ic, t)
+  local cx = x + w0 + 5
+  for _, c in ipairs(list) do cx = cx + chip(cx, y + 2, c) + 5 end
+  return x, w0
 end
 
--- health bar and number; a foe's block sits in a shield in front of the bar
+-- health: a solid bar and the number left; a foe's block sits in a shield in front of the bar
 local function hp_row(x0, y, cur, mx, block)
-  local t = cur .. '/' .. mx
+  local t = tostring(cur)
   local bw = 0
-  if block and block > 0 then bw = math.max(26, L.width(tostring(block), 20, true) + 12) + 5 end
-  local barw = bw > 0 and 66 or 84
-  local w = bw + barw + 6 + L.width(t, 20)
+  if block and block > 0 then bw = math.max(24, L.width(tostring(block), 18, true) + 12) + 5 end
+  local barw = bw > 0 and 62 or 80
+  local w = bw + barw + 6 + L.width(t, 18)
   local x = x0 + (160 - w) // 2
   if bw > 0 then
     local sw, sx = bw - 5, x
-    L.clear(sx, y - 8, sw, 28)
-    center(sx, sw, y - 9, tostring(block), 20, true)
-    vec(function(gg) V.shield(gg, sx, y - 8, sw, 28) end)
+    number_in(sx + sw // 2, y + 3, block, 18)
+    vec(function(gg) V.shield(gg, sx, y - 5, sw, 20) end)
     x = x + bw
   end
-  hatch_bar(x, y, barw, 14, cur / mx)
-  L.text(x + barw + 6, y - 5, t, 20)
+  hatch_bar(x, y, barw, 10, cur / mx)
+  L.text(x + barw + 6, y - 5, t, 18)
 end
 
 local function sel_card(F) return S.sel and F.hand[S.sel] end
@@ -576,27 +625,24 @@ local function sel_card(F) return S.sel and F.hand[S.sel] end
 local function draw_card_view(def, title, notes, ally, shown_name)
   center(0, W, 42, title, 20)
   local cx, cy = 90, 66
-  L.sprite('full_' .. def.ink, cx - 8, cy - 8)
-  ink_mark(def.ink, cx - 8 + 146, cy - 8 + 5, 26)
-  center(cx - 7, 56, cy + 4, tostring(def.cost), 32, true)
+  L.sprite('leafbig', cx - 3, cy - 3)
+  number_in(cx + 11, cy + 11, def.cost, 20)
+  if D.INK_ICON[def.ink] then L.sprite('icon36_' .. D.INK_ICON[def.ink], cx + 252, cy + 10) end
   local dn = shown_name or def.name
   local ns = L.width(dn, 32) > 200 and 25 or 32
-  center(cx + 46, 236, cy + 22 + (ns == 25 and 4 or 0), dn, ns)
-  -- the picture, 250 x 138, fills the width of the card: the frame's inner panel is cleared for it (0.5.0)
-  L.clear(cx + 24, cy + 63, 256, 143)
+  center(cx + 8, 292, cy + 16 + (ns == 25 and 4 or 0), dn, ns)
+  L.fill(cx + 34, cy + 57, 240, 1)
   L.sprite('cardview_' .. (def.ckey or def.pic), cx + 25, cy + 65)
   local typ = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[def.type]
   local rr = def.type ~= 'curse' and not def.token and ({ c = 'Common', u = 'Uncommon', r = 'Rare', s = 'Starter' })[def.rar]
   center(cx, 300, cy + 210, rr and (typ .. ' · ' .. rr) or typ, 20)
-  if rr and def.rar ~= 's' then L.clear(cx + 139, cy + 393, 22, 22); L.sprite('rar_' .. def.rar .. '20', cx + 140, cy + 394) end
+  if rr and def.rar ~= 's' then L.sprite('rar_' .. def.rar .. '20', cx + 144, cy + 384) end
   local atk, hp = def.atk, def.hp
   if ally then atk, hp = ally.atk, ally.hp end
   rich(cx + 26, cy + 238, def.text, 20, 248, 'center')
   if def.type == 'ally' then
-    L.clear(cx + 12, cy + 372, 36, 36); L.clear(cx + 252, cy + 372, 36, 36)
-    center(cx + 10, 40, cy + 376, tostring(atk), 25, true)
-    center(cx + 250, 40, cy + 376, tostring(hp), 25, true)
-    vec(function(gg) V.atk(gg, cx + 10, cy + 370, 40); V.hp(gg, cx + 250, cy + 370, 40) end)
+    L.sprite('k_sword', cx + 24, cy + 382); number_in(cx + 60, cy + 393, atk, 25)
+    L.sprite('b_heart', cx + 258, cy + 382); number_in(cx + 244, cy + 393, hp, 25)
   end
   local y = cy + 430
   for i = 1, math.min(3, #notes) do
@@ -622,32 +668,31 @@ end
 local function combat_head(F)
   local X = S.run
   if X and X.fight == F then
-    local wh = RU.where(X)
-    text(10, 5, wh, 25)
+    local wh = 'Vol. ' .. RU.where(X)
+    text(10, 7, wh, 20, { bold = true })
     -- Vial slots: tap one to use it
-    local vx = 20 + L.width(wh, 25)
+    local vx = 22 + L.width(wh, 20, true)
     for i = 1, D.VIAL_SLOTS do
       local v = F.vials[i]
-      local x = vx + (i - 1) * 28
-      L.sprite(v and 'b_vial' or 'b_vial_empty', x, 9)
+      local x = vx + (i - 1) * 27
+      L.sprite(v and 'b_vial' or 'b_vial_empty', x, 7)
       if v then
         local slot = i
-        if S.vsel == i then vec(function(gg) V.rect(gg, x - 3, 6, 28, 29, 2) end) end
-        hit(x - 4, 0, 28, 36, function() S.sel = nil; S.vsel = (S.vsel ~= slot) and slot or nil end,
+        if S.vsel == i then L.invert(x - 3, 4, 28, 29, 'slab', 3) end
+        hit(x - 4, 0, 27, 37, function() S.sel = nil; S.vsel = (S.vsel ~= slot) and slot or nil end,
           function() S.sel = nil; S.vsel = slot end)
       end
     end
   else
-    text(10, 5, 'Practice', 25)
+    text(10, 7, 'Practice', 20, { bold = true })
   end
-  center(170, 120, 5, 'Turn ' .. F.turn, 25)
-  text(304, 8, 'Log', 20)
-  L.sprite('b_deck', 358, 9)
-  text(383, 5, tostring(#F.draw + #F.discard + #F.hand), 25)
-  L.sprite('b_menu', 446, 9)
-  vec(function(gg) V.rect(gg, 436, 6, 40, 28, 1); V.rect(gg, 296, 6, 50, 28, 1); V.line(gg, 0, 36, W, 36, 1) end)
-  hit(430, 0, 50, 36, function() if X and X.fight == F then S.rv = { kind = 'menu' } else S.view = { kind = 'menu' } end end)
-  hit(290, 0, 60, 36, function() S.view = { kind = 'lastturn' } end)
+  center(0, W, 7, 'Turn ' .. F.turn, 20)
+  local n = tostring(#F.draw + #F.discard + #F.hand)
+  local nx = 428 - L.width(n, 18)
+  text(nx, 8, n, 18); L.sprite('i_deck', nx - 20, 10)
+  L.sprite('b_menu', 446, 8)
+  line(8, 37, W - 16, 2)
+  hit(430, 0, 50, 38, function() if X and X.fight == F then S.rv = { kind = 'menu' } else S.view = { kind = 'menu' } end end)
 end
 
 local function draw_menu()
@@ -679,7 +724,7 @@ end
 -- Redraft: pick a card from the discard pile to return to the hand (12 to a page, newest first)
 local function draw_redraft(F)
   center(0, W, 50, 'Redraft', 32)
-  center(0, W, 96, 'Tap a card in your discard pile, then Return it to your hand.', 18)
+  say_center(0, W, 96, 'Tap a card in your discard pile, then Return it to your hand.', 18)
   local n = #F.discard
   local pages = math.max(1, (n + 11) // 12)
   S.rdpage = math.min(S.rdpage or 1, pages)
@@ -706,7 +751,7 @@ end
 local function draw_pick_hand(F)
   local copy = F.pending.mode == 'copy'
   center(0, W, 50, copy and 'Recopy' or 'Erase a card', 32)
-  center(0, W, 96, copy and 'Tap a card in your hand to copy it.' or 'Tap a card in your hand to Erase it for this fight.', 18)
+  say_center(0, W, 96, copy and 'Tap a card in your hand to copy it.' or 'Tap a card in your hand to Erase it for this fight.', 18)
   for j = 0, math.min(#F.hand, 12) - 1 do
     local idx = j + 1
     local x, y = 4 + (j % 4) * 120, 130 + (j // 4) * 150
@@ -733,7 +778,7 @@ local function draw_result(F)
   -- the last events of the fight
   local y = 470
   center(0, W, y, 'The last lines of the fight', 18)
-  for i = math.max(1, #F.log - 5), #F.log do y = y + 22; center(0, W, y, F.log[i], 18) end
+  for i = math.max(1, #F.log - 5), #F.log do y = y + 22; say_center(0, W, y, F.log[i], 18) end
 end
 
 ------------------------------------------------------------------ following the end of turn
@@ -755,25 +800,24 @@ local function head(gg, x, y, up, lw)
   local t = up and -11 or 11
   gg:polygon({ x - 7, y - t, x + 7, y - t, x, y }, { fill = true })
 end
--- ally to foe: up at x + 66, across at y 217, into the foe's health row; foe to ally: down at
--- x + 94, across at y 209, into the ally's badge; foe to hero: straight down at x + 112, stopping
--- above the lane notes row so it never covers a word
-local function arrow(gg, fk, fl, tk, tl, heavy)
+-- in the gap between the two rows, y 200 to 222. Ally to foe goes up at x + 64, across at y 215; foe to ally comes down at
+-- x + 96, across at y 207. Foe to hero runs down the middle of an open lane, or along its edge past an ally
+local function arrow(gg, fk, fl, tk, tl, heavy, past)
   local lw, dashed = heavy and 3 or 2, not heavy
   if fk == 'ally' and tk == 'foe' then
-    local xa, xt = LANE_X[fl] + 66, LANE_X[tl] + 66
-    if fl == tl then seg(gg, xa, 226, xa, 214, lw, dashed)
-    else seg(gg, xa, 226, xa, 217, lw, dashed); seg(gg, xa, 217, xt, 217, lw, dashed); seg(gg, xt, 217, xt, 214, lw, dashed) end
-    head(gg, xt, 203, true, lw)
+    local xa, xt = LANE_X[fl] + 64, LANE_X[tl] + 64
+    if fl == tl then V.line(gg, xa, 221, xa, 211, lw)
+    else seg(gg, xa, 221, xa, 215, lw, dashed); seg(gg, xa, 215, xt, 215, lw, dashed); seg(gg, xt, 215, xt, 211, lw, dashed) end
+    head(gg, xt, 200, true, lw)
   elseif fk == 'foe' and tk == 'ally' then
-    local xf, xt = LANE_X[fl] + 94, LANE_X[tl] + 94
-    if fl == tl then seg(gg, xf, 206, xf, 215, lw, dashed)
-    else seg(gg, xf, 206, xf, 209, lw, dashed); seg(gg, xf, 209, xt, 209, lw, dashed); seg(gg, xt, 209, xt, 215, lw, dashed) end
-    head(gg, xt, 226, false, lw)
+    local xf, xt = LANE_X[fl] + 96, LANE_X[tl] + 96
+    if fl == tl then V.line(gg, xf, 200, xf, 210, lw)
+    else seg(gg, xf, 200, xf, 207, lw, dashed); seg(gg, xf, 207, xt, 207, lw, dashed); seg(gg, xt, 207, xt, 210, lw, dashed) end
+    head(gg, xt, 222, false, lw)
   elseif fk == 'foe' and tk == 'hero' then
-    local xf = LANE_X[fl] + 112
-    seg(gg, xf, 206, xf, 327, lw, dashed)
-    head(gg, xf, 338, false, lw)
+    local xf = LANE_X[fl] + (past and (fl == 3 and 153 or 160) or 80)
+    seg(gg, xf, 201, xf, 348, lw, dashed)
+    head(gg, xf, 361, false, lw)
   end
 end
 
@@ -835,7 +879,7 @@ local function draw_res_panel(F)
       if y > 700 then break end
     end
     center(0, W, 730, 'Tap to start your turn.', 20, true)
-    center(0, W, 758, 'Tap Log at the top to read this turn again.', 18)
+    say_center(0, W, 758, 'Tap the message above the hand to read this turn again.')
     return
   end
   local act = res.act
@@ -856,7 +900,7 @@ local function draw_res_panel(F)
       y = y + rich(20, y, lines[i], 18, 440, 'center', 21)
     end
   end
-  center(0, W, 760, by_tap() and 'Tap for the next one.' or ('Next in ' .. secs(U.cfg.delay) .. '. Tap to go on now.'), 18)
+  say_center(0, W, 760, by_tap() and 'Tap for the next one.' or ('Next in ' .. secs(U.cfg.delay) .. '. Tap to go on now.'), 18)
 end
 
 local function draw_lastturn(F)
@@ -867,7 +911,7 @@ local function draw_lastturn(F)
     center(0, W, y, 'No turn has ended yet.', 20); y = y + 30
   else
     text(20, y, 'Health', 20, { bold = true }); y = y + 26
-    if #T.changes == 0 then text(30, y, 'No one lost health.', 18); y = y + 22 end
+    if #T.changes == 0 then say(30, y, 'No one lost health.', 18); y = y + 22 end
     for _, c in ipairs(T.changes) do
       local s
       if c.new then s = c.name .. ' joined with ' .. c.to
@@ -878,11 +922,11 @@ local function draw_lastturn(F)
     y = y + 12
     text(20, y, 'What happened, in order', 20, { bold = true }); y = y + 26
     for i, s in ipairs(T.lines) do
-      if y > 740 then text(30, y, 'and ' .. (#T.lines - i + 1) .. ' more', 18); break end
+      if y > 740 then say(30, y, 'and ' .. (#T.lines - i + 1) .. ' more', 18); break end
       y = y + rich(30, y, i .. '. ' .. s, 18, 420, nil, 21)
     end
   end
-  center(0, W, 768, 'Tap to close', 20)
+  say_center(0, W, 768, 'Tap to close', 18)
   local function shut() U.light = true; S.view = nil end
   hit(0, 32, W, H - 32, shut, shut)
 end
@@ -924,7 +968,7 @@ local function draw_combat()
       -- the hero page: full engraving, current numbers, then what is always in effect
       local h = F.hero
       center(0, W, 40, D.HERO.name, 32)
-      center(0, W, 78, D.HERO.title, 18)
+      say_center(0, W, 78, D.HERO.title, 18)
       local hk = D.HERO.key
       L.sprite(hk .. '_196', 14, 104)
       local x, y = 226, 108
@@ -939,7 +983,7 @@ local function draw_combat()
       stat('Discard', tostring(#F.discard))
       if h.faded > 0 then stat('Faded', h.faded .. (h.faded == 1 and ' turn' or ' turns')) end
       if h.blot > 0 then stat('Blot', tostring(h.blot)) end
-      if h.faded == 0 and h.blot == 0 then text(x, y, 'No effects on you now.', 18); y = y + 28 end
+      if h.faded == 0 and h.blot == 0 then say(x, y, 'No effects on you now.', 18); y = y + 28 end
       local lines = {}
       if h.faded > 0 then lines[#lines + 1] = '*Faded:* your attacks deal 25 percent less. Strike deals 4.' end
       if h.blot > 0 then lines[#lines + 1] = '*Blot:* you lose that much health at the start of your turn, then Blot falls by 1.' end
@@ -963,10 +1007,10 @@ local function draw_combat()
       local ty = math.max(388, y + 6)
       text(14, ty, 'Always in effect', 20, { bold = true }); ty = ty + 26
       for i, s0 in ipairs(lines) do
-        if ty > 748 then text(20, ty, 'and ' .. (#lines - i + 1) .. ' more', 18); break end
+        if ty > 748 then say(20, ty, 'and ' .. (#lines - i + 1) .. ' more', 18); break end
         ty = ty + rich(20, ty, s0, 18, 440, nil, 21) + 4
       end
-      center(0, W, 770, 'Tap to close', 18)
+      say_center(0, W, 770, 'Tap to close', 18)
       hit(0, 32, W, H - 32, function() S.view = nil end, function() S.view = nil end)
     elseif v.kind == 'foe' then
       local f = F.foes[v.lane]
@@ -1013,7 +1057,7 @@ local function draw_combat()
           rich(40, y + 10, s, 18, 400, nil, 20)
           y = y + 82
         end
-        if y + 30 <= 800 then center(0, W, y + 10, 'Tap to close', 20) end
+        if y + 30 <= 800 then say_center(0, W, y + 10, 'Tap to close', 18) end
         hit(0, 32, W, H - 32, function() S.view = nil end, function() S.view = nil end)
       end
     end
@@ -1038,8 +1082,8 @@ local function draw_combat()
   -- where a foe fell: the ink left of it, until the lane fills or the turn after its fall ends
   for l = 1, 3 do
     if not F.foes[l] and F.fallen and F.fallen.foe[l] and not C.covered(F, l) then
-      L.sprite('fallen_foe', LANE_X[l] + 38, 72)
-      if not fxs['foe' .. l] then center(LANE_X[l], 160, 163, 'Blotted out', 20) end   -- step words show instead
+      L.sprite('fallen_foe', LANE_X[l] + 24, 64)
+      if not fxs['foe' .. l] then center(LANE_X[l], 160, 161, 'Blotted out', 20) end   -- step words show instead
     end
   end
   for l = 1, 3 do
@@ -1047,22 +1091,22 @@ local function draw_combat()
     if f and f.span == 2 then x0 = x0 + 80 end          -- the Leviathan sits across two lanes
     if f then
       local ic, t = C.intent(f, F)
-      badge_row(x0, 41, ic, t, foe_chips(f))
+      badge_row(x0, 38, ic, t, foe_chips(f))
       local n = lane_art(f.key)
       local pw, ph = L.sprite_size(n)
-      if pw then L.sprite(n, x0 + (160 - pw) // 2, ph >= 96 and 66 or 72) end
+      if pw then L.sprite(n, x0 + (160 - pw) // 2, 65) end
       local t = fxs['foe' .. l]
       local wd, ws = nil, 20
       if t then wd, ws = fx_words(t, 156) end
-      if wd then center(x0, 160, 163 + (20 - ws) // 2, wd, ws, true)
-      else center(x0, 160, 163, (f.boss or f.elite) and D.FOES[f.key].short or f.name, 20) end
-      hp_row(x0, 190, math.max(0, f.hp), f.max, f.block)
+      if wd then center(x0, 160, 161 + (20 - ws) // 2, wd, ws, true)
+      else center(x0, 160, 161, (f.boss or f.elite) and D.FOES[f.key].short or f.name, 20) end
+      hp_row(x0, 186, math.max(0, f.hp), f.max, f.block)
       local lane = l
       if tg and tkind == 'foe' and tg[l] then
-        vec(function(gg) V.double(gg, x0 + 4, 39, 152, 170) end)
-        hit(x0, 33, 160, 180, function() U.act(F, lane) end, function() S.view = { kind = 'foe', lane = lane } end)
+        vec(function(gg) V.rect(gg, x0 + 3, 40, 154, 166, 2) end)
+        hit(x0, 38, 160, 164, function() U.act(F, lane) end, function() S.view = { kind = 'foe', lane = lane } end)
       else
-        hit(x0, 33, 160, 180, function() S.sel = nil end, function() S.view = { kind = 'foe', lane = lane } end)
+        hit(x0, 38, 160, 164, function() S.sel = nil end, function() S.view = { kind = 'foe', lane = lane } end)
       end
     end
   end
@@ -1070,58 +1114,56 @@ local function draw_combat()
     local t = fxs['foe' .. l]
     if t and not F.foes[l] then
       local wd, ws = fx_words(t, 156)
-      if wd then center(LANE_X[l], 160, 163 + (20 - ws) // 2, wd, ws, true) end
+      if wd then center(LANE_X[l], 160, 161 + (20 - ws) // 2, wd, ws, true) end
     end
   end
 
-  -- allies: the picture at y 256
+  -- allies are the foes turned round (0.10.0): health next to the arrow, the name, the figure, and the action at the foot
   for l = 1, 3 do
     local a, x0 = F.allies[l], LANE_X[l]
     local lane = l
     if a then
-      badge_row(x0, 226, 'sword', tostring(a.atk), ally_chips(a), 26)
-      L.sprite('ally_' .. a.key, x0 + 49, 256)
+      if pv.falls[l] and not res then
+        L.fill(x0 + 18, 225, 76, 10); L.wipe(x0 + 19, 226, 74, 8); L.hatch(x0 + 20, 227, 72, 6, 5)
+        text(x0 + 99, 219, 'Falls', 18, { bold = true })
+      else hp_row(x0, 225, a.hp, a.max) end
       local t = fxs['ally' .. l]
       local wd, ws = nil, 20
       if t then wd, ws = fx_words(t, 156) end
-      if wd then center(x0, 160, 314 + (20 - ws) // 2, wd, ws, true)
-      else
-        local nm = a.name
-        local nw = 18 + L.width(nm, 20)
-        L.sprite('i_' .. (D.INK_ICON[D.CARDS[a.key].ink] or 'diamond'), x0 + (160 - nw) // 2, 319)
-        text(x0 + (160 - nw) // 2 + 18, 314, nm, 20)
-      end
-      if pv.falls[l] and not res then
-        local w = 84 + 6 + L.width('Falls', 20, true)
-        local x = x0 + (160 - w) // 2
-        L.sprite('falls_bar', x, 340)
-        L.text(x + 90, 335, 'Falls', 20, { bold = true })
-      else
-        hp_row(x0, 340, a.hp, a.max)
+      if wd then center(x0, 160, 237 + (20 - ws) // 2, wd, ws, true)
+      else center(x0, 160, 237, a.name, L.width(a.name, 20) > 156 and 18 or 20) end
+      L.sprite('ally_' .. a.key, x0 + 24, 261)
+      local ax, aw = badge_row(x0, 335, 'sword', tostring(a.atk), ally_chips(a))
+      -- an ally played this turn waits: it first strikes at the end of your next turn. It is gray, with the hourglass on it
+      if a.wet then
+        L.gray(x0 + 24, 261, 112, 76); L.gray(ax, 336, aw, 27)
+        local gx, gy = x0 + 63, 280
+        for _, q in ipairs({ { 1, 0, 32, 8 }, { 5, 8, 24, 8 }, { 10, 16, 14, 6 }, { 5, 22, 24, 8 }, { 1, 30, 32, 8 } }) do L.clear(gx + q[1], gy + q[2], q[3], q[4]) end
+        L.sprite('glass', gx, gy)
       end
     end
     if not a and fxs['ally' .. l] then
       local wd, ws = fx_words(fxs['ally' .. l], 156)
-      if wd then center(x0, 160, 314 + (20 - ws) // 2, wd, ws, true) end
+      if wd then center(x0, 160, 237 + (20 - ws) // 2, wd, ws, true) end
     elseif not a and F.fallen and F.fallen.ally[l] and not (tg and tg[l]) then
       -- where an ally fell: the blot, until the lane fills or the turn after its fall ends
-      L.sprite('ally_fallen', x0 + 49, 256)
-      center(x0, 160, 314, 'Blotted out', 20)
+      L.sprite('ally_fallen', x0 + 24, 261)
+      center(x0, 160, 237, 'Blotted out', 20)
     end
     if tg and tg[l] and (tkind == 'lane' or tkind == 'ally') then
       if a then
-        vec(function(gg) V.double(gg, x0 + 4, 222, 152, 134) end)
+        vec(function(gg) V.rect(gg, x0 + 3, 214, 154, 150, 2) end)
       else
-        L.sprite('lane_open', x0 + 16, 224)
-        L.sprite('i_plus', x0 + 69, 244)
-        center(x0, 160, 268, 'Open lane', 20, true)
-        center(x0, 160, 292, 'Tap to play', 18)
-        center(x0, 160, 312, (S.psel and D.HERO.power or cdef or vdef).name, 18)
+        L.sprite('lane_open', x0 + 16, 226)
+        L.sprite('i_plus', x0 + 69, 246)
+        center(x0, 160, 270, 'Open lane', 20, true)
+        say_center(x0, 160, 294, 'Tap to play')
+        center(x0, 160, 316, (S.psel and D.HERO.power or cdef or vdef).name, 18)
       end
-      hit(x0, 220, 160, 136, function() U.act(F, lane) end,
+      hit(x0, 216, 160, 148, function() U.act(F, lane) end,
         a and function() S.view = { kind = 'ally', lane = lane } end or nil)
     elseif a then
-      hit(x0, 220, 160, 136, function() S.sel = nil end, function() S.view = { kind = 'ally', lane = lane } end)
+      hit(x0, 216, 160, 148, function() S.sel = nil end, function() S.view = { kind = 'ally', lane = lane } end)
     end
   end
 
@@ -1130,27 +1172,28 @@ local function draw_combat()
     for _, t in pairs(fxs) do
       if (t.hits > 0 or t.dead) and not (t.k == act[1] and t.l == act[2]) then
         local fk, fl, tk, tl = act[1], act[2], t.k, t.l
-        vec(function(gg) arrow(gg, fk, fl, tk, tl, true) end)
+        local past = tk == 'hero' and F.allies[fl] and true
+        vec(function(gg) arrow(gg, fk, fl, tk, tl, true, past) end)
       end
     end
   elseif not res and not S.sel then
     for _, a in ipairs(pv.arrows or {}) do
-      vec(function(gg) arrow(gg, a[1], a[2], a[3], a[4], false) end)
+      local past = a[3] == 'hero' and F.allies[a[2]] and true
+      vec(function(gg) arrow(gg, a[1], a[2], a[3], a[4], false, past) end)
     end
   end
   -- the character resolving now
   if act then
     local x0 = LANE_X[act[2]]
-    if act[1] == 'foe' then vec(function(gg) V.double(gg, x0 + 4, 39, 152, 170); V.rect(gg, x0 + 1, 38, 158, 172, 2) end)
-    else vec(function(gg) V.double(gg, x0 + 4, 222, 152, 134); V.rect(gg, x0 + 1, 221, 158, 136, 2) end) end
+    if act[1] == 'foe' then vec(function(gg) V.rect(gg, x0 + 1, 39, 158, 168, 4) end)
+    else vec(function(gg) V.rect(gg, x0 + 1, 213, 158, 152, 4) end) end
   end
 
   -- the hero plate
   local h = F.hero
-  L.sprite(D.HERO.key .. '_head72', 21, 371)
-  -- a thin rule between the ally lanes and the hero (0.2.4)
-  vec(function(gg) V.line(gg, 8, 359, W - 8, 359, 1) end)
-  vec(function(gg) V.rect(gg, 16, 366, 82, 82, 2); V.rect(gg, 19, 369, 76, 76, 1) end)
+  line(8, 366, W - 16, 2)
+  L.sprite(D.HERO.key .. '_head80', 12, 373)
+  local nx = 104 + L.width(D.HERO.name, 20, true)
   do
     -- effects on the hero: icon and number after the name (hold the plate to read them)
     local chips = {}
@@ -1161,51 +1204,62 @@ local function draw_combat()
     for k in pairs(F.charms or {}) do nch = nch + C.charm(F, k) end
     if nch > 0 then chips[#chips + 1] = { { t = (nch == 1 and 'Charm' or ('Charms ' .. nch)) } }; S.charm_chip = true else S.charm_chip = false end
     local ht = fxs.hero0
-    local hw = ht and fx_words(ht, 200)
-    if hw then text(108, 364, hw, 20, { bold = true })
-    elseif #chips == 0 then text(108, 362, D.HERO.name, 25) else
-      text(108, 366, D.HERO.name, 20)
-      local cx = 112 + L.width(D.HERO.name, 20)
-      for _, c in ipairs(chips) do chip(cx, 365, c); cx = cx + chip_w(c) + 4 end
-      if S.charm_chip and not res then S.chip_box = { 112 + L.width(D.HERO.name, 20), 360, cx - 112 - L.width(D.HERO.name, 20), 32 } else S.chip_box = nil end
+    local hw = ht and fx_words(ht, 210)
+    if hw then text(104, 372, hw, 20, { bold = true }) else
+      text(104, 372, D.HERO.name, 20, { bold = true })
+      local cx = nx + 6
+      S.chip_box = nil
+      for _, c in ipairs(chips) do if cx + chip_w(c) <= 320 then chip(cx, 372, c); cx = cx + chip_w(c) + 4 end end
+      if S.charm_chip and not res then S.chip_box = { nx + 4, 368, cx - nx, 32 } end
+      nx = cx
     end
   end
-  L.sprite('i_heart', 108, 397)
-  hatch_bar(128, 396, 100, 16, h.hp / h.max)
-  text(234, 391, h.hp .. '/' .. h.max, 20)
-  L.sprite('i_wardh', 108, 425)
-  text(127, 420, tostring(h.ward), 20, { bold = true })
-  local px = 127 + L.width(tostring(h.ward), 20, true) + 8
+  L.sprite('i_heart', 104, 402)
+  local ht = h.hp .. '/' .. h.max
+  L.sprite('i_wardh', 104, 430)
+  text(125, 426, tostring(h.ward), 20, { bold = true })
+  local px = 125 + L.width(tostring(h.ward), 20, true) + 8
   for i = 1, h.inkmax do
     local nm = i <= h.ink and 'pip_on' or (i <= math.min(F.turn + 1, h.inkmax) and 'pip_off' or 'pip_cap')
-    L.sprite(nm, px + (i - 1) * 17, 426)
+    L.sprite(nm, px + (i - 1) * 17, 431)
   end
-  px = px + h.inkmax * 17 + 4
+  px = px + h.inkmax * 17 + 6
+  local hb = 104                 -- the health bar gives way when the loss has to stand on its line
   if not res then
+    -- what End Turn will cost you, where there is room: by the ink, by the name, or by the health
     local tk = pv.loss > 0 and ('Takes ' .. pv.loss) or 'Safe'
-    local tw = L.width(tk, 18) + 12
-    text(px + 6, 422, tk, 18)
-    vec(function(gg) V.rect(gg, px, 421, tw, 24, pv.loss > 0 and 3 or 1) end)
+    local tw = L.width(tk, 'r18', pv.loss > 0)
+    local o = { bold = pv.loss > 0 }
+    if px + tw <= 318 then text(px, 427, tk, 'r18', o)
+    elseif nx + tw <= 318 then text(nx, 373, tk, 'r18', o)
+    else
+      hb = math.min(104, 318 - tw - L.width(ht, 18) - 12 - 125)
+      text(125 + hb + 12 + L.width(ht, 18), 400, tk, 'r18', o)
+    end
   end
+  hatch_bar(125, 403, hb, 13, h.hp / h.max)
+  text(125 + hb + 6, 399, ht, 18)
   -- hero power and end turn
   local pok = C.power_ok(F)
-  L.sprite('seal28', 340, 371)
-  center(340, 28, 372, tostring(D.HERO.power.cost), 20, true)
   local pn = D.HERO.power.name
-  local ps = L.width(pn, 20) <= 94 and 20 or (L.width(pn, 18) <= 94 and 18 or 16)
-  text(372, 372 + (20 - ps) // 2, pn, ps)
-  vec(function(gg) V.rect(gg, 334, 366, 134, 40, (S.psel and 4) or (pok and 2 or 1)) end)
-  if F.hero.power then vec(function(gg) V.line(gg, 372, 386, 462, 386, 1) end) end
-  hit(334, 366, 134, 40, function()
+  local off = F.hero.power or not pok and not S.psel          -- used, or too dear now
+  L.piece('p' .. pn .. (off and 'g' or S.psel and 's' or 'n'), 322, 370, 152, 38, function(x)
+    L.sprite('seal28', x + 5, 5)
+    number_in(x + 19, 19, D.HERO.power.cost, 18)
+    local ps = L.width(pn, 20) <= 108 and 20 or (L.width(pn, 18) <= 108 and 18 or 16)
+    text(x + 38, 7 + (20 - ps) // 2, pn, ps)
+    if off then L.gray(x + 4, 4, 144, 30) end
+    plaque(x, 0, 152, 38)
+    if S.psel then L.invert(x, 0, 152, 38, 'slab', 2) end
+  end)
+  hit(322, 368, 152, 40, function()
     S.sel, S.vsel = nil, nil
     if D.HERO.power.target == 'none' then C.power(F); S.psel = nil
     elseif S.psel then S.psel = nil
     elseif C.power_ok(F) then S.psel = true end            -- then tap a lane
   end)
-  center(334, 134, 420, res and (res.summary and 'Your turn' or 'Next') or 'End Turn', 20, true)
-  vec(function(gg) V.double(gg, 334, 412, 134, 42) end)
-  hit(334, 412, 134, 42, function() local keep = S.sel; S.sel = nil; S.vsel = nil; U.end_turn(keep) end)
-  hit(6, 356, 320, 104, function() S.sel = nil end, function() S.view = { kind = 'hero' } end)
+  hit(6, 366, 314, 92, function() S.sel = nil end, function() S.view = { kind = 'hero' } end)
+  button(322, 409, 152, 47, res and (res.summary and 'Your turn' or 'Next') or 'End Turn', function() local keep = S.sel; S.sel = nil; S.vsel = nil; U.end_turn(keep) end, true, 25)
   if S.chip_box then local b = S.chip_box; hit(b[1], b[2], b[3], b[4], function() S.view = { kind = 'hero' } end); S.chip_box = nil end
 
   -- the readout
@@ -1239,19 +1293,20 @@ local function draw_combat()
     l1 = F.log[n - 1] or ''
     l2 = F.log[n] or 'Tap a card to select it. Hold to read it.'
   end
-  local maxw = (playbtn or erasebtn) and 368 or 400
-  local lines = {}
-  local h1 = rich(10, 462, l1, 18, maxw, nil, 21, 2)
-  if h1 <= 21 then rich(10, 483, l2, 18, maxw, nil, 21) end
+  line(8, 459, W - 16, 2)
+  local maxw = (playbtn or erasebtn) and 368 or 390
+  -- tap the message to read the last turn again
+  if not card and not vdef and not S.psel then hit(0, 460, 400, 46, function() S.view = { kind = 'lastturn' } end) end
+  local h1 = rich(12, 463, l1, 18, maxw, nil, 20, 2)
+  if h1 <= 20 then rich(12, 483, l2, 18, maxw, nil, 20, 1) end
   if playbtn then
-    button(388, 464, 84, 38, vdef and 'Use' or 'Play', function() U.act(F, nil) end, true, 20)
+    button(388, 463, 84, 40, vdef and 'Use' or 'Play', function() U.act(F, nil) end, true, 20)
   elseif erasebtn then
-    button(388, 464, 84, 38, 'Erase', function() if C.pumice(F, S.sel) then S.sel = nil end end, false, 20)
+    button(388, 463, 84, 40, 'Erase', function() if C.pumice(F, S.sel) then S.sel = nil end end, false, 20)
   else
-    L.sprite('i_deck', 404, 476); text(422, 471, tostring(#F.draw), 20)
-    L.sprite('i_discard', 440, 476); text(458, 471, tostring(#F.discard), 20)
+    L.sprite('i_deck', 404, 474); text(423, 470, tostring(#F.draw), 18)
+    L.sprite('i_discard', 441, 474); text(460, 470, tostring(#F.discard), 18)
   end
-  vec(function(gg) V.line(gg, 0, 506, W, 506, 1) end)
 
   -- the hand, or while the turn resolves, what is happening
   if res then
@@ -1262,6 +1317,7 @@ local function draw_combat()
     local x, y = CARD_POS[i][1], CARD_POS[i][2]
     local issel = S.sel == i
     hand_card(x, y, c, { sel = issel })
+    if issel and D.def(c).type == 'ally' then L.ready('ally_' .. c.key) end      -- read now, so that playing it is quick
     local idx = i
     hit(x, y, 112, 140, function()
       S.vsel = nil
@@ -1290,15 +1346,15 @@ local function draw_test()
     y = y + L.lh(s) + 4
   end
   y = y + 4
-  text(16, y, 'Last paper layer: ' .. L.last_ms .. ' ms, ' .. L.builds .. ' builds, mode ' .. L.mode, 18); y = y + 22
+  say(16, y, 'Last paper layer: ' .. L.last_ms .. ' ms, ' .. L.builds .. ' builds, mode ' .. L.mode, 18); y = y + 22
   text(16, y, 'Timer: ' .. (U.no_timer and 'none, taps step the turn' or 'ctx:after') .. '. Steps: '
     .. (U.cfg.manual and 'by tap' or secs(U.cfg.delay)), 18); y = y + 22
   local P = U.perf
-  text(16, y, 'Frames ' .. P.frames .. ', last ' .. P.last .. ' ms, slowest ' .. P.worst .. ' ms, over 1 s: ' .. P.slow, 18); y = y + 22
+  say(16, y, 'Frames ' .. P.frames .. ', last ' .. P.last .. ' ms, slowest ' .. P.worst .. ' ms, over 1 s: ' .. P.slow, 18); y = y + 22
   y = y + rich(16, y, 'Slowest: ' .. (P.what ~= '' and P.what or 'none yet'), 18, 448, nil, 20)
-  text(16, y, 'Inputs ' .. U.inputs .. ', last save ' .. U.save_ms .. ' ms, saves written ' .. U.saves .. ', skipped ' .. U.saves_skipped, 18) ; y = y + 22
-  text(16, y, 'Redraws asked again ' .. U.V.late .. ', taps held back ' .. U.V.ignored .. ', frames kept ' .. U.V.kept, 18); y = y + 22
-  text(16, y, 'Pictures read ' .. L.reads .. ' (' .. L.read_ms .. ' ms), failed ' .. L.read_fail, 18); y = y + 22
+  say(16, y, 'Inputs ' .. U.inputs .. ', last save ' .. U.save_ms .. ' ms, saves written ' .. U.saves .. ', skipped ' .. U.saves_skipped, 18) ; y = y + 22
+  say(16, y, 'Redraws asked again ' .. U.V.late .. ', taps held back ' .. U.V.ignored .. ', frames kept ' .. U.V.kept, 18); y = y + 22
+  say(16, y, 'Pictures read ' .. L.reads .. ' (' .. L.read_ms .. ' ms), failed ' .. L.read_fail, 18); y = y + 22
   -- the host's own figures, if it has them (memory above all)
   local pi = ''
   pcall(function()
@@ -1347,7 +1403,7 @@ local function draw_settings()
   y = y + rich(30, y, (auto and ('Now each step stays ' .. secs(U.cfg.delay) .. ', then the next one comes.') or 'Now each step waits for a tap.') .. ' A tap always moves on at once.', 18, 420, nil, 21)
   if U.no_timer then rich(30, y, 'This reader gave the game no timer, so steps wait for a tap.', 18, 420, nil, 21) end
   text(30, 452, 'Frame time', 20, { bold = true })
-  text(30, 476, 'Shows how long each screen took to draw, bottom left.', 18)
+  say(30, 476, 'Shows how long each screen took to draw, bottom left.', 18)
   choice(30, 504, 200, 48, 'Hidden', function() U.cfg.timing = false; save_settings() end, not U.cfg.timing)
   choice(250, 504, 200, 48, 'Shown', function() U.cfg.timing = true; save_settings() end, U.cfg.timing)
   text(30, 568, 'The Library', 20, { bold = true })
@@ -1546,6 +1602,7 @@ end
 
 U.HITS = function() return HITS end
 local KIT = { U = U, S = S, L = L, V = V, RU = RU, text = text, center = center, rich = rich, button = button, hit = hit, bar = hatch_bar,
+  say = say, say_center = say_center, line = line, plaque = plaque, large_card = large_card, number_in = number_in,
   vec = vec, hand_card = hand_card, draw_card_view = draw_card_view, card_notes = card_notes, clock = U.clock, lane_art = lane_art, big_art = big_art }
 RU.init(KIT)
 LB.init(KIT)

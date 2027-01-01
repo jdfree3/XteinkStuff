@@ -10,7 +10,7 @@ def run(build):
     def c(n, act): R[n] = h.cost(act); settle()
     c('open the menu, first time', None)
     c('Begin a Run', lambda: h.tap(240, 445))
-    c('pick a hero, first time', lambda: h.tap(150, 100)); c('pick a hero again', lambda: h.tap(50, 100))
+    c('pick a hero, first time', lambda: h.tap(150, 90)); c('pick a hero again', lambda: h.tap(50, 90))
     E("""A=__TEST.api; S=A.S; D=A.D; Run=A.Run; D.AMBUSH=0; S.pick_hero,S.pick_ink='thistle','lamp'; S.screen='run'; A.RU.new_run('thistle','lamp',7)""")
     if h.L.eval('S.run.phase') == 'chapter': c('open a chapter heading', None); E("S.run.phase='map'")
     c('open the map', None)
@@ -36,6 +36,10 @@ def run(build):
     E("S.screen='challenges'"); c('open the challenges', None); c('switch one on', lambda: h.tap(240, 120)); c('switch another on', lambda: h.tap(240, 180))
     E("S.screen='run'; A.RU.new_run('thistle','lamp',7); S.run.phase='event'; S.run.event={key='court',stage='choose'}"); c('open a Marginal Note', None); c('take a choice', lambda: h.tap(240, 380))
     E("S.run.phase='won'; S.endpage='score'"); c('open the results', None)
+    E("S.run.phase='reward'; S.run.reward={title='Victory',lines={},leaf=17,vial='gall',cards={'archangel','bramble','hart'},stood={'hedgehog','squire'}}; S.rsel=nil"); c('open a reward', None)
+    c('choose a card', lambda: h.tap(240, 330)); c('choose another', lambda: h.tap(80, 330))
+    E("Run.fill_pedlar=Run.fill_pedlar; S.rsel=nil; S.run.phase='map'; for id,n in pairs(S.run.map.nodes) do n.t='P' end for id in pairs(Run.reachable(S.run)) do if id~='boss' then Run.enter(S.run,id) break end end"); c('open the shop', None)
+    c('choose a ware', lambda: h.tap(75, 240)); c('choose another ware', lambda: h.tap(240, 240)); c('choose a relic', lambda: h.tap(40, 535))
     return R
 a = run(os.path.join(H_, '..', 'build')); b = run(sys.argv[1]) if len(sys.argv) > 1 else {}
 for k in a: print('%-28s %8d%s' % (k, a[k], '   before %8d' % b[k] if b else ''))

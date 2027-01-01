@@ -437,6 +437,9 @@ function Run.after_fight(X)
     rw.cards[#rw.cards + 1] = inkwell_card(X)
   end
   if rw.cards and kind ~= 'duel' and owned(X, 'misprinted_plate') then rw.redraw = true end
+  -- who stood with you at the end, for the foot of the page
+  rw.stood = {}
+  for l = 1, 3 do local a = X.fight and X.fight.allies[l]; if a then rw.stood[#rw.stood + 1] = a.key end end
   X.reward = rw
   X.fight = nil
   X.phase = 'reward'

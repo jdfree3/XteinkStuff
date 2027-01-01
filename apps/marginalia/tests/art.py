@@ -9,21 +9,27 @@ L = lua55.LuaRuntime(); L.execute("package.path='%s/app/src/?.lua;'..package.pat
 have = lambda n: L.eval("I['%s'] ~= nil" % n)
 need = []
 for k, t in L.execute("local o={} for k,c in pairs(D.CARDS) do o[k]=c.type end return o").items():
-    need += ['handpic_' + k, 'cardview_' + k] + (['ally_' + k] if t == 'ally' else [])
+    need += ['handpic_' + k, 'mid_' + k, 'cardview_' + k] + (['ally_' + k] if t == 'ally' else [])
 for k, a in L.execute("local o={} for k,f in pairs(D.FOES) do o[k]=(D.FOE_ART[k] or f.art or k)..'|'..(D.FOE_BIG[k] or f.art or k) end return o").items():
     l, b = a.split('|'); need += ['lane_' + l, 'big_' + b]
 need += ['lane_' + k for k in L.execute("local o={} for k in pairs(D.BOSS) do o[k]=1 end return o").keys()]
-need += [h + s for h in L.execute("local o={} for k in pairs(D.HEROES) do o[k]=1 end return o").keys() for s in ('_head72', '_196')]
+need += [h + s for h in L.execute("local o={} for k in pairs(D.HEROES) do o[k]=1 end return o").keys() for s in ('_head80', '_196', '_240', '_292')]
+need += ['rl_' + k for k in L.execute("local o={} for k in pairs(D.RELICS) do o[k]=1 end return o").keys()]
+# every chapter and ending begins with a letter that is drawn
+need += ['cap_' + c for c in set(L.execute("local o={} local function f(t) for _,v in pairs(t) do if type(v)=='table' then f(v) elseif type(v)=='string' then o[#o+1]=v:sub(1,1) end end end f(require('lore').CHAPTER) f(require('lore').ENDING) return o").values()) if c.isupper()]
 bad += ['not packed: ' + n for n in need if not have(n)]
-src = ''.join(open(os.path.join(R, 'app', 'src', f)).read() for f in ('ui.lua', 'runui.lua'))
+src = ''.join(open(os.path.join(R, 'app', 'src', f)).read() for f in ('ui.lua', 'runui.lua', 'library.lua'))
 import re
 bad += ['drawn but not packed: ' + n for n in re.findall(r"L\.(?:try_)?sprite\('(\w+)',", src) if not have(n)]
 n = 0
 lst = os.path.join(R, 'Marginalia art asset list detailed.csv')
+# sizes that changed after the list was made (0.10.0)
+NEW = lambda k, w, h: (250, 138) if k.startswith('cardview_') else (112, 76) if k.startswith('ally_') else (112, 96) if k == 'fallen_foe' or k.startswith('lane_') and (w, h) == (84, 84) else (w, h)
 for x in csv.DictReader(open(lst, encoding='utf-8-sig')):
+    if x['File key'].endswith('_head72'): x['File key'] = x['File key'].replace('72', '80'); x['Width'] = x['Height'] = 80
     k = {'ally_warren': 'ally_kit', 'ally_greening': 'ally_sapling'}.get(x['File key'], x['File key']).replace('book_worm', 'bookworm'); n += 1
     a = cv2.imread(os.path.join(R, 'art', 'ink', 'png', k + '.png'), 0)
     if a is None: bad.append('no picture: ' + k)
-    elif a.shape[::-1] != ((250, 138) if k.startswith('cardview_') else (int(x['Width']), int(x['Height']))): bad.append('size: %s %s' % (k, a.shape[::-1]))
+    elif a.shape[::-1] != NEW(k, int(x['Width']), int(x['Height'])): bad.append('size: %s %s' % (k, a.shape[::-1]))
 print('%d pictures needed by the game, %d rows on the asset list' % (len(set(need)), n))
 print('all ok' if not bad else '\n'.join(bad)); sys.exit(bool(bad))

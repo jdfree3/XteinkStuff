@@ -3,8 +3,7 @@
     python3 apps/marginalia/tools/pack_sprites.py
 
 Since 0.5.0 all art is pure black and white and is drawn into the paper layer, so there is one data file and
-no grey pictures. Sources: art/ink/png/*.png (tools/make_ink.py) and the card frames hand_ and full_ in
-art/gen/spritedata.lua (tools/make_sprites.py). Pictures in UNUSED are drawn but not packed: no screen uses them.
+no grey pictures. Source: art/ink/png/*.png (tools/make_ink.py). Pictures in UNUSED are drawn but not packed: no screen uses them.
 
   app/data/sprites.txt     fixed records: '|' + 3 marker characters (record number, base 20) + 397 characters of
                            base64, padded with '.'; stride 402 bytes with the newline
@@ -19,24 +18,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARK = '!$%&*,-:;<>?@[]^_`{}~'[:20]
 PAYLOAD = 397
 CAP = 960 * 1024          # the device read nothing from a 1.06 MB file; 972 KB worked (docs/device-notes.md)
-UNUSED = re.compile(r'(page_art|page_scene|title_frame|plate|slip_wide|gutter|wordmark|icon(24|48)_.*|i_(hex|menu|up|discardx))$')
+UNUSED = re.compile(r'(page_art|page_scene|title_frame|plate|slip_wide|gutter|wordmark|icon48_.*|i_(hex|menu|discardx))$')
 
 
 def mark(n): return MARK[n // 400] + MARK[n // 20 % 20] + MARK[n % 20]
-
-def load(path):
-    return [(m.group(1), int(m.group(2)), int(m.group(3)), m.group(4))
-            for m in re.finditer(r"S\['([^']+)'\] = \{ (\d+), (\d+), '([^']*)' \}", open(path).read())]
-
-def unpack(w, h, b64):
-    """a sprite of spritedata.lua as an image, 0 black and 255 white"""
-    z = base64.b64decode(b64); raw, i = bytearray(), 0
-    while i < len(z):
-        if z[i] == 0: raw += bytes(z[i + 1]); i += 2
-        else: raw.append(z[i]); i += 1
-    bw = (w + 7) // 8
-    a = np.frombuffer(bytes(raw[:bw * h]).ljust(bw * h, b'\0'), np.uint8).reshape(h, bw)
-    return (255 - np.unpackbits(a, axis=1)[:, :w] * 255).astype(np.uint8)
 
 def zero_pack(b):
     out, i, n = bytearray(), 0, len(b)
@@ -54,7 +39,7 @@ def pack(img):
     return (p1, 1) if len(p1) < len(p0) * .92 else (p0, 0)
 
 def main():
-    pics = [(n, unpack(w, h, d)) for n, w, h, d in load(os.path.join(ROOT, 'art', 'gen', 'spritedata.lua')) if n.startswith(('hand_', 'full_'))]
+    pics = []
     P = os.path.join(ROOT, 'art', 'ink', 'png')
     for f in sorted(os.listdir(P)):
         if f.endswith('.png') and not UNUSED.match(f[:-4]): pics.append((f[:-4], cv2.imread(os.path.join(P, f), 0)))
