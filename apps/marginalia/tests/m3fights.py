@@ -20,6 +20,7 @@ for v = 2, 3 do
   for _, e in ipairs(D.ELITES) do if e.vol == v then fights[#fights + 1] = { e.name, e.foes, 'elite' } end end
   for _, e in ipairs(D.ENCOUNTERS) do if e.vol == v then fights[#fights + 1] = { e.name, e.foes, 'skirmish' } end end
 end
+for v = 1, 3 do for _, e in ipairs(D.BRAWLS) do local f = {} for l = 1, 3 do f[l] = D.brawl_foe(e.foes[l], v) end fights[#fights + 1] = { e.name .. ' ' .. v, f, 'skirmish' } end end
 local deck = { 'strike', 'strike', 'strike', 'strike', 'parry', 'parry', 'parry', 'parry', 'squire', 'hedgehog',
   'gilt_lion', 'paladin', 'bulwark', 'old_oak', 'redraft', 'candle', 'warren', 'hart' }
 local lines = {}

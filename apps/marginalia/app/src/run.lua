@@ -28,7 +28,10 @@ end
 
 -- what the player has met, for the Library: the UI sets Run.on_see(kind, key); nil for the bots
 Run.on_see = nil
-local function see(kind, key) if Run.on_see and key then Run.on_see(kind, key) end end
+local function see(kind, key)
+  if kind == 'foe' and key and D.FOES[key] then key = D.FOES[key].base or key end
+  if Run.on_see and key then Run.on_see(kind, key) end
+end
 
 -- challenges on in this run (X.ch), and the ink levels it was started with (X.lv; nil: everything is open)
 local function ch(X, k) return X.ch ~= nil and X.ch[k] == true end
@@ -354,7 +357,7 @@ local function reward_cards(X)
   return math.max(1, 3 - (ch(X, 'lean_pickings') and 1 or 0) - (owned(X, 'iron_gall_inkhorn') and 1 or 0))
 end
 
--- the Inkwell: one more card, from a random third ink
+-- the Inkwell: one more card, of an ink you do not carry
 local function inkwell_card(X)
   if not owned(X, 'inkwell') then return nil end
   local list = {}
@@ -448,7 +451,7 @@ function Run.after_fight(X)
     rw.title = kind == 'elite' and 'The elite falls' or 'Victory'
     if kind == 'elite' then X.stats.elites = X.stats.elites + 1; rw.relic = relic_offer(X) end
     -- a fight picked in a Marginal Note
-    if kind == 'brawl' then rw.relic = relic_offer(X) end
+    if kind == 'brawl' then rw.relic = relic_offer(X); rw.title = F.title or rw.title end
     if rw.relic then see('relic', rw.relic) end
     if rint(X, 1, 100) <= X.vial_chance then
       rw.vial = pick(X, D.VIAL_POOL)
@@ -798,13 +801,12 @@ local function choose_new(X, i)
   local f = find_op(c[3], 'fight')
   if f then
     ev.stage = 'fight'
-    local foes = f[2]
-    if (X.volume or 1) > 1 then                          -- later Volumes: a fight of that Volume under the same name
-      local list = {}
-      for _, e in ipairs(D.ENCOUNTERS) do if e.vol == X.volume and e.tier == 'normal' then list[#list + 1] = e end end
-      foes = pick(X, list).foes
-    end
+    -- the foes are the ones in the picture, in every Volume (0.12.0); f: 'fight', foes, name, reward title, first line
+    local foes = {}
+    for l = 1, 3 do foes[l] = D.brawl_foe(f[2][l], X.volume or 1) end
     fight(X, foes, 'brawl', f[3])
+    X.fight.title = f[4]
+    if f[5] then C.log(X.fight, f[5]) end
     return true
   end
   local pk = find_op(c[3], 'pick')

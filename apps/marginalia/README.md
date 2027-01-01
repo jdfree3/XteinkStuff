@@ -10,6 +10,17 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.12.0 (Josh's first evening with 0.11.0)
+
+* **The Reliquary has a picture:** a house shaped shrine with three saints, its roof open and shining; shut once it is empty.
+* **Fights that come out of a Marginal Note bring the foes of its picture.** The Fox in the Pulpit: the Mitred Fox and two
+  Faithful Geese. The Trolls of the Gutter: the Toll Troll and the Clerk Troll. Four new foes with pictures, notes in
+  the Bestiary (40 foes now) and places in Practice. In Volumes II and III they come back stronger (`D.brawl_foe`); before, those
+  Volumes sent any fight of theirs. Both Notes are redrawn with the same faces (`art/ink/brawl4.py`). Ambushes stay as they were.
+* **Ink words that fit Volume I:** "a card of an ink you do not carry" in place of "a third ink", and "your ink" while there is only one.
+* **Revised cards** have a solid black seal with a white cost, in every size (`cost_in`). The line under a chosen card, the page of an
+  ally and the charms on the hero's page now show the Revised rule; they showed the plain one.
+
 ## 0.11.0 (the second ink comes after Volume I)
 
 * **A run begins with the hero's ink alone.** Starting deck: four Strikes, four Parries and two of the hero's starter ally. In
@@ -475,7 +486,8 @@ fills (320 px wide); fallback is the square portrait across both lanes with plai
 
 ## Open points
 
-* 0.11.0 is tested on the PC only. To check on the device: how legible the lower case is at 18 px, the gray allies with the hourglass,
+* Seen on the device in 0.11.0 (Dec 31, 2026): pages, pictures and lower case type show as on the PC.
+* 0.12.0 is tested on the PC only. To check on the device: how legible the lower case is at 18 px, the gray allies with the hourglass,
   whether the black buttons leave a trace, how fast the shop and the heroes page open.
 * From 0.9.2, not yet confirmed on the device: that every tap refreshes the screen, the Library pages and how fast card pages turn, the records
   (`meta`) after leaving and coming back, a run saved by 0.4.3 (the last version that could run), long pages of text, solid seals and ghosting.

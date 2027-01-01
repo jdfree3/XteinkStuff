@@ -24,6 +24,11 @@ def new(hero='thistle',ink='lamp',seed=7):
 h=Harness(B); h.draw(); shot(h,'title')
 h.L.execute("__TEST.api.S.screen='heroes'; __TEST.api.S.pick_hero='gloss'"); shot(h,'heroes')
 h=new(seed=5); h.L.execute("S.run.phase='cleared'; S.run.second=false; S.rv={kind='inks',ink=__TEST.api.Run.ink_offer(S.run)[1]}"); shot(h,'inks')
+for i,(k,v) in enumerate((('pulpit',1),('toll',1),('pulpit',3),('toll',2))):
+    h=new(seed=5); h.L.execute("local X=S.run; X.second=false; D.set_hero(X.hero,false); X.volume=%d; X.phase='event'; X.event={key='%s',stage='choose'}"%(v,k)); shot(h,'note_%s_%d'%(k,v))
+    h.L.execute("Run.choose(S.run,D.EVENTS[S.run.event.key].choices[2][3]); S.fight=S.run.fight"); shot(h,'note_%s_%d_fight'%(k,v))
+    h.L.execute("S.view={kind='foe',lane=%d}"%(2 if k=='pulpit' else 1)); shot(h,'note_%s_%d_foe'%(k,v))
+h=new(seed=5); h.L.execute("S.run.phase='chest'; S.run.chest={relic='wyrm_tooth'}"); shot(h,'chest'); h.L.execute("S.run.chest.taken=true"); shot(h,'chest_taken')
 h=new(seed=11); h.L.execute("S.run.boss='gryphon'"); shot(h,'map')
 h.L.execute("fight({'margin_snail','pipe_monkey','hooded_hare'}); go('S',2); table_({'strike','parry','hedgehog','warren','hart','wasp'},{'kit',false,'badger'},4); S.run.fight.vials={'vermilion','gall'}"); shot(h,'fight')
 h.L.execute("S.view={kind='card',card={id=1,key='hart',up=false}}"); shot(h,'card')

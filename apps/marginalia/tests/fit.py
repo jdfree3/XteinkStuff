@@ -12,7 +12,7 @@ from harness import Harness
 h = Harness(os.path.join(H_, '..', 'build')); h.draw(); OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/fit'; os.makedirs(OUT, exist_ok=True)
 h.L.execute('''
 A = __TEST.api; D, L, U = A.D, A.L, A.U; KEYS = {} for k in pairs(D.CARDS) do KEYS[#KEYS + 1] = k end table.sort(KEYS)
-TEXT, SPR, FILL, N = L.text, L.sprite, L.fill, 0
+TEXT, SPR, FILL, INV, N = L.text, L.sprite, L.fill, L.invert, 0
 -- pass: 'leaf', 'cost', 'name', 'line', 'key', 'pic', 'stat', 'seal', 'mark' or nil for all
 function page(list, pass, large)
   L.reset(); L.begin(); N = N + 1
@@ -32,14 +32,16 @@ function page(list, pass, large)
       end
       L.sprite = function(n, sx, sy)
         if n == 'n_sword' then stat = true end
+        if n == 'seal28' and pass then return true end
         local what = n:sub(1, 4) == 'leaf' and 'leaf' or (n:sub(1, 8) == 'handpic_' or n:sub(1, 4) == 'mid_') and 'pic'
           or n:sub(1, 2) == 'n_' and 'stat' or n:sub(1, 2) == 'i_' and 'key' or n:sub(1, 4) == 'rar_' and 'seal' or 'mark'
         if not pass or what == pass then return SPR(n, sx, sy) end
         return true
       end
       L.fill = function(...) if not pass or pass == 'line' then return FILL(...) end end
+      L.invert = function(...) if not pass then return INV(...) end end      -- the black seal of a Revised card: its number is measured before
       local ok, e2 = pcall(large and U.large_face or U.card_face, D.def(c), c, e[3])
-      L.text, L.sprite, L.fill = TEXT, SPR, FILL
+      L.text, L.sprite, L.fill, L.invert = TEXT, SPR, FILL, INV
       if not ok then error(e2) end
     end)
   end

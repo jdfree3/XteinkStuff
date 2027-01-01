@@ -289,7 +289,7 @@ end
 
 -- areas of ink (0.10.0). op: 1 black, 2 turned over (black to white and white to black), 3 clear, 4 gray (every second dot goes).
 -- shape: nil a box; 'slab' laid down with a broad brush, edges a little uneven (seed picks how); 'tag' a price tag with its
--- point to the left
+-- point to the left; 'disc' round
 local function area(op, x, y, w, h, shape, seed)
   if w <= 0 or h <= 0 then return end
   x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
@@ -348,6 +348,10 @@ end
 local WAVE = { 0, 0, 1, 1, 2, 1, 0, 0, 1, 2, 2, 1, 1, 0, 1, 1 }
 local function inset(shape, r, w, h, seed)
   if shape == 'tag' then return math.abs(2 * r - h + 1) * 9 // (h - 1), 0 end
+  if shape == 'disc' then
+    local k = math.floor((h - math.sqrt(h * h - (2 * r - h + 1) ^ 2)) / 2 + 0.5)
+    return k, k
+  end
   local a = WAVE[(r // 3 + seed) % 16 + 1]
   local b = WAVE[(r // 4 + seed * 5 + 7) % 16 + 1]
   local e = r < h - 1 - r and r or h - 1 - r          -- rows from the nearer edge

@@ -78,8 +78,8 @@ return {
     text = 'A fox in a mitre is preaching to a congregation of geese. The sermon is on trust.',
     choices = {
       { 'Hold the plate for him', 'Find 60 leaf. Lose 3 maximum health.', { { 'leaf', 60 }, { 'maxhp', -3 } }, 'The geese give generously. You find that you do not sleep well.' },
-      { 'Warn the geese', 'Fight for them. Win to gain a relic as well.', { { 'fight', { 'hooded_hare', 'pipe_monkey', false }, 'The Congregation' } }, nil },
-      { 'Stay for the sermon', 'Gain a random card of a third ink.', { { 'rand', { third = true } } }, 'To be fair, he is very good. You leave with {c} and an uneasy feeling about geese.' } } },
+      { 'Warn the geese', 'Fight the fox. Win to gain a relic as well.', { { 'fight', { 'faithful_goose', 'mitred_fox', 'faithful_goose' }, 'The Congregation', 'The sermon is over', 'Two of the geese take his side.' } }, nil },
+      { 'Stay for the sermon', 'Gain a random card of an ink you do not carry.', { { 'rand', { third = true } } }, 'To be fair, he is very good. You leave with {c} and an uneasy feeling about geese.' } } },
   weighing = { name = 'The Weighing',
     text = 'An angel holds a pair of scales. In one pan is a feather. In the other is a small devil, leaning on it.',
     choices = {
@@ -126,7 +126,7 @@ return {
     text = 'Where the pages meet, it is dark, and two trolls live there. They have a table, a lantern and a great many regulations.',
     choices = {
       { 'Pay the toll', 'Pay 35 leaf.', { { 'leaf', -35 } }, 'They write you a receipt. It is longer than the bridge.', { leaf = 35 } },
-      { 'Dispute it', 'Fight. Win to gain a relic as well.', { { 'fight', { 'margin_snail', false, 'creeping_vine' }, 'The Dispute' } }, nil },
+      { 'Dispute it', 'Fight. Win to gain a relic as well.', { { 'fight', { 'toll_troll', false, 'clerk_troll' }, 'The Dispute', 'The toll is waived', 'They check the rules. You are in breach.' } }, nil },
       { 'Wade underneath', 'Lose 9 health.', { { 'hp', -9 } }, 'It is cold, and full of crumbs. You come out on the next page with somebody else\'s bookmark on your shoulder.' } } },
   dragon = { name = 'The Sleeping Dragon',
     text = 'It is curled around a capital D, and it is what the D was drawn to hold. Leaf is heaped under it like straw.',

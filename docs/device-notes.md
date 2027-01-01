@@ -146,7 +146,7 @@ XTOS Licorice **26120501**). When something new is learned on the device, add it
 * **Portraits in the same files** (Rim Runner 0.19.0, Dec 24, 2026, PC only so far): run length text in 246 byte records, three tones,
   1,308 records for 6 sizes and 6 faces (3,533 records in 30 files with the 30 parts added in 0.20.0). Hatched art is mostly one and two pixel runs: 0.20.1 fills each part's shape white first and then draws only the black runs, which took the slowest look from 155,000 to 133,000 steps. Reading bytes 64 at a time (`s:byte(i, i + 63)`) and looking runs up in tables took a
   140 px portrait from 144,000 to 82,000 steps. To mirror a picture, reverse the row strings (`s:reverse()`): it costs nothing.
-* **Base64 pictures, cheaper** (Marginalia 0.10.0, Dec 31, 2026, PC only so far): 32 letters with one `byte(s, i, i + 31)`, each letter looked up in one
+* **Base64 pictures, cheaper** (Marginalia 0.10.0; works on the device in 0.11.0, Dec 31, 2026, firmware build not noted; speed not measured there): 32 letters with one `byte(s, i, i + 31)`, each letter looked up in one
   of four tables that hold it already shifted, eight `I3` handed straight to one `string.pack`; zero runs put back with one
   `s:gsub('\0(.)', TABLE)`; rows stored as the change from the row above undone four at a time in local variables. 2.2 times
   fewer steps than four letters at a time. See `apps/marginalia/app/src/b64.lua`.

@@ -344,14 +344,17 @@ end
 local function draw_chest(X)
   head(X)
   local ch = X.chest
-  K.center(0, W, 66, 'Reliquary', 32)
-  K.say_center(0, W, 110, 'A chest in the margin, its clasp already open.', 18)
+  K.center(0, W, 48, 'Reliquary', 32)
+  L.sprite('rule300', 90, 90)
+  L.sprite(ch.taken and 'scene_reliquary_shut' or 'scene_reliquary', 115, 112)
+  K.say_center(0, W, 262, ch.taken and 'Empty now, and shut again.' or 'A chest in the margin, its clasp already open.', 20)
+  local y, h = 302, nil
   if ch.relic then
-    relic_row(160, ch.relic, not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
+    h = relic_row(y, ch.relic, not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
   else
-    row(160, 50, ch.leaf .. ' gold leaf: you hold every relic the chest could give.', not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
+    h = row(y, 50, ch.leaf .. ' gold leaf: you hold every relic the chest could give.', not ch.taken and 'Take' or nil, function() Run.take_chest(X) end, true)
   end
-  if ch.taken then K.say_center(0, W, 270, 'Taken.', 20) end
+  if ch.taken then K.say_center(0, W, y + h + 16, ch.relic and 'It is yours.' or 'They are yours.', 20) end
   K.button(90, 730, 300, 54, ch.taken and 'Continue' or 'Leave it', function() Run.leave(X) end, ch.taken)
 end
 
@@ -522,6 +525,7 @@ local function draw_event(X)
       local ok, why = Run.choice_ok(X, ch[3])
       local act = ch[3]
       local line = ok and ch[2] or (ch[2] .. ' ' .. why)
+      if not X.second then line = line:gsub('your inks', 'your ink') end          -- Volume I: one ink only
       local th = K.rich(36, y + 32, line, 18, 408, nil, 20, 2)
       local h, yy = 42 + th, y
       K.vec(function(gg) V.rect(gg, 20, yy, 440, h, ok and 2 or 1) end)

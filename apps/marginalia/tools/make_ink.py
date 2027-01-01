@@ -22,11 +22,12 @@ from spells import S2
 from spells3 import S3
 from allies3 import A3
 from notes_ink import NOTES, SEALS, LIB
+from brawl4 import BRAWL                    # after notes_ink: it redraws two of the Notes
 
 FIRST = 'badger great_stag raven rat_clerk reliquary_guard ash_wyrm cathedral lectern bonfire long_night inkpot regret'.split()
 CARDS = FIRST + list(Y.CARD) + A2 + S2 + A3 + S3
 ALLIES = A2 + A3 + 'badger great_stag raven rat_clerk reliquary_guard ash_wyrm hedgehog wasp squire red_imp copyist hart old_oak kit drake'.split()
-FOES = sorted(set(list(Y.FOE) + list(F) + ['editor']))
+FOES = sorted(set(list(Y.FOE) + list(F) + BRAWL + ['editor']))
 TALL = set(TALL) | {'editor'}
 
 def base(name):
@@ -135,6 +136,7 @@ def jobs():
     for k in Y.INK:
         for z in (18, 24, 26, 36, 48, 96): J['icon%d_%s' % (z, k)] = lambda k=k, z=z: wet('i_' + k, z, z, z * .43, 1.05, runs=0)
     for k in ('candle_lit', 'candle_out'): J['scene_' + k] = lambda k=k: wet('s_' + k, 150, 180, 60, .85, cy=96, runs=2)
+    for k in ('reliquary', 'reliquary_shut'): J['scene_' + k] = lambda k=k: wet('s_' + k, 250, 138, 52, .90, cy=69)
     for k in NOTES: J['ev_' + k] = lambda k=k: wet('ev_' + k, 250, 138, 52, .90, cy=69)
     for k in SEALS: J['seal_' + k] = lambda k=k: seal(k)
     for k in LIB: J['lib_' + k] = lambda k=k: wet('lib_' + k, 56, 56, 25, 1.0, runs=0)

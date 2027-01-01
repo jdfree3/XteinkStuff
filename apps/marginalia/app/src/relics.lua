@@ -53,7 +53,7 @@ return {
   angels_trumpet = { name = "Angel's Trumpet", rar = 'r', lock = { 'verm', 5 }, text = 'Whenever a foe is blotted out, gain 1 ink. On the foes\' turn, you gain it next turn.' },
   misprinted_plate = { name = 'Misprinted Plate', rar = 'r', lock = { 'gall', 3 }, text = 'Once each card reward, you can redraw the cards.' },
   echo_bell = { name = 'Echo Bell', rar = 'r', lock = { 'gall', 4 }, text = 'The first spell you play each fight happens twice.' },
-  inkwell = { name = 'Inkwell', rar = 'r', lock = { 'gall', 5 }, text = 'Each card reward adds a card from a random third ink.' },
+  inkwell = { name = 'Inkwell', rar = 'r', lock = { 'gall', 5 }, text = 'Each card reward adds a card of an ink you do not carry.' },
   long_quill = { name = 'Long Quill', rar = 'r', lock = { 'lamp', 5 }, text = 'From the fourth turn of each fight on, gain 1 more ink each turn.' },
   ------------------------------------------------------------------ boss
   iron_gall_inkhorn = { name = 'Iron Gall Inkhorn', rar = 'b', ink = true, text = '+1 ink each turn. Card rewards show 1 card fewer.' },

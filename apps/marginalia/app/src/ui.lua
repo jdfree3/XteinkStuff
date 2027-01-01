@@ -180,6 +180,7 @@ local function fight_list()
     for _, e in ipairs(D.ELITES) do if e.vol == v then out[#out + 1] = { name = e.name, foes = e.foes, kind = 'elite', vol = v } end end
     for _, e in ipairs(D.ENCOUNTERS) do if e.vol == v then out[#out + 1] = { name = e.name, foes = e.foes, kind = 'skirmish', vol = v } end end
   end
+  for _, e in ipairs(D.BRAWLS) do out[#out + 1] = { name = e.name, foes = e.foes, kind = 'skirmish', vol = 1, note = true } end      -- last, in the order of the book
   FIGHTS = out
   return out
 end
@@ -194,7 +195,7 @@ local function start_fight(enc)
   local list = fight_list()
   if not enc then
     local sk = {}
-    for i, f in ipairs(list) do if f.kind == 'skirmish' and f.vol == 1 then sk[#sk + 1] = i end end
+    for i, f in ipairs(list) do if f.kind == 'skirmish' and f.vol == 1 and not f.note then sk[#sk + 1] = i end end
     enc = sk[R.int(R.new(S.seed), 1, #sk)]
   end
   local e = list[enc]
@@ -455,6 +456,12 @@ local function number_in(cx, cy, n, size)
   text(cx - (a + b + 1) // 2, cy - (t + u + 1) // 2, tostring(n), size, { bold = true })
 end
 
+-- the cost in its wax seal, middle at cx, cy. On a Revised card the wax is black and the cost white (0.12.0)
+local function cost_in(cx, cy, d)
+  number_in(cx, cy, d.cost, 20)
+  if d.plus then L.invert(cx - 9, cy - 9, 20, 20, 'disc'); L.sprite('seal28', cx - 14, cy - 14) end      -- and its edge again, whole
+end
+
 -- A small card (0.10.0), 114 x 142 at x, y: a leaf torn from the book with the wax seal of its cost, a name over a thin line,
 -- the picture, what it does, and on an ally its attack and health. Painted once and kept: the corner of the kept
 -- picture is 4 left and 6 above the card, whole bytes in the hand (x = 4, 124, 244, 364)
@@ -475,7 +482,7 @@ end
 local function card_face(d, card, v)
   local x, y = 4, 6
   L.sprite('leaf_' .. v, x - 3, y - 3)
-  number_in(x + 11, y + 11, d.cost, 20)
+  cost_in(x + 11, y + 11, d)
   if D.INK_ICON[d.ink] then L.sprite('icon18_' .. D.INK_ICON[d.ink], x + 88, y + 6) end
   card_name_at(x + 59, y + 24, NAME_W, D.card_name(card))
   L.fill(x + 14, y + 45, 90, 1)
@@ -506,7 +513,7 @@ end
 local function large_face(d, card, v, px)
   local x, y = px or 8, 6
   L.sprite('leafmid_' .. v, x - 3, y - 3)
-  number_in(x + 11, y + 11, d.cost, 20)
+  cost_in(x + 11, y + 11, d)
   if D.INK_ICON[d.ink] then L.sprite('icon24_' .. D.INK_ICON[d.ink], x + 116, y + 7) end
   local nm = D.card_name(card)
   if L.width(nm, 20) <= 124 then center(x + 4, 146, y + 36, nm, 20) else card_name_at(x + 77, y + 38, 124, nm) end
@@ -626,7 +633,7 @@ local function draw_card_view(def, title, notes, ally, shown_name)
   center(0, W, 42, title, 20)
   local cx, cy = 90, 66
   L.sprite('leafbig', cx - 3, cy - 3)
-  number_in(cx + 11, cy + 11, def.cost, 20)
+  cost_in(cx + 11, cy + 11, def)
   if D.INK_ICON[def.ink] then L.sprite('icon36_' .. D.INK_ICON[def.ink], cx + 252, cy + 10) end
   local dn = shown_name or def.name
   local ns = L.width(dn, 32) > 200 and 25 or 32
@@ -962,7 +969,7 @@ local function draw_combat()
           notes[#notes + 1] = '*Facing:* ' .. f.name .. ', ' .. desc .. '.'
         end
         for _, n in ipairs(card_notes(a.key)) do notes[#notes + 1] = n end
-        draw_card_view(D.CARDS[a.key], C.lane_name(v.lane) .. ' lane · ' .. a.name .. ' · tap to close', notes, a)
+        draw_card_view(D.def(a.card or a.key), C.lane_name(v.lane) .. ' lane · ' .. a.name .. ' · tap to close', notes, a, a.card and D.card_name(a.card) or a.name)
       end
     elseif v.kind == 'hero' then
       -- the hero page: full engraving, current numbers, then what is always in effect
@@ -1002,7 +1009,11 @@ local function draw_combat()
         -- stacked charms: the numbers grow with them
         if n > 1 and k == 'heraldry' then tx = 'Allies you play enter with +' .. n .. '/+' .. n .. '.' end
         if n > 1 and k == 'greening' then tx = 'At the start of your turn, all allies *Flourish* ' .. n .. '.' end
-        lines[#lines + 1] = '*' .. (cd and cd.name or k) .. (n > 1 and (' x' .. n) or '') .. ' (charm, this fight):* ' .. tx
+        -- played once: that card's own words, which are other ones when it was Revised (0.12.0)
+        local one, many = nil, 0
+        for _, c in ipairs(F.charmcards or {}) do if type(c) == 'table' and D.def(c).charm == k then one, many = c, many + 1 end end
+        if many == 1 then lines[#lines + 1] = '*' .. D.card_name(one) .. ' (charm, this fight):* ' .. D.def(one).text
+        else lines[#lines + 1] = '*' .. (cd and cd.name or k) .. (n > 1 and (' x' .. n) or '') .. ' (charm, this fight):* ' .. tx end
       end
       local ty = math.max(388, y + 6)
       text(14, ty, 'Always in effect', 20, { bold = true }); ty = ty + 26
@@ -1065,7 +1076,7 @@ local function draw_combat()
   end
 
   local card = sel_card(F)
-  local cdef = card and D.CARDS[card.key]
+  local cdef = card and D.def(card)
   local tg, tkind = nil, nil
   local vkey = S.vsel and F.vials[S.vsel]
   if not vkey then S.vsel = nil end
@@ -1278,7 +1289,7 @@ local function draw_combat()
     elseif vdef.target == 'empty' then l2 = 'Tap an empty lane to use it.'
     else l2 = 'Tap Use, or tap the Vial again to put it back.'; playbtn = true end
   elseif card then
-    l1 = '*' .. cdef.name .. ':* ' .. cdef.text
+    l1 = '*' .. D.card_name(card) .. ':* ' .. cdef.text
     erasebtn = C.pumice_ok(F, S.sel)
     local ok, why = C.playable(F, S.sel)
     if not ok then l2 = why

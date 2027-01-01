@@ -246,6 +246,15 @@ D.FOES = {
     pattern = { { k = 'summon', foe = 'drip_small' }, { k = 'attack', dmg = 14, volley = true }, { k = 'attack', dmg = 23 }, { k = 'defend', n = 15 } } },
   unwriter = { name = 'The Unwriter', short = 'Unwriter', hp = 100, boss = true, rage = 1, first = 1,
     pattern = { { k = 'errata', n = 1, dmg = 13 }, { k = 'attack', dmg = 20 }, { k = 'attack', dmg = 13, volley = true } } },
+  -- met only in the Marginal Notes that end in a fight (0.12.0); D.brawl_foe gives them the strength of the Volume
+  mitred_fox = { name = 'Mitred Fox', hp = 18, first = 1, note = true,
+    pattern = { { k = 'fade', n = 1 }, { k = 'attack', dmg = 7 }, { k = 'attack', dmg = 4, hits = 2 } } },
+  faithful_goose = { name = 'Faithful Goose', hp = 7, note = true,
+    pattern = { { k = 'attack', dmg = 3 }, { k = 'attack', dmg = 4 } } },
+  toll_troll = { name = 'Toll Troll', hp = 19, note = true,
+    pattern = { { k = 'defend', n = 5 }, { k = 'attack', dmg = 9 }, { k = 'attack', dmg = 6, pierce = true } } },
+  clerk_troll = { name = 'Clerk Troll', hp = 13, first = 1, note = true,
+    pattern = { { k = 'hex', stain = 1 }, { k = 'attack', dmg = 7 }, { k = 'attack', dmg = 4, hits = 2 } } },
   -- the third phase, only with the Second Author challenge
   editor = { name = 'The Editor', short = 'Editor', hp = 140, boss = true, first = 1,
     pattern = { { k = 'erase' }, { k = 'attack', dmg = 18, volley = true }, { k = 'attack', dmg = 28 }, { k = 'defend', n = 15, cancel = true } } },
@@ -291,6 +300,27 @@ D.ENCOUNTERS = {
   { vol = 3, name = 'Strikethrough and Hound', tier = 'normal', foes = { false, 'strikethrough', 'ink_hound' } },
 }
 for _, e in ipairs(D.ENCOUNTERS) do e.vol = e.vol or 1 end
+-- the foes of a Marginal Note in Volumes II and III: the same faces, stronger. Key_2 and key_3 are foes of their own, so
+-- that everything that reads D.FOES shows the right numbers; base is the key they are remembered by
+for _, k in ipairs({ 'mitred_fox', 'faithful_goose', 'toll_troll', 'clerk_troll' }) do
+  local f = D.FOES[k]
+  for v, q in pairs({ [2] = { 9, 5, 3, 2 }, [3] = { 27, 10, 2, 1 } }) do
+    local g = { base = k, art = k, pattern = {} }
+    for a, b in pairs(f) do if a ~= 'pattern' then g[a] = b end end
+    g.hp = f.hp * q[1] // q[2]
+    for i, e in ipairs(f.pattern) do
+      local o = {}
+      for a, b in pairs(e) do o[a] = b end
+      if o.dmg then o.dmg = o.dmg * q[3] // q[4] end
+      if o.k == 'defend' then o.n = o.n * q[3] // q[4] end
+      g.pattern[i] = o
+    end
+    D.FOES[k .. '_' .. v] = g
+  end
+end
+function D.brawl_foe(k, vol) return k and (vol > 1 and D.FOES[k .. '_' .. vol] and k .. '_' .. vol or k) end
+-- the fights of the Notes, for practice
+D.BRAWLS = { { name = 'The Congregation', foes = { 'faithful_goose', 'mitred_fox', 'faithful_goose' } }, { name = 'The Dispute', foes = { 'toll_troll', false, 'clerk_troll' } } }
 D.ELITES = {
   { name = 'The Hedge Knight', foes = { 'snail_squire', 'hedge_knight', false } },
   { name = 'The Green Man', foes = { false, 'green_man', false } },

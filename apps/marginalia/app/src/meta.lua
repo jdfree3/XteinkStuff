@@ -57,7 +57,7 @@ function M.get()
       if (X.volume or 1) >= 3 then T.heroes.scraper = true end
       for _, c in ipairs(X.deck or {}) do T.cards[c.key] = true end
       for _, k in ipairs(X.relics or {}) do T.relics[k] = true end
-      for _, k in ipairs(X.slain or {}) do T.foes[k] = true end
+      for _, k in ipairs(X.slain or {}) do T.foes[D.FOES[k] and D.FOES[k].base or k] = true end
     end
   end
   return M.fill()

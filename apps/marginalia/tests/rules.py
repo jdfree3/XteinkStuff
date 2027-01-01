@@ -145,6 +145,19 @@ local guard = 0
 while not S.over and guard < 60 do guard = guard + 1; local ff = S.foes[2]; if ff then ff.hp, ff.ward = 1, 0; S.hero.hp = 70; S.hero.ink = 9; S.hand = {}; S.pending = nil; play(S, 'strike', 2) end; if S.foes[2] and S.foes[2].key == 'editor' then S.saw = true end; if not S.over then C.end_turn(S) end end
 eq('second author', S.saw, true); eq('second author ends', S.over, 'win')
 -- runs: relics, rewards, challenges
+-- a Marginal Note that ends in a fight brings the foes of its picture, in every Volume (0.12.0)
+for _, q in ipairs({ { 'pulpit', 2, 'faithful_goose', 'mitred_fox' }, { 'toll', 2, 'toll_troll', false } }) do
+  local last = 0
+  for v = 1, 3 do
+    local X = Run.new(5, 'thistle', nil, { lv = {} }); local seen = {}; Run.on_see = function(kind, k) if kind == 'foe' then seen[k] = true end end
+    X.volume = v; X.phase = 'event'; X.event = { key = q[1], stage = 'choose' }; Run.choose(X, D.EVENTS[q[1]].choices[q[2]][3])
+    eq(q[1] .. ' fights', X.phase, 'combat'); local F, sum = X.fight, 0
+    for l = 1, 3 do local f = F.foes[l]; if f then sum = sum + D.FOES[f.key].hp; eq(q[1] .. ' face', D.FOES[f.key].note, true) end end
+    eq(q[1] .. ' left', F.foes[1].name, D.FOES[q[3]].name); eq(q[1] .. ' middle', F.foes[2] and F.foes[2].name or false, q[4] and D.FOES[q[4]].name or false)
+    eq(q[1] .. ' stronger in each Volume', sum > last, true); last = sum; eq(q[1] .. ' remembered', seen[q[3]], true); eq(q[1] .. ' no second entry', seen[q[3] .. '_2'] or seen[q[3] .. '_3'], nil)
+    F.over = 'win'; Run.after_fight(X); eq(q[1] .. ' relic', X.reward.relic ~= nil, true); eq(q[1] .. ' title', X.reward.title, q[1] == 'pulpit' and 'The sermon is over' or 'The toll is waived'); Run.on_see = nil
+  end
+end
 -- the second ink comes after Volume I (0.11.0)
 do
   for _, hk in ipairs(D.HERO_ORDER) do
