@@ -48,12 +48,15 @@ for i, k in enumerate(other):
         E("X.phase='reward'; X.vials={}; X.reward={title='Victory',lines={'The Pressed Flower heals 5.','Found in the fight: 12 leaf.'},leaf=17,vial='%s',relic='%s',cards={'%s'}}; S.rsel=%s" % (vials[i % len(vials)], k, "','".join(c[:3]), sel)); look('reward %s %s' % (k, sel))
     E("X.reward={title='Victory',lines={},leaf=17,vial='%s',cards={'%s'},redraw=true,stood={'hedgehog','squire','banner_bearer'}}; S.rsel=2" % (vials[i % len(vials)], "','".join(c))); look('redraw %s' % c)
     E("X.reward={title='Victory',lines={},leaf=17,vial='%s',cards={'%s'},stood={'hedgehog','squire','banner_bearer'}}; S.rsel=2" % (vials[i % len(vials)], "','".join(c[:3]))); look('large %s' % c[:3])
+    E("X.reward={title='Victory',lines={},leaf=17,cards={'%s'},ups={true,true,true}}; S.rsel=%d" % ("','".join(c[:3]), i % 3 + 1)); look('large Revised %s' % c[:3])
+    E("X.reward={title='Victory',lines={},leaf=17,cards={'%s'},ups={true,true,true,true}}; S.rsel=%d" % ("','".join(c), i % 4 + 1)); look('small Revised %s' % c)
     E("X.phase='chest'; X.chest={relic='%s'}" % k); look('chest ' + k); E("X.chest.taken=true"); look('chest taken ' + k)
 for i in range(0, len(boss)): E("X.phase='reward'; X.reward={title='The boss is beaten',lines={'The Pressed Flower heals 5.'},leaf=80,boss_relics={'%s'},cards={'archangel','bramble','hart'}}; S.rsel=1" % "','".join(boss[(i + j) % len(boss)] for j in range(3))); look('boss relics %d' % i)
 E("X.phase='map'; for id,nn in pairs(X.map.nodes) do nn.t='P' end for id in pairs(Run.reachable(X)) do if id~='boss' then Run.enter(X,id) break end end")
 for i, k in enumerate(pool + other):
     E("X.leaf=%d" % (30 if i % 3 == 0 else 900))
-    if k in pool: E("X.shop.cards[%d].key='%s'; S.psel='c%d'" % (i % 5 + 1, k, i % 5 + 1))
+    if k in pool:
+        for up in ('true', 'false'): E("X.shop.cards[%d].key='%s'; X.shop.cards[%d].up=%s; S.psel='c%d'" % (i % 5 + 1, k, i % 5 + 1, up, i % 5 + 1)); look('shop %s %s' % (k, up))
     else: E("X.shop.relics[%d].key='%s'; S.psel='r%d'" % (i % 3 + 1, k, i % 3 + 1))
     look('shop ' + k)
 for i, k in enumerate(vials): E("X.shop.vials[%d].key='%s'; S.psel='v%d'" % (i % 3 + 1, k, i % 3 + 1)); look('shop vial ' + k)

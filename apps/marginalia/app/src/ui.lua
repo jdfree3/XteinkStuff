@@ -2,6 +2,7 @@
 -- Proofread picker), the result page and the device test page. Each screen draws into the paper
 -- layer (text and sprites), then vectors and pictures on top, and registers its tap areas.
 local L = require('layer')
+local UW = require('unwriter')
 local V = require('vec')
 local C = require('combat')
 local D = require('data')
@@ -701,8 +702,8 @@ local draw_boss_lanes
 -- words whose letters slip once the Unwriter is in the page (U.stage below); everywhere else plain small capitals
 local function undone() local F = S.fight; return F and F.undone and not F.over and math.min(4, math.max(0, F.turn - F.undone)) or 0 end
 U.stage = undone
--- how far the rays behind the Unwriter's head have grown: 0 to 5, one more each turn (0.13.1)
-function U.rays(F) return F.foes[4] and F.foes[4].key == 'unwriter' and F.undone and math.max(0, math.min(5, F.turn - F.undone)) or 0 end
+-- how far the rays behind the Unwriter's head have grown: 0 to 5, one more each turn, from the moment your turn ends (0.13.1)
+function U.rays(F) return F.foes[4] and F.foes[4].key == 'unwriter' and F.undone and math.max(0, math.min(5, F.turn - F.undone + (F.res and F.turn > F.undone and 1 or 0))) or 0 end
 function U.fading(x, y, s, size, bold, seed)
   local n = undone()
   if n == 0 then return text(x, y, s, size, bold and { bold = true } or nil) end
@@ -1142,7 +1143,6 @@ local function draw_plate(F, q, t, x, w, right)
   local word = q.fxs['foe' .. t] and fx_words(q.fxs['foe' .. t], w or 118)
   local ic, v, sub = C.plate(f, F)
   local function health(hx, hw)
-    if dark then L.wipe(hx - 4, 41, hw + 8, 74) end
     local nm = two and (t == 4 and 'Left' or 'Right') or D.FOES[f.key].short or f.name
     U.fading(hx, 42, nm, L.width(nm, 20, true) <= hw and 20 or 18, true, 4)
     L.sprite('i_heart', hx, 70)
@@ -1161,7 +1161,6 @@ local function draw_plate(F, q, t, x, w, right)
     end
   end
   local function action(ax, ay, aw, words)
-    if dark then L.wipe(ax - 2, 41, aw + 4, 74) end
     if word then center(ax, aw, ay + 3, word, L.width(word, 20, true) <= aw and 20 or 18, true) return end
     if v ~= '' or ic then
       local vz = L.width(v, 25, true) <= aw - 28 and 25 or 20
@@ -1175,7 +1174,7 @@ local function draw_plate(F, q, t, x, w, right)
     health(x, w); action(x, 108, w, false)
   else
     health(12, 118); action(354, 46, 118, true)
-    if dark then L.invert(8, 41, 126, 74); L.invert(352, 41, 122, 74) end
+    if dark then L.invert(8, 41, 126, 74); L.invert(352, 41, 122, 74) end      -- white in the picture under it (unwriter.lua)
   end
 end
 
@@ -1201,17 +1200,11 @@ function draw_boss_lanes(F, q)
     end
   else
     if dark then
-      -- the rays behind its head grow every turn, and change places with every step of a turn (0.13.1)
-      local size, n = U.rays(F), F.turn + (res and res.n or 0)
-      local function name(z, k) return z .. (k % 2 == 0 and 'a' or 'b') end
-      L.sprite('band_unw' .. name(size, n), 0, 38)
-      if size >= 3 then L.sprite('rays_top' .. name(size, n), 232, 0) end
-      -- read the picture of the next step while this one is being looked at, and in a turn that of the next turn too
-      pcall(function() ctx:after(300, function() pcall(function()
-        L.ready('band_unw' .. name(size, n + 1))
-        if res then L.ready('band_unw' .. name(math.min(5, size + 1), F.turn + 1)) end
-      end) end) end)
+      -- it moves with everything that changes on the page (0.15.0)
+      UW.draw(F, U.rays(F), table.concat({ F.turn, res and res.n or 0, res and res.summary and 1 or 0, F.cards_turn or 0, #F.hand, #F.draw, F.hero.ink, #F.vials,
+        tostring(S.sel), tostring(S.psel), tostring(S.vsel) }, ' '))
     else
+      if b4 and b4.phase2 == 'unwriter' then UW.ahead(F, 0) end     -- it will have to be quick
       if b4 and b4.down then L.sprite('mini_fallen', 180, 66)
       elseif b4 then
         local n = 'loom_' .. b4.key
@@ -1223,7 +1216,7 @@ function draw_boss_lanes(F, q)
     draw_plate(F, q, 4)
     if b4 then
       if tg and tkind == 'foe' and tg[4] then
-        if dark then for _, e in ipairs({ { 3, 40, 474, 2 }, { 3, 134, 128, 2 }, { 349, 134, 128, 2 }, { 3, 40, 2, 96 }, { 475, 40, 2, 96 } }) do L.wipe(e[1], e[2], e[3], e[4]) end
+        if dark then vec(function(gg) for _, e in ipairs({ { 3, 40, 474, 2 }, { 3, 134, 128, 2 }, { 349, 134, 128, 2 }, { 3, 40, 2, 96 }, { 475, 40, 2, 96 } }) do gg:rect(e[1], e[2], e[3], e[4], { fill = true, color = 0 }) end end)
         else vec(function(gg) V.rect(gg, 3, 40, W - 6, 100, 2) end) end
       end
       hit(0, 38, W, 104, function() aim(4) end, function() S.view = { kind = 'foe', lane = 4 } end, 'Boss')
@@ -1302,6 +1295,7 @@ end
 local function draw_combat()
   local F = S.fight
   combat_head(F)
+  if S.view or F.pending then UW.away() end
   if S.view and S.view.kind == 'menu' then draw_menu() return end
   if F.over and not F.res then draw_result(F) return end
   if F.pending then
@@ -1890,6 +1884,7 @@ function U.draw(gg)
   local t0 = clock_ms()
   HITS, VEC, U.whole = {}, {}, false
   PREP = nil
+  UW.still(S.fight)
   local reads0, read_ms0, fail0 = L.reads, L.read_ms, L.read_fail
   L.built = false
   L.begin()

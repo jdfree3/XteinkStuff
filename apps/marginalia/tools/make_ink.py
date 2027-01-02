@@ -23,6 +23,7 @@ from spells3 import S3
 from allies3 import A3
 from notes_ink import NOTES, SEALS, LIB
 from brawl4 import BRAWL                    # after notes_ink: it redraws two of the Notes
+import unwriter as UNW
 import kin13 as K13                         # the minions, the looming bosses, the Unwriter (0.13.0)
 
 FIRST = 'badger great_stag raven rat_clerk reliquary_guard ash_wyrm cathedral lectern bonfire long_night inkpot regret'.split()
@@ -201,10 +202,13 @@ def jobs():
     for k in K13.MINI: J['mini_' + k] = lambda k=k: wet('f_' + k, 120, 66, 27.5, 1.0, runs=0)
     for k in K13.LOOM: J['loom_' + k] = lambda k=k: K13.loom(k)
     J['big_unwriter'], J['lane_unwriter'] = K13.unwriter_big, K13.unwriter_lane
-    for z in range(K13.RAY_SIZES):
-        for q in (0, 1): J['band_unw%d%s' % (z, 'ab'[q])] = lambda z=z, q=q: K13.unwriter_band(z, q)
-    for z in range(3, K13.RAY_SIZES):
-        for q in (0, 1): J['rays_top%d%s' % (z, 'ab'[q])] = lambda z=z, q=q: K13.unwriter_band(z, q, True)
+    for z in range(K13.RAY_SIZES):                                  # the Unwriter over the page, in parts (0.15.0)
+        for q in (0, 1): J['unw_rays%d%s' % (z, 'ab'[q])] = lambda z=z, q=q: UNW.rays_band(z, q)
+    for n in UNW.HEADS:
+        for q in (0, 1): J['unw_h%s%s' % (n, 'mw'[q])] = lambda n=n, q=q: UNW.head_part(n, q)
+    for n in UNW.HANDS:
+        for sd in (-1, 1):
+            for q in (0, 1): J['unw_%s%s%s' % ('l' if sd < 0 else 'r', n, 'mw'[q])] = lambda n=n, sd=sd, q=q: UNW.hand_part(n, sd, q)
     for k in ALLIES: J['blank_' + k] = lambda k=k: K13.hollow(k, 112, 62, 25)
     J['lane_blank'] = lambda: K13.hollow('boar', 112, 76, 31); J['big_blank'] = lambda: K13.hollow('boar', 220, 200, 84, 1.1, 2.4)
     J['mini_fallen'] = lambda: wet('fallen_foe', 120, 66, 29, .95, runs=0); J['mini_ally_fallen'] = lambda: wet('ally_fallen', 104, 54, 23, 1.05, runs=0)

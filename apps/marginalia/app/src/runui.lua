@@ -310,7 +310,7 @@ local function draw_reward(X)
     local x0 = (W - (n - 1) * gap - w) // 2
     for i, key in ipairs(rw.cards) do
       local x = x0 + (i - 1) * gap
-      local c = { key = key, id = i }
+      local c = { key = key, id = i, up = rw.ups and rw.ups[i] or false }
       if big then K.large_card(x, y, c, S.rsel == i) else K.hand_card(x, y, c, { sel = S.rsel == i }) end
       local ii = i
       K.hit(x, y, w, h, function()
@@ -319,7 +319,8 @@ local function draw_reward(X)
     end
     y = y + h + 12
     local sel = S.rsel and rw.cards[S.rsel]
-    if sel and not big then K.rich(20, y, '*' .. D.CARDS[sel].name .. ':* ' .. D.CARDS[sel].text, 18, 440, nil, 21) end
+    sel = sel and { key = sel, up = rw.ups and rw.ups[S.rsel] or false }
+    if sel and not big then K.rich(20, y, '*' .. D.card_name(sel) .. ':* ' .. D.def(sel).text, 18, 440, nil, 21) end
     -- the foot of the page: the allies that stood with you in this fight, where a big picture fits
     local st = rw.stood
     if big and st and #st > 0 and y <= 548 then
@@ -334,9 +335,10 @@ local function draw_reward(X)
     local nest = Run.owned(X, 'magpie_nest')
     K.button(14, 716, 132, 62, nest and 'Skip, 20 leaf' or 'Skip', function() S.rsel = nil; Run.finish_reward(X) end, false, nest and 18 or 20)
     if sel then
-      K.button(158, 714, 308, 66, 'Take ' .. D.CARDS[sel].name, function()
+      local nm = 'Take ' .. D.card_name(sel)
+      K.button(158, 714, 308, 66, nm, function()
         Run.take_card(X, S.rsel); S.rsel = nil
-      end, true, L.width('Take ' .. D.CARDS[sel].name, 25, true) > 280 and 20 or 25)
+      end, true, L.width(nm, 25, true) > 280 and 20 or 25)
     end
   else
     if rw.card_taken then y = y + row(y, 40, 'Card taken.') + 8 end
@@ -441,7 +443,7 @@ local function draw_pedlar(X)
         L.invert(x + 9, y + 8, 98, 25, 'slab', 9)
       end
     elseif it then
-      local c = { key = it.key, id = i }
+      local c = { key = it.key, id = i, up = it.up }
       if it.sold then
         L.sprite('leafplain', x - 3, y - 3); K.center(x, 114, y + 60, 'Sold', 20)
       else
@@ -480,9 +482,9 @@ local function draw_pedlar(X)
       name, desc, price = 'Strike out', 'Pick a card from your deck. The Pedlar takes it away for good.', sh.removal
       buy = function() S.rv = { kind = 'deck', mode = 'remove', page = 1 }; return true end
     elseif kind == 'c' then
-      local it = sh.cards[i]; local d = D.CARDS[it.key]
-      name, desc, price = d.name, d.text, it.price
-      note = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[d.type] .. ', ' .. (RAR[d.rar] or 'common') .. '. '
+      local it = sh.cards[i]; local d = D.def(it)
+      name, desc, price = D.card_name(it), d.text, it.price
+      note = ({ ally = 'Ally', spell = 'Spell', charm = 'Charm', curse = 'Curse' })[d.type] .. ', ' .. (RAR[d.rar] or 'common') .. (it.up and ', Revised' or '') .. '. '
       buy = function() return Run.buy(X, 'cards', i) end
     elseif kind == 'r' then
       local it = sh.relics[i]; local d = D.RELICS[it.key]

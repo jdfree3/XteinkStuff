@@ -232,6 +232,23 @@ X = X0(); Run.give_relic(X, 'black_candle'); X.hp = 50; win(X, 'skirmish'); eq('
 X = X0({ ch = { lean_pickings = true } }); win(X, 'boss'); eq('lean', #X.reward.cards, 2)
 X = X0(); Run.give_relic(X, 'misprinted_plate'); Run.give_relic(X, 'magpie_nest'); win(X, 'skirmish'); eq('redraw', Run.redraw(X), true); eq('redraw once', Run.redraw(X), false); local lf = X.leaf; Run.finish_reward(X); eq('magpie', X.leaf, lf + 20)
 X = X0(); Run.give_relic(X, 'saints_knuckle'); X.hp = 20; win(X, 'elite'); eq('knuckle', X.hp, 35)
+-- Revised cards after fights and at the Pedlar: 0, 10 and 15 in 100 by Volume, half as much again at the Pedlar (0.15.0)
+for v, want in ipairs({ 0, 10, 15 }) do
+  local X = X0({ seed = 400 + v }); X.volume = v; Run.give_relic(X, 'misprinted_plate')
+  local n, up, sn, sup, wrong = 0, 0, 0, 0, 0
+  for i = 1, 500 do
+    win(X, i % 5 == 0 and v < 3 and 'boss' or 'skirmish'); if i % 2 == 0 then Run.redraw(X) end
+    local rw = X.reward
+    for j = 1, #rw.cards do n = n + 1; if rw.ups[j] then up = up + 1 end end
+    local j = i % #rw.cards + 1; local was = rw.ups[j]; Run.take_card(X, j); if X.deck[#X.deck].up ~= was then wrong = wrong + 1 end; X.deck[#X.deck] = nil
+    X.reward = nil; Run.open_shop(X)
+    for _, c in ipairs(X.shop.cards) do sn = sn + 1; if c.up then sup = sup + 1 end
+      local b = D.CARD_PRICE[D.CARDS[c.key].rar] * (c.up and 3 or 2) // 2; local p = c.sale and c.price * 2 or c.price; if p < b - b // 10 - 2 or p > b + b // 10 + 1 then wrong = wrong + 1 end end
+    X.leaf = 999; local k = i % 5 + 1; local up1 = X.shop.cards[k].up; Run.buy(X, 'cards', k); if (X.deck[#X.deck].up or false) ~= (up1 or false) then wrong = wrong + 1 end; X.deck[#X.deck] = nil
+  end
+  local function near(what, got) if math.abs(got - want) > (want == 0 and 0 or 2.5) then errs[#errs + 1] = ('Revised %s, Volume %d: %.1f in 100, aim %d'):format(what, v, got, want) end end
+  near('rewards', up * 100 / n); near('shop', sup * 100 / sn); eq('Revised goods as shown, Volume ' .. v, wrong, 0)
+end
 -- locks: with every ink at level 0 nothing locked is offered
 local lv = { gilt = 0, verd = 0, verm = 0, gall = 0, lamp = 0 }
 X = X0({ lv = lv }); for _ = 1, 60 do for _, k in ipairs({ 'skirmish', 'elite', 'boss' }) do X.volume = 1; X.phase = 'combat'; win(X, k); for _, c in ipairs(X.reward.cards) do if D.CARDS[c].lock then errs[#errs + 1] = 'locked card offered: ' .. c end end if X.reward.relic and D.RELICS[X.reward.relic].lock then errs[#errs + 1] = 'locked relic ' .. X.reward.relic end end Run.open_shop(X); for _, it in ipairs(X.shop.cards) do if D.CARDS[it.key].lock then errs[#errs + 1] = 'locked shop card ' .. it.key end end for _, it in ipairs(X.shop.relics) do if D.RELICS[it.key].lock then errs[#errs + 1] = 'locked shop relic' end end end

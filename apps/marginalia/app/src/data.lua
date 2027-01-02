@@ -400,6 +400,7 @@ D.VIAL_SLOTS = 3
 
 ------------------------------------------------------------------ prices and rewards
 D.CARD_PRICE = { c = 50, u = 75, r = 150, s = 50 }
+D.REVISED = { 0, 10, 15 }                       -- in 100: a card offered after a fight or by the Pedlar is Revised, by Volume
 D.VIAL_PRICE = 50
 D.LEAF = { skirmish = { 12, 20 }, elite = { 28, 38 }, boss = { 80, 80 } }
 D.ODDS = { skirmish = { 60, 34, 6 }, elite = { 40, 45, 15 } }
@@ -464,7 +465,7 @@ D.GLOSS = {
   volley = 'Volley: this attack hits every lane: each ally, or the hero where a lane is empty.',
   pierce = 'Pierce: this attack ignores allies and hits the hero.',
   gilded = 'Gilded: this unit deals that much more damage with each attack.',
-  revised = 'Revised: an upgraded card, made at a Candle. A + follows its name.',
+  revised = 'Revised: an upgraded card, made at a Candle or found in Volumes II and III. A + follows its name.',
   fervor = 'Fervor: bonus text that works while your health is at or below half.',
   burn = 'Burn: deal that much damage to each foe at the start of your next turn, then Burn ends.',
   gloss = 'Gloss: bonus text that works if you already played a spell this turn.',

@@ -327,6 +327,16 @@ end
 
 Run.card_offer = card_offer
 
+-- a card after a fight or at the Pedlar may come Revised already: never in Volume I, more often in III than in II (0.15.0)
+local function revised(X, key)
+  local p = D.REVISED[X.volume or 1] or 0
+  return p > 0 and D.can_revise({ key = key }) and rint(X, 1, 100) <= p
+end
+local function revise_offer(X, rw)
+  rw.ups = {}
+  for i, k in ipairs(rw.cards) do rw.ups[i] = revised(X, k) end
+end
+
 local function relic_offer(X)
   local free = {}
   for _, k in ipairs(D.RELIC_POOL) do if not owned(X, k) and open(X, D.RELICS[k]) then free[#free + 1] = k end end
@@ -465,6 +475,7 @@ function Run.after_fight(X)
     rw.cards = card_offer(X, kind, reward_cards(X))
     rw.cards[#rw.cards + 1] = inkwell_card(X)
   end
+  if rw.cards then revise_offer(X, rw) end
   if rw.cards and kind ~= 'duel' and owned(X, 'misprinted_plate') then rw.redraw = true end
   -- who stood with you at the end, for the foot of the page
   rw.stood = {}
@@ -492,7 +503,7 @@ end
 function Run.take_card(X, i)
   local rw = X.reward
   if rw.card_taken or not rw.cards or not rw.cards[i] then return false end
-  Run.add_card(X, rw.cards[i])
+  Run.add_card(X, rw.cards[i], rw.ups and rw.ups[i])
   rw.card_taken = true
   return true
 end
@@ -511,6 +522,7 @@ function Run.redraw(X)
   local n = reward_cards(X)
   rw.cards = rw.kind == 'boss' and rares_only(X, n) or card_offer(X, rw.kind, n)
   rw.cards[#rw.cards + 1] = inkwell_card(X)
+  revise_offer(X, rw)
   return true
 end
 function Run.finish_reward(X)
@@ -622,7 +634,8 @@ function Run.open_shop(X)
       if not seen[key] then break end
     end
     seen[key] = true
-    shop.cards[#shop.cards + 1] = { key = key, price = price(X, D.CARD_PRICE[D.CARDS[key].rar]), sold = false }
+    local up = revised(X, key)                             -- a Revised card costs half as much again
+    shop.cards[#shop.cards + 1] = { key = key, up = up, price = price(X, D.CARD_PRICE[D.CARDS[key].rar] * (up and 3 or 2) // 2), sold = false }
   end
   local sale = rint(X, 1, #shop.cards)
   shop.cards[sale].price = shop.cards[sale].price // 2
@@ -648,7 +661,7 @@ function Run.buy(X, kind, i)
   if kind == 'vials' and #X.vials >= D.VIAL_SLOTS then return false, 'Your Vial slots are full.' end
   X.leaf = X.leaf - item.price
   item.sold = true
-  if kind == 'cards' then Run.add_card(X, item.key)
+  if kind == 'cards' then Run.add_card(X, item.key, item.up)
   elseif kind == 'relics' then give_relic(X, item.key)
   else X.vials[#X.vials + 1] = item.key end
   return true

@@ -10,6 +10,22 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.15.0 (the Unwriter moves, Revised cards on offer)
+
+* **The Unwriter moves with every refresh of the fight page:** a card picked or played, the hero power, a Vial, every step of a turn, and when a page over
+  the fight is closed. Ten heads (turned, tilted, bowed, grinning, howling, the lights in its eyes looking at different places), six places for each hand
+  (always four fingers), two sets of rays for each of the six sizes. Never the same head twice in a row. Its dice are its own, so the fight does not depend on them.
+* The hands stand farther apart and farther from the face than before.
+* How: `art/ink/unwriter.py` draws the parts, `src/unwriter.lua` puts them together while the page before is being looked at, and `L.scene`, `L.under` and
+  `L.prepaint` (`src/layer.lua`) lay the finished top of the page under the rest. A tap sooner than about half a second finds it as it was.
+  Parts instead of whole pictures: 5.6 KB more data (857 KB of 960) for 4,320 poses.
+* **Revised cards after fights and at the Pedlar** (`D.REVISED`): each card on offer is Revised with a chance of 0, 10 and 15 in 100 in Volumes I, II and III.
+  The Pedlar asks half as much again for one. They carry the black seal and the +. The fourth card of the Inkwell and a redrawn offer count too.
+* **Tap costs** with the Unwriter on the page (Lua steps, 0.14.0 in brackets): select a card 74,800 (75,000), strike 133,300 (133,500), place an ally 140,000 (144,900),
+  End Turn 80,900 (132,500), the step in which it rises 147,600 (186,300). Opening a saved fight with it: 342,000 (288,200), once.
+* **Balance:** 1,000 runs: 14, 33 and 47 percent lost in Volumes I, II and III (aim 15, 30, 50), 30 percent won. No foe was changed.
+* `tests/unwriter.py`: it moves when the page changes and only then, what is painted ahead is what would have been painted, no tap pays for it.
+
 ## 0.14.0 (boss relics are rewards and nothing else)
 
 * **Eight of the ten boss relics took something away; none does now**, and each does something of its own (seven of them gave 1 ink a turn):

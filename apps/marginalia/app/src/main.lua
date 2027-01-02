@@ -186,5 +186,5 @@ function on_leave() pcall(function() U.save() end); pcall(function() require('la
 -- test hook: only the PC harness sets __TEST, never the device
 if rawget(_G, '__TEST') then
   __TEST.poked = function() U.whole = false end        -- a test that changed the state by hand gets a new frame
-  __TEST.api = { err = function() return ERR end, U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer'), Run = require('run'), RU = U.RU, M = require('meta'), LB = require('library') }
+  __TEST.api = { err = function() return ERR end, U = U, S = U.S, C = require('combat'), D = require('data'), L = require('layer'), Run = require('run'), RU = U.RU, M = require('meta'), LB = require('library'), UW = require('unwriter') }
 end

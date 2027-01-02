@@ -106,7 +106,7 @@ def _edge(W, low, drips, r):
     e = [(W, low)]
     for x in sorted(drips, reverse=True): y = drips[x]; e += [(x + 11, low + r.uniform(-1, 2)), (x + 4, low + 5), (x + 3.2, y - 5), (x, y), (x - 3.2, y - 5), (x - 4, low + 5), (x - 11, low + r.uniform(-1, 2))]
     return [(0, 0), (W, 0)] + e + [(0, low)]
-# The rays behind its head (0.13.1): they grow every turn and have two poses, which change places with every step of a turn.
+# The rays behind its head (0.13.1): they grow every turn and have two poses, which change places when the page changes.
 # The largest break through the bar at the top of the page, where nothing is written once the word Turn has gone (ui.lua)
 RAY_SIZES, BAR_FREE = 6, (245, 322)
 def _rays(size, pose, cx=240, cy=96):
@@ -126,11 +126,6 @@ def _rays(size, pose, cx=240, cy=96):
         w0, w1 = 1.5, min((1.7 if long_ else 1.2) + 2.6 * g * (1 if long_ else .55), m_ * .060)
         p = lambda u, v: (cx + (c * u - s_ * v) * 1.2, cy + (s_ * u + c * v) * .92); out.append([p(38, -w0), p(m_, -w1), p(L, 0), p(m_, w1), p(38, w0)])
     return out
-def unwriter_band(size, pose, top=False):
-    """the top of a fight with the Unwriter: its half, 480 x 134 from under the bar down, or (top) what breaks through the bar, 96 x 38 at 232"""
-    r = random.Random(12); d_ = {6: 121, 34: 109, 124: 127, 200: 112, 284: 117, 350: 108, 448: 130, 472: 113}
-    edge = [(x, y + 38) for x, y in _edge(480, 102, d_, r)]
-    a = _down(*_unw(4, 480, 172, 240, 96, 1.0, edge=edge, shards=_rays(size, pose)), 480, 172); return a[:38, 232:328] if top else a[38:]
 def _pool(W, H, seed, n=46, j=.10):
     """a pool of ink with torn edges"""
     r = random.Random(seed); P = []

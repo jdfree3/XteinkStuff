@@ -11,6 +11,7 @@
 --   L.hatch(x, y, w, h, step)         45 degree hatching
 --   L.fill, L.invert, L.wipe, L.gray  areas of ink (see area)
 --   sizes: 16 to 32 small capitals, 'r18' 'r20' 'r22' lower case, 'i18' 'i20' italic (0.10.0)
+--   L.scene(n, fn), L.under(s)      a finished top of the page, laid under everything else (0.15.0)
 --   L.flush(gg)                       build if changed, draw at 0, 0
 --   L.width(s, size, bold), L.wrap(s, size, maxw, bold), L.lh(size), L.sprite_size(name)
 local B = require('b64')
@@ -627,6 +628,29 @@ end
 
 function L.stamped(name) return sprites[name] ~= nil end
 
+-- the lowest n bands of a page, painted once and kept as they go into the picture (0.15.0): fn draws them as it would a page.
+-- nil when a picture in it could not be read. L.under lays one under everything else: that costs next to nothing
+function L.scene(n, fn)
+  local q0, k0, kn0, m0 = Q, K, kn, L.missed
+  Q, K, kn = {}, {}, 0
+  fn()
+  local items = Q
+  Q, K, kn = q0, k0, kn0
+  if L.missed ~= m0 then return nil end
+  local W, rows = {}, {}
+  for b = 0, n - 1 do
+    table.move(ZERO, 1, BAND * NW, 1, W)
+    for i = 1, #items do apply(items[i], W, b * BAND) end
+    if WIDE then trim(W) end
+    rows[b] = string.pack(PACK_BAND, table.unpack(W, 1, BAND * NW))
+  end
+  return { rows = rows, n = n }
+end
+function L.under(s)
+  key('u' .. s.name)
+  table.insert(Q, 1, { kind = 'under', x = 0, y = 0, w = SW, h = s.n * BAND, rows = s.rows, k = kn })
+end
+
 local function le32(v) return string.pack('<I4', v) end
 local HEADER = 'BM' .. le32(62 + SW * SH // 8) .. le32(0) .. le32(62) .. le32(40) .. le32(SW) .. le32(SH)
   .. string.pack('<I2I2', 1, 1) .. le32(0) .. le32(SW * SH // 8) .. le32(2835) .. le32(2835) .. le32(2) .. le32(0)
@@ -645,6 +669,35 @@ local function band_key(list)
   return table.concat(ks, '\1')
 end
 
+local function band_rows(list, b, W)
+  local u = list[1].kind == 'under' and list[1].rows[b]
+  if u and #list == 1 then return u end
+  if u then W = { string.unpack(PACK_BAND, u) } else table.move(ZERO, 1, BAND * NW, 1, W) end
+  for k = u and 2 or 1, #list do apply(list[k], W, b * BAND) end
+  if WIDE then trim(W) end
+  return string.pack(PACK_BAND, table.unpack(W, 1, BAND * NW))
+end
+
+local last, lastK = nil, nil               -- what was painted last
+-- paints the bands of the last page again over another scene (L.under) and puts them by: when only the scene has changed in a
+-- band by the next page, it is done already (0.15.0)
+function L.prepaint(s)
+  if not last then return end
+  local K0 = K
+  K = lastK
+  K[0] = 'u' .. s.name
+  local W = {}
+  for b = 0, s.n - 1 do
+    local list, slot = last[b], cache[b]
+    if list and slot and list[1].kind == 'under' then
+      local l = table.move(list, 2, #list, 2, { { kind = 'under', rows = s.rows, k = 0 } })
+      local bk = band_key(l)
+      if slot[1].key ~= bk and not (slot[2] and slot[2].key == bk) then slot[3] = { key = bk, rows = band_rows(l, b, W) } end
+    end
+  end
+  K = K0
+end
+
 function L.compose()
   local bands = {}
   for i = 1, #Q do
@@ -661,6 +714,7 @@ function L.compose()
     end
   end
   -- each band is kept as one string, its rows bottom first as the BMP wants them (0.5.0)
+  last, lastK = bands, K
   local W = {}
   local out = { HEADER }
   L.reused = 0
@@ -671,15 +725,13 @@ function L.compose()
       local bk = band_key(list)
       local slot = cache[b]
       if not slot then slot = {}; cache[b] = slot end
-      local c = (slot[1] and slot[1].key == bk and slot[1]) or (slot[2] and slot[2].key == bk and slot[2])
+      local c = (slot[1] and slot[1].key == bk and slot[1]) or (slot[2] and slot[2].key == bk and slot[2]) or (slot[3] and slot[3].key == bk and slot[3])
       if c then
-        if c == slot[2] then slot[1], slot[2] = slot[2], slot[1] end
+        if c == slot[2] then slot[1], slot[2] = slot[2], slot[1]
+        elseif c == slot[3] then slot[1], slot[2], slot[3] = c, slot[1], nil end
         L.reused = L.reused + 1
       else
-        table.move(ZERO, 1, BAND * NW, 1, W)
-        for k = 1, #list do apply(list[k], W, b * BAND) end
-        if WIDE then trim(W) end
-        c = { key = bk, rows = string.pack(PACK_BAND, table.unpack(W, 1, BAND * NW)) }
+        c = { key = bk, rows = band_rows(list, b, W) }
         slot[2] = slot[1]; slot[1] = c                         -- keep this and the one before
       end
       out[NB - b + 1] = c.rows
@@ -711,6 +763,7 @@ function L.flush(gg)
     if not made then L.err = tostring(bytes); cache = {} end
     local ok, im = false, nil
     if made then ok, im = pcall(function() return ctx.image:decode(bytes) end) end
+    if __TEST then __TEST.bytes = bytes end
     bytes = nil
     L.built = true                           -- U.draw frees memory once at the end of the frame
     L.last_ms = now() - t0
