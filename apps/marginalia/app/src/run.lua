@@ -44,7 +44,6 @@ end
 
 -- finding leaf: the Monk's Vow turns it all away. Returns what was found.
 local function add_leaf(X, n)
-  if n > 0 and owned(X, 'monks_vow') then return 0 end
   X.leaf = math.max(0, X.leaf + n)
   X.stats.top_leaf = math.max(X.stats.top_leaf or 0, X.leaf)
   return n
@@ -345,17 +344,16 @@ local revise_random
 local function give_relic(X, k)
   X.relics[#X.relics + 1] = k
   see('relic', k)
-  if k == 'black_candle' then X.no_rest = true
-  elseif k == 'pedlars_purse' then add_leaf(X, 120)
+  if k == 'pedlars_purse' then add_leaf(X, 120)
   elseif k == 'fine_sand' then Run.max_hp(X, 8)
-  elseif k == 'masters_proof' then X.proofed = revise_random(X, 5) end
+  elseif k == 'masters_proof' then X.proofed = revise_random(X, #X.deck) end
 end
 Run.give_relic = give_relic
 
 ------------------------------------------------------------------ after a fight
 -- how many cards a reward shows
 local function reward_cards(X)
-  return math.max(1, 3 - (ch(X, 'lean_pickings') and 1 or 0) - (owned(X, 'iron_gall_inkhorn') and 1 or 0))
+  return math.max(1, 3 - (ch(X, 'lean_pickings') and 1 or 0))
 end
 
 -- the Inkwell: one more card, of an ink you do not carry
@@ -412,6 +410,10 @@ function Run.after_fight(X)
   if owned(X, 'pressed_flower') then
     local h = Run.heal(X, 5)
     if h > 0 then note('The Pressed Flower heals ' .. h .. '.') end
+  end
+  if owned(X, 'black_candle') then
+    local h = Run.heal(X, (X.max - X.hp + 3) // 4)
+    if h > 0 then note('The Black Candle heals ' .. h .. '.') end
   end
   if owned(X, 'saints_knuckle') and (kind == 'elite' or kind == 'boss') then
     local h = Run.heal(X, 15)
@@ -581,7 +583,7 @@ local function candle_used(X, what)
   cd.done = not owned(X, 'twin_candle') or (cd.did.rest and cd.did.revise) or false
 end
 Run.candle_used = candle_used
-function Run.can_rest(X) return not X.candle.done and not X.no_rest and not (X.candle.did and X.candle.did.rest) end
+function Run.can_rest(X) return not X.candle.done and not (X.candle.did and X.candle.did.rest) end
 function Run.rest(X)
   if not Run.can_rest(X) then return 0 end
   candle_used(X, 'rest')

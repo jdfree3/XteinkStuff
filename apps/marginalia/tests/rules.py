@@ -125,10 +125,14 @@ S = R('nesting_box'); play(S, 'dormouse', 1); play(S, 'dormouse', 1); eq('nest',
 S = R('golden_bough'); play(S, 'dormouse', 1); eq('bough', S.allies[1].flourish, 1)
 S = R('angels_trumpet'); S.foes[1].hp = 1; local i2 = S.hero.ink; play(S, 'strike', 1); eq('trumpet', S.hero.ink, i2)
 S = R('echo_bell'); play(S, 'strike', 1); play(S, 'strike', 1); eq('echo', S.foes[1].hp, 82)
-S = R('silent_bell'); eq('silent bell', C.power_ok(S), false); C.end_turn(S); eq('silent bell ink', S.hero.ink, 4)
+S = R('silent_bell', { hero = 'escargot' }); C.power(S); eq('bell rings twice', C.power_ok(S), true); C.power(S); eq('and no more', C.power_ok(S), false); eq('two powers', S.hero.ward, 14); eq('the first is free', S.hero.ink, 8); C.end_turn(S); eq('again next turn', C.power_ok(S), true); eq('no extra ink', S.hero.ink, 3)
 S = R('overgrown_page', { keep = true }); eq('overgrown', S.allies[1].key .. tostring(S.allies[2]) .. S.allies[3].key, 'kitfalsekit')
-S = R('crown_of_nettles', { hp = 30, keep = true }); eq('nettles', S.hero.hp, 27)
-S = R('unwriters_quill'); S.draw = {}; S.discard = { { key = 'strike' }, { key = 'strike' } }; C.drawcards(S, 1); eq('quill', has_key(S.draw, 'stain') + has_key(S.hand, 'stain'), 1)
+S = R('crown_of_nettles', { hp = 30 }); eq('nettles cost nothing', S.hero.hp, 30); for l = 1, 3 do S.foes[l].intent = { k = 'attack', dmg = 1, hits = l }; S.foes[l].faded = 0 end C.end_turn(S); eq('nettles', S.foes[1].hp .. ' ' .. S.foes[3].hp, '94 82')
+S = R('unwriters_quill'); play(S, 'strike', 1); play(S, 'strike', 1); eq('quill waits', #S.hand, 0); play(S, 'strike', 1); eq('quill draws', #S.hand, 1); eq('quill ink', S.hero.ink, 7); S.hand = {}; play(S, 'strike', 1); eq('quill once', #S.hand, 0); S.draw = {}; S.discard = { { key = 'strike' }, { key = 'strike' } }; S.hand = {}; C.drawcards(S, 1); eq('no Stain', has_key(S.draw, 'stain') + has_key(S.hand, 'stain'), 0)
+S = R('monks_vow'); C.end_turn(S); eq('vow ward', S.hero.ward, 4)
+S = R('chained_tome', { keep = true }); eq('tome', #S.hand, 7); eq('tome, no Stain', has_key(S.hand, 'stain'), 0)
+S = R('cracked_lens', { kind = 'boss', foes = D.BOSS.gryphon.foes, keep = true }); eq('lens', S.foes[4].torn .. ' ' .. S.foes[1].torn, '3 3'); S.foes[1], S.foes[2], S.foes[3] = false, false, false; S.foes[4].intent = { k = 'summon', foe = 'gryphlet', n = 3 }; C.end_turn(S); eq('lens, called ones', S.foes[2].torn, 2); local _, lt = C.intent(S.foes[1], S); eq('lens shows numbers', lt:find('?', 1, true), nil)
+S = R('iron_gall_inkhorn', { keep = true }); eq('inkhorn', S.hero.ink, 3)
 S = R('paw_print'); play(S, 'dormouse', 1); for l = 1, 3 do S.foes[l].intent = { k = 'attack', dmg = 9 }; S.foes[l].faded = 0 end C.end_turn(S); eq('paw', S.allies[1] and S.allies[1].hp, 1)
 S = R('ivy_crown'); play(S, 'sentinel', 1); play(S, 'archangel', 3); for l = 1, 3 do S.foes[l].intent = { k = 'defend', n = 1 } end C.end_turn(S); eq('ivy crown', S.allies[1].atk, 2)
 S = R('long_quill'); for _ = 1, 3 do for l = 1, 3 do S.foes[l].intent = { k = 'defend', n = 1 } end S.hero.hp = 70; C.end_turn(S) end eq('long quill', S.hero.ink, 6)
@@ -215,15 +219,16 @@ do
   end
 end
 local function X0(o) local X = Run.new((o and o.seed) or 77, 'escargot', 'verd', o); return X end
-local X = X0(); X.leaf = 60; Run.give_relic(X, 'pedlars_purse'); eq('purse', X.leaf, 180); Run.give_relic(X, 'fine_sand'); eq('sand', X.max, D.HEROES.escargot.hp + 8); Run.give_relic(X, 'masters_proof'); local ups = 0 for _, c in ipairs(X.deck) do if c.up then ups = ups + 1 end end eq('proof', ups, 5)
-Run.give_relic(X, 'monks_vow'); eq('vow', Run.add_leaf(X, 50), 0)
+local X = X0(); X.leaf = 60; Run.give_relic(X, 'pedlars_purse'); eq('purse', X.leaf, 180); Run.give_relic(X, 'fine_sand'); eq('sand', X.max, D.HEROES.escargot.hp + 8); Run.give_relic(X, 'masters_proof'); local ups = 0 for _, c in ipairs(X.deck) do if c.up then ups = ups + 1 end end eq('proof', ups, #X.deck)
+Run.give_relic(X, 'monks_vow'); eq('vow finds leaf', Run.add_leaf(X, 50), 50); Run.give_relic(X, 'black_candle'); X.candle = { done = false }; eq('candle still heals', Run.can_rest(X), true); X.candle = nil
 X = X0({ ch = { heavy_tome = true, wounded_start = true } }); eq('tome', #X.deck, 11); eq('wounded', X.hp, D.HEROES.escargot.hp * 3 // 4)
 X = X0(); X.phase = 'candle'; X.candle = { done = false }; X.hp = 10; eq('rest', Run.rest(X), D.HEROES.escargot.hp * 30 // 100)
 X = X0({ ch = { short_candles = true } }); X.candle = { done = false }; X.hp = 10; Run.give_relic(X, 'candle_stub'); eq('short rest', Run.rest(X), D.HEROES.escargot.hp * 15 // 100 + 12); eq('done', X.candle.done, true)
 X = X0(); Run.give_relic(X, 'twin_candle'); X.candle = { done = false }; X.hp = 10; Run.rest(X); eq('twin', X.candle.done, false); Run.revise(X, 1); Run.candle_used(X, 'revise'); eq('twin done', X.candle.done, true)
 local function win(X, kind) local fo = kind == 'boss' and D.BOSS[X.boss].foes or { false, 'margin_snail', false }
   X.fight = C.new({ deck = X.deck, foes = fo, seed = 3, hero = { hp = X.hp, max = X.max }, hero_key = X.hero, relics = Run.relic_set(X), vials = X.vials, kind = kind, name = 't' }); X.fight.over = 'win'; X.phase = 'combat'; Run.after_fight(X) end
-X = X0(); win(X, 'skirmish'); eq('three cards', #X.reward.cards, 3); Run.give_relic(X, 'inkwell'); Run.give_relic(X, 'iron_gall_inkhorn'); win(X, 'elite'); eq('inkwell', #X.reward.cards, 3); local d4 = D.CARDS[X.reward.cards[3]].ink; eq('third ink', d4 ~= 'gilt' and d4 ~= 'verd' and d4 ~= 'neu', true)
+X = X0(); win(X, 'skirmish'); eq('three cards', #X.reward.cards, 3); Run.give_relic(X, 'inkwell'); Run.give_relic(X, 'iron_gall_inkhorn'); win(X, 'elite'); eq('inkwell', #X.reward.cards, 4); local d4 = D.CARDS[X.reward.cards[4]].ink; eq('third ink', d4 ~= 'gilt' and d4 ~= 'verd' and d4 ~= 'neu', true)
+X = X0(); Run.give_relic(X, 'black_candle'); X.hp = 50; win(X, 'skirmish'); eq('black candle', X.hp, 50 + (X.max - 50 + 3) // 4)
 X = X0({ ch = { lean_pickings = true } }); win(X, 'boss'); eq('lean', #X.reward.cards, 2)
 X = X0(); Run.give_relic(X, 'misprinted_plate'); Run.give_relic(X, 'magpie_nest'); win(X, 'skirmish'); eq('redraw', Run.redraw(X), true); eq('redraw once', Run.redraw(X), false); local lf = X.leaf; Run.finish_reward(X); eq('magpie', X.leaf, lf + 20)
 X = X0(); Run.give_relic(X, 'saints_knuckle'); X.hp = 20; win(X, 'elite'); eq('knuckle', X.hp, 35)

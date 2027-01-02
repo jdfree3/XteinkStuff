@@ -1625,10 +1625,10 @@ local function draw_combat()
   local pok = C.power_ok(F)
   local pn = D.HERO.power.name
   local off = F.hero.power or not pok and not S.psel          -- used, or too dear now
-  local un = U.stage()
-  L.piece('p' .. pn .. (off and 'g' or S.psel and 's' or 'n') .. un, 322, 370, 152, 38, function(x)
+  local un, pcost = U.stage(), C.power_cost(F)
+  L.piece('p' .. pn .. (off and 'g' or S.psel and 's' or 'n') .. un .. pcost, 322, 370, 152, 38, function(x)
     L.sprite('seal28', x + 5, 5)
-    number_in(x + 19, 19, D.HERO.power.cost, 18)
+    number_in(x + 19, 19, pcost, 18)
     local ps = L.width(pn, 20) <= 108 and 20 or (L.width(pn, 18) <= 108 and 18 or 16)
     U.fading(x + 38, 7 + (20 - ps) // 2, pn, ps, nil, 2)
     if off then L.gray(x + 4, 4, 144, 30) end

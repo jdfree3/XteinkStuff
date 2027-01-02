@@ -1,5 +1,5 @@
 -- The 60 relics (1.0). rar: c common, u uncommon, r rare, b boss. lock = { ink, level }: added to the
--- pool when that ink reaches the level (meta.lua). ink = true: the boss relics that give 1 ink a turn.
+-- pool when that ink reaches the level (meta.lua). ink = true: gives 1 ink a turn.
 -- Their rules live where they act: combat.lua (has(S, key)) and run.lua (owned(X, key)).
 return {
   ------------------------------------------------------------------ common
@@ -56,14 +56,15 @@ return {
   inkwell = { name = 'Inkwell', rar = 'r', lock = { 'gall', 5 }, text = 'Each card reward adds a card of an ink you do not carry.' },
   long_quill = { name = 'Long Quill', rar = 'r', lock = { 'lamp', 5 }, text = 'From the fourth turn of each fight on, gain 1 more ink each turn.' },
   ------------------------------------------------------------------ boss
-  iron_gall_inkhorn = { name = 'Iron Gall Inkhorn', rar = 'b', ink = true, text = '+1 ink each turn. Card rewards show 1 card fewer.' },
-  black_candle = { name = 'Black Candle', rar = 'b', ink = true, text = '+1 ink each turn. Candles can no longer heal.' },
-  cracked_lens = { name = 'Cracked Lens', rar = 'b', ink = true, text = '+1 ink each turn. Foe intents show the action but not the number.' },
-  chained_tome = { name = 'Chained Tome', rar = 'b', text = 'Draw 6 cards each turn instead of 5. Start each fight with a Stain in hand.' },
-  crown_of_nettles = { name = 'Crown of Nettles', rar = 'b', ink = true, text = '+1 ink each turn. Lose 3 health at the start of each fight.' },
-  monks_vow = { name = "Monk's Vow", rar = 'b', ink = true, text = '+1 ink each turn. You can no longer find leaf.' },
-  silent_bell = { name = 'Silent Bell', rar = 'b', ink = true, text = '+1 ink each turn. You can no longer use your hero power.' },
-  unwriters_quill = { name = 'Backward Quill', rar = 'b', ink = true, text = '+1 ink each turn. Each time you shuffle your discard, a Stain goes in with it.' },
-  masters_proof = { name = "Master's Proof", rar = 'b', text = 'When you take this, 5 random cards are Revised.', pickup = true },
+  -- rewards and nothing else (0.14.0); until then most of them took something away
+  iron_gall_inkhorn = { name = 'Iron Gall Inkhorn', rar = 'b', ink = true, text = '+1 ink each turn.' },
+  black_candle = { name = 'Black Candle', rar = 'b', text = 'After each fight, heal a quarter of the health you are missing.' },
+  cracked_lens = { name = 'Cracked Lens', rar = 'b', text = 'Every foe enters the fight *Torn* 3, and so does every foe called later.' },
+  chained_tome = { name = 'Chained Tome', rar = 'b', text = 'Draw 7 cards each turn instead of 5.' },
+  crown_of_nettles = { name = 'Crown of Nettles', rar = 'b', text = 'Whenever a foe hits your hero, it takes 6 damage.' },
+  monks_vow = { name = "Monk's Vow", rar = 'b', text = 'At the start of your turn, gain 4 *Ward*.' },
+  silent_bell = { name = 'Twice Rung Bell', rar = 'b', text = 'You can use your hero power twice each turn, and the first time costs nothing.' },
+  unwriters_quill = { name = 'Backward Quill', rar = 'b', text = 'The third card you play each turn gives back 1 ink and draws a card.' },
+  masters_proof = { name = "Master's Proof", rar = 'b', text = 'When you take this, every card in your deck is Revised.', pickup = true },
   overgrown_page = { name = 'Overgrown Page', rar = 'b', text = 'Start each fight with a Kit in the left and the right lane.' },
 }

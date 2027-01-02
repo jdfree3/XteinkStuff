@@ -63,7 +63,7 @@ for p in range(1, 9): E("S.rv={kind='relics',page=%d}" % p); look('own relics %d
 E("S.rv=nil; X.relics={}; X.leaf=60")
 for k in events:
     E("X.phase='event'; X.event={key='%s',stage='choose'}" % k); look('note ' + k)
-E("X.ch={short_candles=true}; X.phase='candle'; X.candle={}"); look('candle'); E("X.candle={did={rest=true}}"); look('candle twin'); E("X.no_rest=true; X.candle={}"); look('candle black')
+E("X.ch={short_candles=true}; X.phase='candle'; X.candle={}"); look('candle'); E("X.candle={did={rest=true}}"); look('candle twin')
 E("X.phase='won'; X.stats.elites=5")
 for k in heroes:
     for v in ('gilt', 'verm', 'gall', 'verd', 'lamp'):

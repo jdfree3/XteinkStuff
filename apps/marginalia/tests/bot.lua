@@ -128,7 +128,7 @@ function run_one(seed, saveload)
       end
       Run.finish_reward(X)
     elseif X.phase == 'candle' then
-      if X.hp < X.max * 7 // 10 and not X.no_rest then Run.rest(X)
+      if X.hp < X.max * 7 // 10 then Run.rest(X)
       else local r = Run.revisable(X); if #r > 0 then Run.revise(X, r[1]) end; X.candle.done = true end
       Run.leave(X)
     elseif X.phase == 'pedlar' then

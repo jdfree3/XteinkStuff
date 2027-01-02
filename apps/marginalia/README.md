@@ -10,6 +10,24 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.14.0 (boss relics are rewards and nothing else)
+
+* **Eight of the ten boss relics took something away; none does now**, and each does something of its own (seven of them gave 1 ink a turn):
+  * Iron Gall Inkhorn: +1 ink each turn.
+  * Black Candle: after each fight, heal a quarter of the health you are missing.
+  * Cracked Lens: every foe enters a fight Torn 3, those called later too.
+  * Chained Tome: draw 7 cards each turn instead of 5.
+  * Crown of Nettles: whenever a foe hits your hero, it takes 6 damage.
+  * Monk's Vow: at the start of your turn, gain 4 Ward.
+  * Twice Rung Bell (was the Silent Bell): the hero power twice each turn, the first time for nothing (`C.power_cost`). New picture.
+  * Backward Quill: the third card you play each turn gives back 1 ink and draws a card.
+  * Master's Proof: every card in your deck is Revised when you take it (was 5 random ones). Overgrown Page is as it was.
+* A relic already in a saved run works the new way.
+* **Balance:** with the new relics alone the bot won 39 percent, so the foes of Volumes II and III are a little stronger. Last check, 1,000 runs:
+  14, 33 and 52 percent lost in Volumes I, II and III (aim 15, 30, 50), 28 percent won. Over the last two checks (2,000 runs) the runs that held a
+  given boss relic won between 36 and 47 percent. `tests/balance.py N SEED cards` lists every relic and card.
+* A foe that falls to its own blow on a thorn no longer finishes the attack when it is the Blot.
+
 ## 0.13.1 (the rays behind the Unwriter's head)
 
 * **The rays grow** with every turn of the undone page, in six sizes (`U.rays`, `band_unw0a` to `band_unw5b`). They keep clear of the words

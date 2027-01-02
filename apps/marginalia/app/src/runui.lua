@@ -380,8 +380,7 @@ local function draw_candle(X)
   K.rich(30, 290, 'A candle burns low in the gutter of the page. Rest, or Revise one card.', 18, 420, 'center', 21)
   local heal = math.min(X.max - X.hp, Run.rest_amount(X))
   local did = cd.did or {}
-  if X.no_rest then row(346, 60, '*Rest:* the Black Candle will not let you heal.')
-  elseif did.rest then row(346, 60, '*Rest:* done. The second flame of the Twin Candle still burns.')
+  if did.rest then row(346, 60, '*Rest:* done. The second flame of the Twin Candle still burns.')
   else
     row(346, 60, '*Rest:* heal ' .. heal .. (X.ch and X.ch.short_candles and ' (15 percent: Short Candles).' or ' (30 percent of your maximum health).'), 'Rest', function()
       local h = Run.rest(X)

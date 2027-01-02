@@ -94,7 +94,6 @@ local function draw(S, n)
       if #S.draw == 0 then
         if #S.discard == 0 then return end
         S.draw, S.discard = S.discard, {}
-        if has(S, 'unwriters_quill') then S.draw[#S.draw + 1] = newcard(S, 'stain'); log(S, 'The Backward Quill leaves a Stain in the shuffle.') end
         R.shuffle(S.rng, S.draw)
       end
       c = table.remove(S.draw)
@@ -510,6 +509,7 @@ function new_foe(S, k, hp)
               noblot = fd.noblot or false, twin = fd.twin or false, back = false, down = false, art = false,
               phase2 = fd.phase2 or false, rage = fd.rage or 0, summoned = false }
   if k == 'unwriter' and ch(S, 'second_author') then f.phase2 = 'editor' end
+  if has(S, 'cracked_lens') then f.torn = 3 end
   if S.met then S.met[k] = true end                         -- for the Bestiary
   return f
 end
@@ -594,11 +594,9 @@ function C.new(opts)
   if has(S, 'silver_stylus') then S.stylus = true end
   C.start_turn(S)
   if has(S, 'bookweight') then S.hero.ward = S.hero.ward + 6; log(S, 'The Bookweight gives 6 Ward.') end
-  if has(S, 'chained_tome') and #S.hand < HAND_MAX then S.hand[#S.hand + 1] = newcard(S, 'stain') end
   if has(S, 'overgrown_page') then place(S, 1, 'kit', nil); place(S, 3, 'kit', nil)
   end
   if has(S, 'tin_whistle') then place(S, 2, 'kit', nil) end
-  if has(S, 'crown_of_nettles') then S.hero.hp = math.max(1, S.hero.hp - 3); log(S, 'The Crown of Nettles costs you 3 health.') end
   return S
 end
 
@@ -653,10 +651,11 @@ function C.start_turn(S)
   end
   if S.turn >= 4 and has(S, 'long_quill') then h.ink = h.ink + 1 end
   S.ink_next = 0
-  h.power = false
+  h.power, h.rung = false, false
+  if has(S, 'monks_vow') then ward_hero(S, 4); log(S, "The Monk's Vow gives 4 Ward.") end
   S.spells_turn, S.free_spell, S.cards_turn, S.last_play, S.spare_used = 0, false, 0, nil, false
   for l = 1, 3 do local a = S.allies[l]; if a and (a.owl_bonus or 0) > 0 then a.atk = a.atk - a.owl_bonus; a.owl_bonus = 0 end end
-  local n = (has(S, 'chained_tome') and 6 or 5) - (S.smudged or 0) + charm_n(S, 'folio')
+  local n = (has(S, 'chained_tome') and 7 or 5) - (S.smudged or 0) + charm_n(S, 'folio')
   if S.turn == 1 and has(S, 'goose_feather') then n = n + 2 end
   for l = 1, 3 do local a = S.allies[l]; if a then n = n + (a.drawturn or 0) end end
   S.smudged = 0
@@ -1150,6 +1149,9 @@ function C.play(S, i, l)
   local ok, why = play_card(S, i, l)
   if ok and c and D.def(c).type ~= 'curse' and not S.over then
     S.cards_turn = (S.cards_turn or 0) + 1
+    if S.cards_turn == 3 and has(S, 'unwriters_quill') then
+      S.hero.ink = S.hero.ink + 1; draw(S, 1); log(S, 'The Backward Quill gives back 1 ink and a card.')
+    end
     if S.cards_turn == 3 and has(S, 'wyrm_tooth') then
       local t = random_foe(S)
       if t then attack_foe(S, t, 6, 'The Wyrm Tooth', false) end
@@ -1270,9 +1272,14 @@ function C.after_play(S)
   end
 end
 
+-- what the hero power costs now: nothing the first time a turn with the Twice Rung Bell
+function C.power_cost(S)
+  if has(S, 'silent_bell') and not S.hero.rung then return 0 end
+  return hero(S).power.cost
+end
 function C.power_ok(S)
   local p = hero(S).power
-  if S.over or S.pending or S.hero.power or S.hero.ink < p.cost or has(S, 'silent_bell') then return false end
+  if S.over or S.pending or S.hero.power or S.hero.ink < C.power_cost(S) then return false end
   if p.target == 'foe' then
     if #reachable(S) == 0 then return false end
   elseif p.target == 'empty' then
@@ -1288,8 +1295,8 @@ function C.power(S, l)
   local p = hero(S).power
   local tg = C.targets_for(S, p.target)
   if tg and not tg[l] then return false end
-  S.hero.ink = S.hero.ink - p.cost
-  S.hero.power = true
+  S.hero.ink = S.hero.ink - C.power_cost(S)
+  if has(S, 'silent_bell') and not S.hero.rung then S.hero.rung = true else S.hero.power = true end      -- the bell rings twice
   local k = S.hero.key or 'escargot'
   if k == 'escargot' then ward(S, 7); log(S, 'Shell Up: 7 Ward.')
   elseif k == 'thistle' then place(S, l, 'kit', nil); log(S, 'Warren Call: a Kit runs into the ' .. ({ 'left', 'middle', 'right' })[l] .. ' lane.')
@@ -1432,6 +1439,10 @@ local function hit_lane(S, f, fl, n, t, it)
     local lost = hurt_hero(S, n, false, true)
     if it.blot then S.hero.blot = S.hero.blot + it.blot end
     log(S, f.name .. ' hits you for ' .. lost .. '.')
+    if has(S, 'crown_of_nettles') and not S.over and S.foes[fl] == f and not f.down then
+      log(S, 'The Crown of Nettles stings ' .. f.name .. '.')
+      hit_foe(S, fl, 6)
+    end
   end
 end
 
@@ -1589,7 +1600,7 @@ local function foe_act(S, l)
     attack_with(S, f, l, it)
   end
   -- the Unwriter grows stronger every turn
-  if f.rage > 0 and S.foes[l] == f then f.gilded = f.gilded + f.rage end
+  if f.rage > 0 and S.foes[l] == f and not f.down then f.gilded = f.gilded + f.rage end
 end
 
 function attack_with(S, f, l, it)
@@ -1604,13 +1615,13 @@ function attack_with(S, f, l, it)
   if it.fullpierce and S.allies[1] and S.allies[2] and S.allies[3] then pierce = true end
   if it.volley then
     for m = 1, 3 do
-      if S.over or S.foes[l] ~= f then break end
+      if S.over or S.foes[l] ~= f or f.down then break end
       hit_lane(S, f, l, dmg, S.allies[m] and m or nil, it)
     end
   else
     local at = it.lane or (l <= 3 and l) or 2                -- a boss strikes at the lane it has picked
     for _ = 1, it.hits or 1 do
-      if S.over or S.foes[l] ~= f then break end
+      if S.over or S.foes[l] ~= f or f.down then break end
       hit_lane(S, f, l, dmg, (not pierce) and guard_target(S, at) or nil, it)
     end
   end
@@ -1837,10 +1848,10 @@ function C.preview(S, keep_i)
 end
 
 ------------------------------------------------------------------ text for the screen
--- returns icon, short text, description; with the Cracked Lens the numbers are hidden
+-- returns icon, short text, description; with Faint Intents the numbers are hidden on the first turn
 function C.intent(f, S)
   local it = f.intent
-  local lens = S and (has(S, 'cracked_lens') or (S.turn == 1 and ch(S, 'faint_intents')))
+  local lens = S and S.turn == 1 and ch(S, 'faint_intents')
   local function num(n) return lens and '?' or tostring(n) end
   local g = f.gilded or 0
   if it.k == 'attack' then
