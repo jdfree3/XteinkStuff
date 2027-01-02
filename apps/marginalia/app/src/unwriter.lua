@@ -1,4 +1,4 @@
--- The Unwriter over the page (0.15.0): with every change of the fight page it has moved. Ten heads (turned, tilted, bowed, looking
+-- The Unwriter over the page (0.15.0): with every card you play and every step of a turn it has moved (0.15.1). Ten heads (turned, tilted, bowed, looking
 -- at different places), six places for each hand and two sets of rays for each of the six sizes, put together here. The next
 -- picture is made while this one is being looked at, so a tap only has to lay it down; a tap that comes sooner finds it as it was.
 local L = require('layer')
@@ -69,7 +69,7 @@ function M.ahead(F, size)
 end
 function M.still(F) st.tok = nil; if st.F and st.F ~= F then st = {} end end      -- a new frame has begun
 
--- lays it under the page. sig: what the page shows; when that has changed, so has the Unwriter
+-- lays it under the page. sig: the turn, its step and the cards played; when that has changed, so has the Unwriter
 function M.draw(F, size, sig)
   if st.F ~= F then st = { F = F } end
   if sig ~= st.sig then
@@ -80,6 +80,5 @@ function M.draw(F, size, sig)
   if st.cur then L.under(st.cur) end
   M.ahead(F, size)
 end
-function M.away() st.sig = nil end                                -- it is out of sight: when you look again, it has moved
 function M.now() return st.cur, st.nxt end                        -- for the tests
 return M

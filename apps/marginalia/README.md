@@ -10,6 +10,15 @@ Sir Escargot, 20 cards (Gilt, Verdigris, neutral), the six Volume I foes in six 
 practice fights, the full card view (hold a card, an ally or a foe), the Proofread picker and a
 device test page (grey ramps, font sizes, layer build time).
 
+## 0.15.1 (the Unwriter moves less, Reset unlocks)
+
+* **The Unwriter moves only when a card is played and with every step of a turn.** Picking a card, the hero power, a Vial and a page over the fight leave it as it is.
+* **Settings, Reset unlocks:** heroes, the Pages of the inks with the cards and relics they opened, challenges, seals, colophons and the met entries of the Library
+  close again. Past runs, wins, the best score and the settings stay. A page says all this first; its black button keeps everything, and Back does too.
+  The button is there only when something is open. Device Test moved to the foot of the page.
+* A run under way at the reset goes on with its hero and cards, but opens no hero and no challenge (`skip` in the records, until that run ends). Its Pages count as always.
+* Tap costs in the Unwriter's fight are those of 0.15.0. Rules and numbers of the fights did not change.
+
 ## 0.15.0 (the Unwriter moves, Revised cards on offer)
 
 * **The Unwriter moves with every refresh of the fight page:** a card picked or played, the hero power, a Vial, every step of a turn, and when a page over

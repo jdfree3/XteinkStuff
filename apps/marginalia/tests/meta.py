@@ -97,6 +97,18 @@ for k in list(ev('D.EVENT_POOL').values()):
 do("local X=S.run; X.event=nil; X.fight=nil; X.phase='reward'; X.relics={'misprinted_plate','inkwell','magpie_nest'}; X.reward={kind='skirmish',title='Victory',lines={'The Pressed Flower heals 5.','Found in the fight: 12 leaf.'},leaf=17,cards={'archangel','wildfire','seraph','unicorn'},redraw=true,vial='gall'}"); shot(h, 'reward4'); h.tap(60, 400); shot(h, 'reward4_sel')
 do("local X=S.run; X.reward=nil; X.phase='candle'; X.relics={'twin_candle'}; X.hp=30; X.candle={done=false}"); shot(h, 'twin_candle'); h.tap(400, 376); shot(h, 'twin_rested'); check('twin still lit', ev('S.run.candle.done') is False)
 do("S.screen='settings'; S.from='title'"); shot(h, 'settings'); h.tap(130, 670); shot(h, 'settings_sure'); h.tap(130, 670); shot(h, 'settings_open'); check('all open', ev('M.all_open()') is True)
+# reset the unlocks: the page that asks, keeping everything, then the reset; the run under way opens nothing, the next one does
+do("local t=M.get(); t.runs=7; t.best=432; t.wins={escargot=2}; t.cards.raven=true; S.run.phase='map'; S.run.reward=nil; S.run.candle=nil; S.pick_hero='gloss'; S.pick_ch={thick_hides=true}"); before = ev("#M.get().hist")
+h.press('Reset unlocks'); shot(h, 'settings_reset'); check('asks first', ev('M.all_open()') is True); h.press('Keep everything'); check('kept', ev('M.all_open()') is True and ev('S.sure') is None); shot(h, 'settings_kept')
+h.press('Reset unlocks'); h.draw(); h.back(); check('back keeps', ev('M.all_open()') is True and ev('S.screen') == 'settings'); h.draw()
+h.press('Reset unlocks'); h.press('Reset'); shot(h, 'settings_after')
+check('reset', ev("M.any_open()") is False and ev("M.hero_open('escargot') and M.hero_open('thistle') and not M.hero_open('gloss') and not M.any_ch() and M.level('gilt')==0 and next(M.get().cards)==nil") is True)
+check('records stay', ev("M.get().runs==7 and M.get().best==432 and M.get().wins.escargot==2 and #M.get().hist") == before); check('choices cleared', ev('S.pick_hero==nil and S.pick_ch==nil') is True)
+check('written at once', 'raven' not in ev('store.meta') and ev('store.meta').count('=') > 0)
+do("local X=S.run; X.volume=3; X.stats.bosses=2; X.stats.top_spells=5; X.stats.rests=9; M.check(X)"); check('the run under way opens nothing', ev("M.hero_open('cinnabar') or M.hero_open('scraper') or M.hero_open('gloss') or M.any_ch()") is False)
+do("local X=S.run; X.phase='won'; X.result=nil; X.ch=nil; X.unsealed=nil; M.finish(X)"); check('nor when it is won', ev("M.any_ch()") is False and ev('M.get().runs') == 8 and ev('M.get().skip') is None)
+do("local X=Run.new(99,'thistle',nil,{}); X.volume=2; X.stats.bosses=1; M.check(X)"); check('the next one does', ev("M.hero_open('cinnabar')") is True)
+do("M.open_all(); S.screen='settings'; S.sure=nil"); h.draw()
 # the records come back after a restart
 saved = ev('store.meta'); check('meta saved', bool(saved))
 h2 = Harness(B); h2.L.globals().store['meta'] = saved; h2.draw(); h2.L.execute(SETUP); check('records read back', h2.L.eval('M.all_open()') is True and h2.L.eval('#M.get().hist') == ev('#M.get().hist'))

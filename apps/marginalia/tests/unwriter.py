@@ -1,4 +1,4 @@
-"""The Unwriter over the page (0.15.0): every part draws, it moves with every change of the page and only then, what is painted
+"""The Unwriter over the page (0.15.0): every part draws, it moves with every card played and every step of a turn and only then, what is painted
 ahead is what would have been painted, and no tap pays for it.
 python3 apps/marginalia/tests/unwriter.py"""
 import os, re, sys
@@ -26,20 +26,21 @@ through()
 h.wait(3000); ok('its page opens', ev('S.view and S.view.kind') == 'foe'); h.tap(240, 757); h.draw()
 costs = []
 seen = set()
+now = lambda: ev('NOW()').split()
 for turn in range(7):
     for i in range(6):
-        E("F.hero.max=999; F.hero.hp=999; F.hero.ink=9; F.foes[4].hp=100; if #F.hand<4 then for j=#F.hand+1,4 do F.hand[j]={id=950+j,key=({'strike','parry','squire','hedgehog'})[j]} end end")
-        h.draw(); h.wait(3000); a = ev('NOW()').split(); h.draw(); ok('it stands still when nothing changes', ev('NOW()').split()[0] == a[0])
-        h.wait(3000); nxt = ev('NOW()').split()[1]
-        x = (60, 180, 300, 420)[i % 4]
-        k = h.cost(lambda: h.tap(x, 580)); costs.append(k); b = ev('NOW()').split()[0]; ok('it moves with a tap', b != a[0] and b == nxt); seen.add(b)
-        one = ev('__TEST.bytes'); E('A.L.reset()'); h.draw(); ok('painted ahead and painted now are the same (turn %d, tap %d)' % (turn, i), one == ev('__TEST.bytes')); ok('no fault: ' + err(), err() == 'nil')
-    E("S.sel=nil; F.hand={}"); h.draw(); h.wait(2000)
-    costs.append(h.cost(lambda: h.tap(400, 432))); h.wait(600); through(); h.draw(); h.wait(3000)
+        E("F.hero.max=999; F.hero.hp=999; F.hero.ink=9; F.hero.power_used=false; F.foes[4].hp=100; for j=1,5 do F.hand[j]=F.hand[j] or {id=950+j,key='parry'} end for _,c in ipairs(F.hand) do c.key='parry' end")
+        h.draw(); h.wait(3000); a = now(); k = h.cost(lambda: h.tap((60, 180, 300, 420)[i % 4], 580)); costs.append(k)
+        ok('it stands still while a card is picked', now()[0] == a[0] and ev('S.sel') is not None); h.wait(3000); nxt = now()[1]
+        k = h.cost(lambda: h.press('Play')); costs.append(k); b = now()[0]; ok('it moves when a card is played', b != a[0] and b == nxt); seen.add(b)
+        one = ev('__TEST.bytes'); E('A.L.reset()'); h.draw(); ok('painted ahead and painted now are the same (turn %d, card %d)' % (turn, i), one == ev('__TEST.bytes')); ok('no fault: ' + err(), err() == 'nil')
+    h.wait(3000); a = now()[0]; costs.append(h.cost(lambda: h.tap(400, 432))); ok('it moves as your turn ends', now()[0] != a); h.wait(600); through(); h.draw(); h.wait(3000)
 ok('%d poses seen' % len(seen), len(seen) > 30); ok('a tap costs %d at most' % max(costs), max(costs) <= 150000)
-# a view over the page and back: it has moved meanwhile. And a second tap at once finds it as it was
-h.wait(3000); a = ev('NOW()').split()[0]; E("S.view={kind='hero'}"); h.draw(); h.wait(3000); E("S.view=nil"); h.draw(); ok('it has moved when you look again', ev('NOW()').split()[0] != a)
-E("S.sel=1"); h.draw(); a = ev('NOW()').split(); E("S.sel=2"); h.draw(); ok('a quick second tap', ev('NOW()').split()[0] == a[0] and err() == 'nil')
+# a view over the page and back, the hero power and a Vial: it holds still. And two cards at once: the second finds it as it was
+h.wait(3000); a = now()[0]; E("S.view={kind='hero'}"); h.draw(); h.wait(3000); E("S.view=nil"); h.draw(); ok('it waits behind a page', now()[0] == a)
+E("F.hero.ink=9; A.C.power(F)"); h.draw(); ok('the hero power leaves it be', now()[0] == a)
+E("F.hero.hp=900; F.vials={'gold_leaf'}; A.C.use_vial(F,1)"); h.draw(); ok('so does a Vial', now()[0] == a)
+h.wait(3000); E("F.hero.ink=9; for _,c in ipairs(F.hand) do c.key='parry' end A.C.play(F,1)"); h.draw(); a = now(); E("A.C.play(F,1)"); h.draw(); ok('a quick second card', now()[0] == a[0] and err() == 'nil')
 # every part once
 miss0 = ev('A.L.missed')
 for n in re.findall(r'^(unw_\w+)=', open(os.path.join(H_, '..', 'app', 'src', 'spriteindex.lua')).read(), re.M): ok('reads ' + n, ev("A.L.ready('%s')" % n))

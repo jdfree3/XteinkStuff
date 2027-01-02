@@ -107,14 +107,20 @@ function M.see(kind, key)
 end
 Run.on_see = M.see
 
+-- a run that was under way when the unlocks were reset opens nothing (0.15.1)
+local mute = false
+local function hush(X) mute = X ~= nil and M.get().skip == X.seed end
+
 -- one hero a run (0.13.0): the first seal to break is the only one; what else the run does for a hero counts again in the next
 local function open_hero(k, X)
+  if mute then return end
   local t = M.get()
   if not t.heroes[k] and not (X and X.unsealed) then
     if X then X.unsealed = k end
     t.heroes[k] = true; dirty = true; M.news[#M.news + 1] = { kind = 'hero', key = k } end
 end
 local function open_ch(k)
+  if mute then return end
   local t = M.get()
   if not t.ch[k] then t.ch[k] = true; dirty = true; M.news[#M.news + 1] = { kind = 'ch', key = k } end
 end
@@ -122,6 +128,7 @@ end
 -- the feats a run has done so far; called after each page and each turn, so it only compares numbers
 function M.check(X)
   local s = X.stats
+  hush(X)
   if (X.volume or 1) >= 2 or (s.bosses or 0) >= 1 then open_hero('cinnabar', X) end
   if (X.volume or 1) >= 3 then open_hero('scraper', X) end
   if (s.top_spells or 0) >= 4 or (X.fight and (X.fight.maxspells or 0) >= 4) then open_hero('gloss', X) end
@@ -177,6 +184,7 @@ function M.finish(X)
   table.insert(t.hist, 1, { hero = X.hero, second = X.second or nil, vol = X.volume or 1, floor = X.floor or 0, won = won, quit = X.quit or false,
                             score = total, ch = M.count(X.ch), seed = X.seed })
   while #t.hist > 20 do t.hist[#t.hist] = nil end
+  if mute then t.skip = nil end
   M.save()
   return res
 end
@@ -190,6 +198,21 @@ function M.open_all()
   dirty = true
   M.news = {}
   M.save()
+end
+-- Settings: what play has opened closes again, as on the first day (0.15.1). Past runs, wins and the best score stay. seed: the run
+-- under way, which opens nothing from here on
+function M.start_over(seed)
+  local t, n = M.get(), fresh()
+  n.runs, n.best, n.wins, n.hist, n.skip = t.runs, t.best, t.wins, t.hist, seed
+  T, dirty, M.news = n, true, {}
+  M.save()
+end
+function M.any_open()
+  local t = M.get()
+  for _, k in ipairs(D.HERO_ORDER) do if t.heroes[k] and not fresh().heroes[k] then return true end end
+  for _, k in ipairs(D.INKS) do if (t.pages[k] or 0) > 0 then return true end end
+  for _, k in ipairs({ 'ch', 'seals', 'colo', 'cards', 'foes', 'relics' }) do if next(t[k]) ~= nil then return true end end
+  return false
 end
 function M.all_open()
   for _, k in ipairs(D.HERO_ORDER) do if not M.hero_open(k) then return false end end

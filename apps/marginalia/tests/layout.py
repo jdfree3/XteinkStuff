@@ -77,7 +77,7 @@ for p, c in (('relics', 8), ('foes', 3), ('heroes', 5), ('inks', 1), ('cards', 1
 for k in keys('D.FOES'): E("S.lib={page='foes',n=1,foe='%s'}" % k); look('bestiary ' + k)
 for k in cards:
     E("S.lib={page='cards',n=1,card='%s'}" % k); look('card ' + k)
-E("S.screen='challenges'"); look('challenges'); E("S.screen='settings'"); look('settings')
+E("S.screen='challenges'"); look('challenges'); E("S.screen='settings'"); look('settings'); E("S.sure='reset'"); look('reset'); E("S.sure=nil; M.start_over()"); look('settings, nothing open'); E("M.open_all()")
 # fights: every practice encounter with each hero in turn, allies and foes full of effects, three digit numbers
 allies = [k for k in cards if ev("D.CARDS['%s'].type" % k) == 'ally']
 E("S.run=nil; S.rv=nil; S.screen='encounters'; A.U.start_fight(1)"); i = 0

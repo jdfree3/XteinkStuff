@@ -1200,9 +1200,8 @@ function draw_boss_lanes(F, q)
     end
   else
     if dark then
-      -- it moves with everything that changes on the page (0.15.0)
-      UW.draw(F, U.rays(F), table.concat({ F.turn, res and res.n or 0, res and res.summary and 1 or 0, F.cards_turn or 0, #F.hand, #F.draw, F.hero.ink, #F.vials,
-        tostring(S.sel), tostring(S.psel), tostring(S.vsel) }, ' '))
+      -- it moves with every card played and every step of a turn, and holds still for the rest (0.15.1)
+      UW.draw(F, U.rays(F), F.turn .. ' ' .. (res and res.n or 0) .. ' ' .. (F.cards_turn or 0))
     else
       if b4 and b4.phase2 == 'unwriter' then UW.ahead(F, 0) end     -- it will have to be quick
       if b4 and b4.down then L.sprite('mini_fallen', 180, 66)
@@ -1295,7 +1294,6 @@ end
 local function draw_combat()
   local F = S.fight
   combat_head(F)
-  if S.view or F.pending then UW.away() end
   if S.view and S.view.kind == 'menu' then draw_menu() return end
   if F.over and not F.res then draw_result(F) return end
   if F.pending then
@@ -1763,7 +1761,33 @@ local function leave_settings()
   S.sure = nil
   S.screen = (S.from == 'run' and S.run) and 'run' or ((S.from == 'combat' and S.fight) and 'combat' or 'title')
 end
+-- what a reset closes and what it leaves, before anything happens (0.15.1)
+local function draw_reset(M)
+  center(0, W, 10, 'Reset unlocks', 32)
+  L.sprite('rule300', 90, 54)
+  local y = 84
+  local function part(t, list)
+    text(30, y, t, 25, { bold = true }); y = y + 36
+    for _, l in ipairs(list) do y = y + rich(30, y, l, 20, 420, nil, 24) + 12 end
+    y = y + 16
+  end
+  part('These close again', { '*Heroes:* all but ' .. D.HEROES.escargot.name .. ' and ' .. D.HEROES.thistle.name .. '.',
+    '*Inks:* the Pages of all five go back to 0, and the cards and relics they opened close.', '*Challenges:* all of them, with the seals and colophons they gave.',
+    '*The Library:* the cards, foes and relics you have met.' })
+  local stay = { 'Your past runs, your wins and your best score, and these settings.' }
+  local X = S.run or RU.peek() and RU.saved()
+  if X and (X.phase == 'won' or X.phase == 'dead') then X = nil end
+  if X then stay[2] = '*The run in progress:* it goes on as it is, but opens no hero and no challenge.' end
+  part('These stay', stay)
+  rich(30, y, 'It cannot be undone.', 20, 420, nil, 24)
+  button(14, 716, 132, 62, 'Reset', function()
+    M.start_over(X and X.seed); S.sure, S.pick_hero, S.pick_ch = nil, nil, nil
+  end, false, 20)
+  button(158, 714, 308, 66, 'Keep everything', function() S.sure = nil end, true)
+end
 local function draw_settings()
+  local M = require('meta')
+  if S.sure == 'reset' then draw_reset(M) return end
   center(0, W, 10, 'Settings', 32)
   L.sprite('rule300', 90, 54)
   text(30, 74, 'Combat steps', 25, { bold = true })
@@ -1786,12 +1810,12 @@ local function draw_settings()
   choice(30, 504, 200, 48, 'Hidden', function() U.cfg.timing = false; save_settings() end, not U.cfg.timing)
   choice(250, 504, 200, 48, 'Shown', function() U.cfg.timing = true; save_settings() end, U.cfg.timing)
   text(30, 568, 'The Library', 20, { bold = true })
-  local M = require('meta')
-  local all = M.all_open()
-  rich(30, 592, all and 'Every hero, card, relic and challenge is open.' or 'Heroes, cards and challenges open as you play. You can also open all of them now; it cannot be undone.', 18, 420, nil, 21)
+  local all, any = M.all_open(), M.any_open()
+  rich(30, 592, all and 'Every hero, card, relic and challenge is open.' or (any and 'Heroes, cards and challenges open as you play. You can also open all of them now.' or 'Nothing has been opened yet. It opens as you play, or all at once here.'), 18, 420, nil, 21)
   if not all then button(30, 646, 200, 48, S.sure and 'Tap again' or 'Open everything', function() if S.sure then S.sure = nil; M.open_all() else S.sure = true end end, S.sure, 20) end
-  button(250, 646, 200, 48, 'Device Test', function() S.sure = nil; S.screen = 'test' end, false, 20)
-  button(90, 726, 300, 54, 'Back', leave_settings, true)
+  if any then button(250, 646, 200, 48, 'Reset unlocks', function() S.sure = 'reset' end, false, 20) end
+  button(14, 726, 150, 54, 'Device Test', function() S.sure = nil; S.screen = 'test' end, false, 20)
+  button(178, 726, 288, 54, 'Back', leave_settings, true)
 end
 
 ------------------------------------------------------------------ gallery: every picture at device size
@@ -1960,7 +1984,7 @@ function U.back()
   if S.screen == 'challenges' then if S.pad then S.pad = nil else S.screen = 'heroes' end return true end
   if S.screen == 'news' then return true end
   if S.screen == 'heroes' then S.screen = 'title' return true end
-  if S.screen == 'settings' then leave_settings() return true end
+  if S.screen == 'settings' then if S.sure == 'reset' then S.sure = nil else leave_settings() end return true end
   if S.screen == 'run' and not in_fight() then return RU.back() end
   if S.screen == 'run' then
     if S.view then S.view = nil return true end
